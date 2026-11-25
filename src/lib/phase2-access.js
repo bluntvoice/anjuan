@@ -18,7 +18,7 @@ export function installCaseWriteGuards() {
   if (guarded) return;
   db.function('phase2_case_write_allowed', () => Number(activeActor !== null));
   const tables = ['cases', 'events', 'deadlines', 'tasks', 'worklog',
-    'contacts', 'facts', 'attachments', 'fee_items', 'phase2_fee_terms'];
+    'contacts', 'facts', 'attachments', 'fee_items', 'phase2_fee_terms', 'case_expenses'];
   for (const table of tables) {
     for (const operation of ['INSERT', 'UPDATE', 'DELETE']) {
       const allowed = operation === 'DELETE' ? '0' : 'phase2_case_write_allowed()';

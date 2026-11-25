@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { db } from '../db.js';
 import { todayCN } from '../lib/dates.js';
 import { readCaseCalendar, readCaseToday } from '../lib/case-dashboard.js';
+import { listCaseExpenses, saveCaseExpense } from '../lib/case-expenses.js';
 import { identityError } from '../lib/identity-service.js';
 import { listCaseFees, saveCaseFee } from '../lib/phase2-fees.js';
 import { caseFields, caseId, caseRead, writeCaseRoute, caseWritePermission } from '../middleware/phase2-http.js';
@@ -13,6 +14,7 @@ const r = Router();
 const CONTACT_FIELDS = ['role', 'name', 'phone', 'id_no', 'org', 'note'];
 const FACT_FIELDS = ['content', 'occurred_on', 'source', 'note'];
 const FEE_FIELDS = ['agreed_amount', 'payable_percent', 'status', 'note'];
+const EXPENSE_FIELDS = ['kind', 'name', 'amount', 'status', 'note'];
 
 function existingCase(rawId) {
   const id = caseId(rawId);
@@ -62,6 +64,17 @@ r.patch('/cases/:id/fees/:recordId', caseWritePermission, writeCaseRoute((req, a
   return saveCaseFee(existingCase(req.params.id), caseId(req.params.recordId), input, actor);
 }));
 
+r.get('/cases/:id/expenses', caseRead, handled((req, res) => {
+  res.json(listCaseExpenses(existingCase(req.params.id)));
+}));
+r.post('/cases/:id/expenses', caseWritePermission, writeCaseRoute((req, actor) => {
+  return saveCaseExpense(existingCase(req.params.id), null, caseFields(req.body, EXPENSE_FIELDS), actor);
+}));
+r.patch('/cases/:id/expenses/:recordId', caseWritePermission, writeCaseRoute((req, actor) => {
+  const input = caseFields(req.body, [...EXPENSE_FIELDS, 'version'], ['version']);
+  return saveCaseExpense(existingCase(req.params.id), caseId(req.params.recordId), input, actor);
+}));
+
 r.get('/cases/:id/audit', caseRead, handled((req, res) => {
   if (req.user.role_key !== 'admin') throw identityError(403, 'audit_forbidden', '仅管理员可查看案件审计');
   const id = existingCase(req.params.id);
@@ -83,6 +96,7 @@ r.get('/cases/:id/audit', caseRead, handled((req, res) => {
     LEFT JOIN contacts c ON a.entity='contact' AND c.id=a.entity_id
     LEFT JOIN facts f ON a.entity='fact' AND f.id=a.entity_id
     LEFT JOIN fee_items fee ON a.entity IN ('fee','simple-fee') AND fee.id=a.entity_id
+    LEFT JOIN case_expenses expense ON a.entity='case-expense' AND expense.id=a.entity_id
     LEFT JOIN attachments att
       ON (a.entity='attachment' OR (a.entity='file' AND a.action='upload')) AND att.id=a.entity_id
     LEFT JOIN worklog w ON a.entity='worklog' AND w.id=a.entity_id
@@ -90,7 +104,7 @@ r.get('/cases/:id/audit', caseRead, handled((req, res) => {
       WHEN 'file' THEN 'attachment' WHEN 'simple-fee' THEN 'fee' ELSE a.entity END
     WHERE (@before IS NULL OR a.id < @before) AND a.id > COALESCE(r.last_id,0) AND (
       (a.entity='case' AND a.entity_id=@caseId)
-      OR @caseId IN (e.case_id,d.case_id,t.case_id,c.case_id,f.case_id,fee.case_id,att.case_id,w.case_id)
+      OR @caseId IN (e.case_id,d.case_id,t.case_id,c.case_id,f.case_id,fee.case_id,expense.case_id,att.case_id,w.case_id)
     ) ORDER BY a.id DESC LIMIT @limit`).all({ before, caseId: id, limit: limit + 1 });
   res.json({ items: rows.slice(0, limit), next_before: rows.length > limit ? rows[limit - 1].id : null });
 }));

@@ -3,6 +3,13 @@ import { datePrompt } from './dateedit.js';
 import { confirmModal } from './modal.js';
 
 const paymentLabel = { unpaid: '未付款', paid: '已付款', waived: '历史免除' };
+const expenseTypes = {
+  litigation: '诉讼费',
+  preservation: '保全费',
+  preservation_bond: '保全担保费',
+  other: '其他费用',
+};
+const expenseOptions = Object.entries(expenseTypes).map(([value, label]) => ({ value, label }));
 const field = (key, label, value, type = 'text', extras = {}) => ({ key, label, value, type, ...extras });
 
 function yuan(fen) {
@@ -13,6 +20,12 @@ function yuan(fen) {
 export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }) {
   const byId = value => document.getElementById(value);
   const path = '/cases/' + id;
+  const expenseFilter = byId('expense-filter');
+  expenseFilter.append(...expenseOptions.map(({ value, label }) => el('option', { value }, label)));
+  let feeCount = 0;
+  let expenses = [];
+  let expensesLoaded = false;
+  const updateMoneyBadge = () => { byId('case-money-badge').textContent = (feeCount + expenses.length) || ''; };
   const write = (kind, row, fields) => api(path + '/' + kind + (row ? '/' + row.id : ''), {
     method: row ? 'PATCH' : 'POST',
     body: row ? { ...fields, version: row.version } : fields,
@@ -72,7 +85,8 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
     const { items, totals } = await api(path + '/fees');
     const current = items.filter(item => !item.legacy);
     const history = items.filter(item => item.legacy);
-    byId('case-money-badge').textContent = items.length || '';
+    feeCount = items.length;
+    updateMoneyBadge();
     byId('fee-viz').textContent = '未付款 ' + yuan(totals.unpaid_fen) + ' · 已付款 ' + yuan(totals.paid_fen);
     byId('fee-list').replaceChildren(...(current.length ? current.map(row =>
       el('div', { class: 'row' },
@@ -113,6 +127,57 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
     if (result) await loadFees().catch(() => {});
   }
 
+  function renderExpenses() {
+    if (!expensesLoaded) return;
+    const filtered = expenses.filter(row => !expenseFilter.value || row.kind === expenseFilter.value);
+    byId('expense-list').replaceChildren(...(filtered.length ? filtered.map(row =>
+      el('div', { class: 'row' },
+        el('div', { class: 'grow' },
+          el('b', {}, expenseTypes[row.kind] + (row.name ? ' · ' + row.name : '') + ' · ¥' + row.amount),
+          row.note ? el('p', {}, row.note) : null
+        ),
+        el('span', { class: 'pill' }, paymentLabel[row.status]),
+        canWrite ? edit('编辑案件费用', () => editExpense(row)) : null
+      )) : [empty('暂无该类型的案件费用')]));
+  }
+
+  async function loadExpenses() {
+    try {
+      const { items, totals } = await api(path + '/expenses');
+      expenses = items;
+      expensesLoaded = true;
+      byId('expense-viz').textContent = '其他案件费用合计 · 未付款 ' + yuan(totals.unpaid_fen)
+        + ' · 已付款 ' + yuan(totals.paid_fen);
+      updateMoneyBadge();
+      renderExpenses();
+    } catch {
+      expensesLoaded = false;
+      expenses = [];
+      updateMoneyBadge();
+      byId('expense-viz').textContent = '';
+      byId('expense-list').replaceChildren(empty('读取案件费用失败'));
+    }
+  }
+
+  async function editExpense(row = null) {
+    const result = await datePrompt({
+      title: row ? '编辑案件费用' : '记案件费用',
+      fields: [
+        field('kind', '费用类型', row?.kind ?? 'litigation', 'select', { options: expenseOptions }),
+        field('name', '具体费用名称（仅其他费用）', row?.name),
+        field('amount', '金额（元）', row?.amount, 'text', { required: true, inputmode: 'decimal' }),
+        field('status', '付款状态', row?.status ?? 'unpaid', 'select', {
+          options: ['unpaid', 'paid'].map(value => ({ value, label: paymentLabel[value] })),
+        }),
+        field('note', '备注', row?.note, 'textarea'),
+      ],
+      save: fields => write('expenses', row, { ...fields, name: fields.kind === 'other' ? fields.name : '' }),
+    });
+    if (result) await loadExpenses();
+  }
+
+  expenseFilter.addEventListener('change', renderExpenses);
+
   async function attach(relative) {
     if (!await confirmModal('添加附件引用：' + relative, { title: '登记附件', confirmLabel: '登记' })) return;
     try {
@@ -137,6 +202,7 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
     });
     byId('fact-add').addEventListener('click', () => editFact());
     byId('fee-add').addEventListener('click', () => editFee());
+    byId('expense-add').addEventListener('click', () => editExpense());
   }
 
   if (canAudit) {
@@ -161,7 +227,7 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
           seen.add(row.id);
           list.append(el('div', { class: 'row' },
             el('time', {}, row.at),
-            el('span', { class: 'grow' }, row.action + ' · ' + row.entity + ' #' + row.entity_id),
+            el('span', { class: 'grow' }, row.action + ' · ' + (row.entity === 'case-expense' ? '案件费用' : row.entity) + ' #' + row.entity_id),
             el('span', { class: 'meta' }, '操作人 ' + row.actor)
           ));
         }
@@ -185,6 +251,7 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
     await Promise.all([
       loadFacts().catch(() => byId('fact-list').replaceChildren(empty('读取事实失败'))),
       loadFees().catch(() => byId('fee-list').replaceChildren(empty('读取律师费失败'))),
+      loadExpenses(),
     ]);
   }
 

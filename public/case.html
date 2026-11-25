@@ -178,6 +178,16 @@
       </div>
       <div class="panel-body" id="fee-viz"></div>
       <div id="fee-list"></div>
+
+      <div class="p-head money-section-title">
+        <h3 class="p-title">其他案件费用</h3>
+        <button type="button" class="btn small" id="expense-add" data-case-write hidden>记案件费用</button>
+      </div>
+      <div class="panel-body">
+        <div id="expense-viz" role="status"></div>
+        <label>费用类型 <select id="expense-filter"><option value="">全部类型</option></select></label>
+      </div>
+      <div id="expense-list"></div>
     </section>
 
     <section class="panel case-main" id="case-source-info" data-case-order="3" hidden>

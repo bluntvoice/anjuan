@@ -24,6 +24,12 @@ const reads = {
     { id: 3, recorded_amount: null, legacy: true, status: 'unpaid' },
     { id: 4, recorded_amount: '0.00', legacy: true, status: 'unpaid' },
   ] },
+  '/cases/8/expenses': { totals: { unpaid_fen: '1010', paid_fen: '205' }, items: [
+    { id: 31, kind: 'litigation', name: '', amount: '0.00', status: 'paid', note: '合成零元费用', version: 1 },
+    { id: 32, kind: 'preservation', name: '', amount: '10.10', status: 'unpaid', note: '', version: 1 },
+    { id: 33, kind: 'preservation_bond', name: '', amount: '1.00', status: 'paid', note: '', version: 1 },
+    { id: 34, kind: 'other', name: '合成公告费', amount: '1.05', status: 'paid', note: '合成其他费备注', version: 2 },
+  ] },
   '/cases/8/files': { exists: true, dirs: ['证据整理'], files: [{ name: '材料.txt', size: 4, mtime: '合成时间' }],
     write_dirs: ['证据整理'] },
   '/case-dashboard/today': { date: now, counts: { active_cases: 2, open_tasks: 2 },
@@ -140,12 +146,14 @@ if (scope === 'all' || scope === 'w2') {
     const requests = await page('case.html', 'case', role, '?id=8', entry =>
       entry.method === 'PATCH' && entry.route === '/cases/8'
         ? { status: 409, body: { error: '记录已更新', code: 'version_conflict' } }
-        : entry.method === 'POST' && ['/cases/8/contacts', '/cases/8/facts', '/cases/8/fees', '/cases/8/attachments'].includes(entry.route)
+        : entry.method === 'PATCH' && entry.route === '/cases/8/expenses/34'
+          ? { status: 409, body: { error: '记录已更新', code: 'version_conflict' } }
+          : entry.method === 'POST' && ['/cases/8/contacts', '/cases/8/facts', '/cases/8/fees', '/cases/8/attachments', '/cases/8/expenses'].includes(entry.route)
           ? { status: 201, body: { id: 21 } }
           : entry.method === 'PUT' && entry.route === '/cases/8/files'
             ? { status: 200, body: { ok: true } } : null);
     assert.deepEqual(new Set(paths(requests)), new Set(['/auth/me', '/case-options', '/cases/8',
-      '/cases/8/facts', '/cases/8/fees', '/cases/8/files']));
+      '/cases/8/facts', '/cases/8/fees', '/cases/8/expenses', '/cases/8/files']));
     for (const element of document.querySelectorAll('[data-case-write]')) assert.equal(element.hidden, role === 'viewer');
     assert.equal(id('case-changes').hidden, role !== 'admin');
     assert.match(text(id('timeline')), /合成开庭.*合成日志|合成日志.*合成开庭/s);
@@ -153,6 +161,15 @@ if (scope === 'all' || scope === 'w2') {
     assert.match(text(id('open-tasks')), /合成待办/);
     assert.match(text(id('contact-list')), /合成联系人/);
     assert.match(text(id('fact-list')), /合成事实/);
+    assert.match(text(id('expense-viz')), /未付款 ¥10\.10.*已付款 ¥2\.05/);
+    for (const name of ['诉讼费', '保全费', '保全担保费', '其他费用', '合成公告费', '合成其他费备注']) {
+      assert(text(id('expense-list')).includes(name));
+    }
+    assert.equal(id('expense-list').querySelectorAll('button').length, role === 'viewer' ? 0 : 4);
+    id('expense-filter').value = 'other';
+    await id('expense-filter').emit('change');
+    assert.match(text(id('expense-list')), /其他费用.*合成公告费/);
+    assert(!text(id('expense-list')).includes('保全担保费'));
     assert.match(text(id('fee-list')), /15\.33.*90\.00/);
     assert.match(text(id('case-archive-body')), /2\.01.*原金额未记录.*0\.00/s);
     assert(id('file-list').querySelectorAll('[download]').every(node => node.getAttribute('href').startsWith('/api/cases/8/file?')));
@@ -189,6 +206,34 @@ if (scope === 'all' || scope === 'w2') {
       const createdFee = requests.find(request => request.method === 'POST' && request.route === '/cases/8/fees');
       assert.deepEqual(JSON.parse(createdFee.body), { agreed_amount: '10.05', payable_percent: '50', status: 'unpaid', note: '' });
 
+      const addExpense = id('expense-add').emit('click');
+      const expenseForm = document.querySelector('[role="dialog"] form');
+      const [kind, expenseStatus] = expenseForm.querySelectorAll('select');
+      const [name, expenseAmount] = expenseForm.querySelectorAll('input');
+      kind.value = 'other';
+      expenseStatus.value = 'paid';
+      name.value = '合成新费用名';
+      expenseAmount.value = '0.00';
+      expenseForm.querySelector('textarea').value = '合成逐笔备注';
+      await expenseForm.emit('submit');
+      await addExpense;
+      const createdExpense = requests.find(entry => entry.method === 'POST' && entry.route === '/cases/8/expenses');
+      assert.deepEqual(JSON.parse(createdExpense.body), {
+        kind: 'other', name: '合成新费用名', amount: '0.00', status: 'paid', note: '合成逐笔备注',
+      });
+
+      const editExpense = id('expense-list').querySelector('button').emit('click');
+      const expenseEditForm = document.querySelector('[role="dialog"] form');
+      expenseEditForm.querySelector('textarea').value = '费用冲突草稿';
+      await expenseEditForm.emit('submit');
+      const updatedExpense = requests.find(entry => entry.method === 'PATCH' && entry.route === '/cases/8/expenses/34');
+      assert.equal(JSON.parse(updatedExpense.body).version, 2);
+      assert.equal(expenseEditForm.querySelector('textarea').value, '费用冲突草稿');
+      assert.match(text(expenseEditForm.querySelector('[role="alert"]')), /记录已更新/);
+      const cancelExpense = expenseEditForm.querySelector('button[type="button"]');
+      await cancelExpense.emit('click');
+      await editExpense;
+
       id('up-files').files = [new File(['仅合成'], '材料测试.txt')];
       await id('up-btn').emit('click');
       const uploaded = requests.find(request => request.method === 'PUT' && request.route === '/cases/8/files');
@@ -205,6 +250,7 @@ if (scope === 'all' || scope === 'w2') {
     } else {
       assert(!edit.listeners.has('submit') && !id('fact-add').listeners.has('click') && !id('up-btn').listeners.has('click'));
       assert(!document.querySelector('.stepper button'));
+      assert(!id('expense-add').listeners.has('click'));
     }
     if (role === 'admin') {
       const fold = id('case-changes-fold');

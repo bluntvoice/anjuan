@@ -40,6 +40,10 @@ try {
     VALUES(?,'payable','合成分账对象',10)`).run(caseId).lastInsertRowid;
   old.prepare(`INSERT INTO fee_shares(case_id,agreement_id,fee_item_id,direction,counterpart,base_amount,amount,due_month)
     VALUES(?,?,?,'payable','合成分账对象',100,10,'2026-11')`).run(caseId, agreementId, feeId);
+  const addOldFee = old.prepare("INSERT INTO fee_items(case_id,label,amount,amount_fen,status,note) VALUES(?,'合成旧款',?,?,'unpaid',?)");
+  addOldFee.run(caseId, null, null, '合成历史空额');
+  addOldFee.run(caseId, 0, 0, '合成历史零额');
+  const allOldFees = old.prepare('SELECT * FROM fee_items ORDER BY id').all();
   const previousFee = old.prepare('SELECT * FROM fee_items WHERE id=?').get(feeId);
   const original = Object.fromEntries(['cases', 'contacts', 'facts', 'change_log', 'users', 'audit_log', 'fee_shares', 'fee_share_agreements'].map(table =>
     [table, old.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all()]));
@@ -53,7 +57,8 @@ try {
   const { upsertContactRecord } = await import('../../src/routes/contacts.js');
   const { createFactRecord } = await import('../../src/routes/legalrag.js');
   const { saveCaseFee } = await import('../../src/lib/phase2-fees.js');
-  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql']);
+  const { saveCaseExpense } = await import('../../src/lib/case-expenses.js');
+  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   for (const [table, prior] of Object.entries(original)) {
     const current = db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all();
@@ -64,6 +69,8 @@ try {
   }
   assert.deepEqual(db.prepare('SELECT * FROM fee_items WHERE id=?').get(feeId), previousFee);
   assert.equal(db.prepare('SELECT COUNT(*) FROM phase2_fee_terms').pluck().get(), 0);
+  assert.deepEqual(db.prepare('SELECT * FROM fee_items ORDER BY id').all(), allOldFees);
+  assert.equal(db.prepare('SELECT count(*) FROM case_expenses').pluck().get(), 0);
 
   assert.throws(() => saveCaseFee(caseId, null, {}, admin.id), { code: 'case_forbidden' });
   assert.throws(() => createFactRecord({ caseId, payload: {}, actor: admin.id, phase2: true }), { code: 'case_forbidden' });
@@ -81,6 +88,21 @@ try {
   assert.throws(() => withCaseWrite(writer.token, () => db.prepare('DELETE FROM cases WHERE id=?').run(caseId)), /case_write_forbidden/);
   assert.throws(() => withCaseWrite(writer.token, () =>
     upsertContactRecord({ caseId, payload: { name: '合成冒名', role: '其他' }, actor: admin.id })), { code: 'case_forbidden' });
+  const expenseFields = { kind: 'other', name: '合成收费', amount: '0.00', status: 'unpaid', note: '合成记录' };
+  assert.throws(() => saveCaseExpense(caseId, null, expenseFields, admin.id), { code: 'case_forbidden' });
+  assert.throws(() => withCaseWrite(writer.token, () => saveCaseExpense(caseId, null, expenseFields, admin.id)),
+    { code: 'case_forbidden' });
+  assert.throws(() => db.prepare("INSERT INTO case_expenses(case_id,kind,amount_fen,status) VALUES(?,'litigation',1,'paid')").run(caseId),
+    /case_write_forbidden/);
+  const expense = withCaseWrite(writer.token, actor => saveCaseExpense(caseId, null, expenseFields, actor));
+  assert.throws(() => db.prepare("UPDATE case_expenses SET status='paid' WHERE id=?").run(expense.id), /case_write_forbidden/);
+  assert.throws(() => withCaseWrite(writer.token, () => db.prepare('DELETE FROM case_expenses WHERE id=?').run(expense.id)),
+    /case_write_forbidden/);
+  assert.throws(() => withCaseWrite(writer.token, () => db.prepare('UPDATE case_expenses SET case_id=-1 WHERE id=?').run(expense.id)),
+    /expense_case_immutable/);
+  assert.throws(() => withCaseWrite(writer.token, () =>
+    db.prepare("INSERT INTO case_expenses(case_id,kind,amount_fen,status) VALUES(-1,'litigation',0,'paid')").run()), /FOREIGN KEY/);
+  assert.deepEqual(db.prepare('SELECT * FROM fee_items ORDER BY id').all(), allOldFees);
   const committed = withCaseWrite(writer.token, actor => upsertContactRecord({
     caseId, payload: { id: 1, version: 1, note: '合成授权修订' }, actor, phase2: true,
   }));

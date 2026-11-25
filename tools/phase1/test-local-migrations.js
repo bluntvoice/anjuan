@@ -19,7 +19,8 @@ const failureDb = upstream();
 try {
   db.prepare("INSERT INTO audit_log (actor,action,entity,detail) VALUES ('old-actor','historic','case','preserve')").run();
   db.prepare("INSERT INTO sessions (token,expires_at) VALUES ('synthetic-legacy',datetime('now','+1 day'))").run();
-  assert.deepEqual(runLocalMigrations(db, { legacyDatabase: true }), ['001_identity.sql']);
+  assert.deepEqual(runLocalMigrations(db, { legacyDatabase: true }),
+    ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get().n, 0);
@@ -35,14 +36,16 @@ try {
   assert.throws(() => db.prepare("UPDATE users SET role_key='viewer' WHERE id='stable-admin'").run(), /last_active_admin/);
   assert.throws(() => db.prepare("DELETE FROM users WHERE id='stable-admin'").run(), /user_hard_delete_disabled/);
   assert.throws(() => db.prepare('INSERT INTO user_sessions VALUES (?, ?, ?, ?, ?, ?)').run('a'.repeat(64), 'missing', 1, 1, 100, 1), /FOREIGN KEY/);
-  fs.copyFileSync(path.join(repo, 'src/local-migrations/001_identity.sql'), path.join(scratch, '001_identity.sql'));
+  for (const name of fs.readdirSync(path.join(repo, 'src/local-migrations')).filter(file => file.endsWith('.sql'))) {
+    fs.copyFileSync(path.join(repo, 'src/local-migrations', name), path.join(scratch, name));
+  }
   fs.appendFileSync(path.join(scratch, '001_identity.sql'), '\n-- changed\n');
   assert.throws(() => runLocalMigrations(db, { directory: scratch }), /checksum mismatch/);
   fs.writeFileSync(path.join(scratch, '001_identity.sql'), 'CREATE TABLE half_identity(id TEXT); INSERT INTO missing_table VALUES (1);');
   assert.throws(() => runLocalMigrations(failureDb, { directory: scratch }), /missing_table/);
   assert.equal(failureDb.prepare("SELECT count(*) AS n FROM sqlite_master WHERE name='half_identity'").get().n, 0);
   assert.equal(failureDb.prepare('SELECT count(*) AS n FROM local_schema_migrations').get().n, 0);
-  db.prepare("UPDATE local_schema_migrations SET id='999_unknown.sql'").run();
+  db.prepare("UPDATE local_schema_migrations SET id='999_unknown.sql' WHERE id='001_identity.sql'").run();
   assert.throws(() => runLocalMigrations(db), /Unknown applied/);
   failureDb.pragma('user_version = 33');
   assert.throws(() => runLocalMigrations(failureDb), /Unsupported upstream/);

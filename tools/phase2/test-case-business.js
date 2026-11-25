@@ -314,7 +314,7 @@ try {
     assert(!rootList.json.files.some(row => row.name === 'hard.txt'));
     assert.equal(Object.hasOwn(rootList.json, 'legalrag_enabled'), false);
 
-    const tables = ['cases', 'contacts', 'facts', 'fee_items', 'phase2_fee_terms', 'attachments', 'tasks', 'worklog', 'change_log'];
+    const tables = ['cases', 'contacts', 'facts', 'fee_items', 'phase2_fee_terms', 'case_expenses', 'attachments', 'tasks', 'worklog', 'change_log'];
     const snapshot = () => Object.fromEntries(tables.map(table => [table, db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all()]));
     const before = snapshot();
     for (const [label, route, method, body] of [
@@ -419,6 +419,78 @@ try {
     const caseChanges = db.prepare("SELECT DISTINCT actor FROM change_log WHERE case_id=? AND field='status'").all(a.id);
     assert.deepEqual(caseChanges, [{ actor: editorUser.id }]);
 
+    const expense = (kind, amount, note, status = 'unpaid', name = '') => ({ kind, amount, status, note, name });
+    const expensePath = pa + '/expenses';
+    const originalFees = (await read('lawyer fees before separate expenses', pa + '/fees', admin)).json;
+    const entries = [
+      expense('litigation', '0.00', '合成零元诉讼费'),
+      expense('preservation', '10.05', '合成保全费待付'),
+      expense('preservation_bond', '90071992547409.91', '合成整数分上限', 'paid'),
+      expense('other', '0.10', '合成其他费备注', 'paid', '  合成公告费  '),
+    ];
+    const recorded = [];
+    for (const entry of entries) {
+      const row = (await write('record expense ' + entry.kind, expensePath, recorded.length === 0 ? admin : editor,
+        'POST', entry, 201)).json;
+      assert.equal(row.amount, entry.amount);
+      assert.equal(row.name, entry.name.trim());
+      assert.equal(row.note, entry.note);
+      assert.equal(row.case_id, a.id);
+      assert.equal(row.version, 1);
+      assert.match(row.created_at, /^\d{4}-\d\d-\d\dT/);
+      recorded.push(row);
+    }
+    const activeExpense = expensePath + '/' + recorded[1].id;
+    const changedExpense = { ...entries[1], amount: '1.25', status: 'paid', note: '更新的逐笔合成备注', version: 1 };
+    const editedExpense = (await write('editor updates amount, state and note', activeExpense, editor, 'PATCH',
+      changedExpense, 200, null, { 'X-Anjian-Actor': admin.json.user.id })).json;
+    assert.equal(editedExpense.version, 2);
+    assert.equal(editedExpense.amount, '1.25');
+    assert.equal(editedExpense.status, 'paid');
+    assert.equal(editedExpense.note, changedExpense.note);
+    assert.equal(editedExpense.created_at, recorded[1].created_at);
+    assert(editedExpense.updated_at >= editedExpense.created_at);
+    await write('stale expense version', activeExpense, admin, 'PATCH', changedExpense, 409, 'version_conflict');
+    await write('cross-case expense update', pb + '/expenses/' + recorded[1].id, admin, 'PATCH', changedExpense, 404, 'expense_not_found');
+    assert.deepEqual((await read('second case has no first case expenses', pb + '/expenses', viewer)).json.items, []);
+    await expect('anonymous cannot read expenses', expensePath, {}, 401);
+    for (const account of [admin, editor, viewer]) {
+      const visible = (await read(account.json.user.role_key + ' reads shared expenses', expensePath, account)).json;
+      assert.deepEqual(visible.items.map(row => row.kind).sort(), entries.map(row => row.kind).sort());
+      assert.deepEqual(visible.totals, { unpaid_fen: '0', paid_fen: '9007199254741126' });
+    }
+    await write('viewer cannot register an expense', expensePath, viewer, 'POST', entries[0], 403, 'case_forbidden');
+    await write('viewer cannot edit an expense', activeExpense, viewer, 'PATCH', changedExpense, 403, 'case_forbidden');
+    await write('expense rejects claimed case', expensePath, admin, 'POST', { ...entries[0], case_id: b.id }, 400, 'fields_invalid');
+    await write('expense rejects claimed role', expensePath, editor, 'POST', { ...entries[0], role_key: 'admin' }, 400, 'fields_invalid');
+    await write('expense rejects unknown kind', expensePath, admin, 'POST', { ...entries[0], kind: 'legal' }, 400, 'expense_kind_invalid');
+    await write('expense rejects unknown payment state', expensePath, admin, 'POST', { ...entries[0], status: 'waived' }, 400, 'expense_status_invalid');
+    await write('fixed expense type rejects custom name', expensePath, admin, 'POST', { ...entries[0], name: '合成' }, 400, 'expense_text_invalid');
+    await write('expense rejects invalid note', expensePath, admin, 'POST', { ...entries[0], note: '合'.repeat(4001) }, 400, 'expense_text_invalid');
+    for (const amount of ['-0.01', '0.001', '1e3', 'NaN', '90071992547409.92']) {
+      await write('expense rejects amount ' + amount, expensePath, admin, 'POST', { ...entries[0], amount }, 400, 'expense_amount_invalid');
+    }
+    await write('expense delete stays closed', activeExpense, admin, 'DELETE', undefined, 403, 'phase1_business_closed');
+    const expenseAudit = (await read('administrator reads expense audit', pa + '/audit', admin)).json.items
+      .filter(row => row.entity === 'case-expense');
+    assert.equal(expenseAudit.length, 5);
+    assert(expenseAudit.some(row => row.action === 'update' && row.entity_id === editedExpense.id && row.actor === editorUser.id));
+    assert(!(await read('no expense in other case audit', pb + '/audit', admin)).json.items.some(row => row.entity === 'case-expense'));
+    for (const account of [editor, viewer]) await read('expense audit stays administrator-only', pa + '/audit', account, 403, 'audit_forbidden');
+    const expenseState = () => db.prepare('SELECT * FROM case_expenses ORDER BY id').all();
+    const originalExpenseState = expenseState();
+    db.exec("CREATE TRIGGER synthetic_abort_expense BEFORE INSERT ON audit_log WHEN NEW.entity='case-expense' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
+    try {
+      await write('expense rolls back on failed audit', activeExpense, editor, 'PATCH',
+        { ...changedExpense, version: 2, note: '合成回滚' }, 500);
+      assert.deepEqual(expenseState(), originalExpenseState);
+    } finally { db.exec('DROP TRIGGER synthetic_abort_expense'); }
+    const retriedExpense = (await write('expense retry after rollback', activeExpense, editor, 'PATCH',
+      { ...changedExpense, version: 2, note: '合成重试成功' }, 200)).json;
+    assert.equal(retriedExpense.version, 3);
+    assert.equal(retriedExpense.note, '合成重试成功');
+    assert.deepEqual((await read('lawyer fees untouched after expense writes', pa + '/fees', admin)).json, originalFees);
+
     const beforeRollback = snapshot();
     db.exec("CREATE TRIGGER synthetic_abort_upload BEFORE INSERT ON audit_log WHEN NEW.action='upload' BEGIN SELECT RAISE(ABORT,'synthetic failure'); END");
     try {
@@ -502,6 +574,7 @@ try {
 
     await expect('logout revokes session', '/api/logout', { method: 'POST', cookie: viewer.cookie }, 200);
     await read('revoked viewer cannot read file', download(pa, file.rel_path), viewer, 401);
+    await read('logged-out viewer cannot read expenses', expensePath, viewer, 401);
     await write('admin demotes editor', '/api/users/' + editorUser.id, admin, 'PATCH',
       { role_key: 'viewer', version: editorUser.version }, 200);
     await write('demotion revokes editor old token', pa, editor, 'PATCH',
@@ -509,6 +582,12 @@ try {
     const demoted = await login('SyntheticP2Editor', editorPassword);
     await write('demoted account cannot write', pa, demoted, 'PATCH',
       { status: 'active', version: status.version }, 403, 'case_forbidden');
+
+    const currentEditor = (await read('read current editor account version', '/api/users', admin)).json.users.find(u => u.id === editorUser.id);
+    await write('disable editor account', '/api/users/' + editorUser.id, admin, 'PATCH',
+      { active: false, version: currentEditor.version }, 200);
+    await read('disabled account session revoked for expenses', expensePath, demoted, 401);
+    await write('demoted editor token cannot edit expenses', activeExpense, editor, 'PATCH', changedExpense, 401);
 
     integrity(db);
     // Remove only the fixture link entries before exercising the product backup inventory.
@@ -522,13 +601,25 @@ try {
       integrity(backed);
       assert.deepEqual(backed.prepare('SELECT * FROM phase2_fee_terms ORDER BY fee_id').all(),
         db.prepare('SELECT * FROM phase2_fee_terms ORDER BY fee_id').all());
+      assert.deepEqual(backed.prepare('SELECT * FROM case_expenses ORDER BY id').all(), expenseState());
       assert.equal(backed.prepare('SELECT version FROM cases WHERE id=?').get(a.id).version, status.version);
     } finally { backed.close(); }
-    result.backup = 'snapshot verified, case fields and fee terms included';
+    const restorePath = path.join(root, 'verified-restored-expenses.db');
+    fs.copyFileSync(path.join(backupRoot, 'anjian.db'), restorePath, fs.constants.COPYFILE_EXCL);
+    const restored = new Database(restorePath);
+    try {
+      integrity(restored);
+      assert.deepEqual(restored.prepare('SELECT * FROM case_expenses ORDER BY id').all(), expenseState());
+      assert.deepEqual(restored.prepare('SELECT * FROM fee_items ORDER BY id').all(),
+        db.prepare('SELECT * FROM fee_items ORDER BY id').all());
+    } finally { restored.close(); }
+    result.backup = 'snapshot and isolated restore verified, case fields, fee terms and expense rows included';
     result.backend_exit_codes = [await stopNormally(server)];
     server = await start();
     const relogin = await login('SyntheticP2Admin', adminPassword);
     assert.equal((await read('case after restart', pa, relogin)).json.case.status, 'closed');
+    const reopenedExpenses = (await read('expense after application restart', expensePath, relogin)).json;
+    assert.deepEqual(reopenedExpenses.items.find(row => row.id === retriedExpense.id), retriedExpense);
     assert.equal((await read('fee after restart', pa + '/fees', relogin)).json.totals.paid_fen, '905');
     assert.equal((await read('file after restart', download(pa, file.rel_path), relogin)).bytes.toString(), 'synthetic evidence');
     await expect('stored Agent enable remains closed on restart', pa + '/agent/start',

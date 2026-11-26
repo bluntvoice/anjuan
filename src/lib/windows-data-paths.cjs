@@ -67,6 +67,20 @@ function assertDataPaths({ dataDir, userData, configPath } = {}) {
   assertFilePath(snapshot, { directory: true });
   for (const name of ['anjian.db', 'anjian.db-journal', 'anjian.db-wal', 'anjian.db-shm', 'config.json', 'secret.key', 'manifest.json', '.manifest.tmp']) assertFilePath(path.join(snapshot, name));
 }
+// The uninstaller owns only its install tree. Reject either direction of containment
+// so a chosen data directory cannot become install payload or encompass that payload.
+function assertSeparateWindowsInstallRoot(installDir, dataRoots) {
+  if (process.platform !== 'win32') return;
+  const install = assertRoot(installDir).toLowerCase();
+  const within = (parent, child) => child === parent || child.startsWith(parent.endsWith(path.sep) ? parent : parent + path.sep);
+  for (const root of dataRoots.filter(Boolean)) {
+    const data = assertRoot(root).toLowerCase();
+    if (within(install, data) || within(data, install)) {
+      throw Object.assign(new Error('安装目录与配置或案件数据目录重叠。请选择独立目录，避免升级或卸载影响数据。'),
+        { code: 'INSTALL_DATA_OVERLAP' });
+    }
+  }
+}
 function assertBackupPaths({ dataDir, configPath, relativePaths = [] }) {
   assertDataPaths({ dataDir, configPath });
   if (process.platform !== 'win32') return;
@@ -81,5 +95,5 @@ function assertRestorePaths(target, relativePaths) {
     if (relative === 'anjian.db') for (const suffix of ['-wal', '-shm', '-journal']) assertFilePath(file + suffix);
   }
 }
-module.exports = { assertFilePath, assertRoot, assertDatabasePath, assertConfigWritePath, assertDataPaths, assertBackupPaths, assertRestorePaths,
+module.exports = { assertFilePath, assertRoot, assertDatabasePath, assertConfigWritePath, assertDataPaths, assertSeparateWindowsInstallRoot, assertBackupPaths, assertRestorePaths,
   limits: Object.freeze({ file: FILE_LIMIT, temporaryDirectory: TEMP_DIRECTORY_LIMIT, component: COMPONENT_LIMIT }) };

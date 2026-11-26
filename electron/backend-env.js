@@ -56,4 +56,35 @@ function buildPreviewBackendEnv(preview, nonce) {
   };
 }
 
-module.exports = { buildBackendEnv, buildPreviewBackendEnv, shouldRedirectTestUserData, TEST_USERDATA_ACK_SWITCH };
+function waitForBackend(proc, capability, timeout = 15000) {
+  return new Promise((resolve, reject) => {
+    let port;
+    const timer = setTimeout(() => finish(new Error('后端启动超时，原配置已保留')), timeout);
+    function finish(error) {
+      clearTimeout(timer);
+      proc.off('message', message);
+      proc.off('error', finish);
+      proc.off('exit', exited);
+      if (error) reject(error); else resolve(port);
+    }
+    function exited() { finish(new Error('初始化期间后端退出，原配置已保留')); }
+    function message(event) {
+      if (event?.type === 'anjuan:listening') {
+        if (port !== undefined || event.address !== '127.0.0.1' || !Number.isInteger(event.port) || event.port < 1 || event.port > 65535) {
+          finish(new Error('后端未提供有效的回环监听地址'));
+          return;
+        }
+        port = event.port;
+        proc.send({ ...capability, type: 'anjuan:bootstrap-capability' }, error => { if (error) finish(error); });
+      } else if (event?.type === 'anjuan:bootstrap-ready') {
+        if (port === undefined || event.ok !== true) finish(new Error('可信初始化通道未建立'));
+        else finish();
+      }
+    }
+    proc.on('message', message);
+    proc.once('error', finish);
+    proc.once('exit', exited);
+  });
+}
+
+module.exports = { waitForBackend, buildBackendEnv, buildPreviewBackendEnv, shouldRedirectTestUserData, TEST_USERDATA_ACK_SWITCH };

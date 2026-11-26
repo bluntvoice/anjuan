@@ -36,7 +36,9 @@ import { registerChannel } from './src/lib/reminder-channels/index.js';
 import { createWecomChannel } from './src/lib/reminder-channels/wecom.js';
 
 const startupConfig = resolveStartupConfig(process.env, { identityMode: true });
+const desktopPortReport = process.connected && process.env.PORT === '0' && !process.env.ANJIAN_PREVIEW_NONCE;
 if (process.connected) {
+  if (desktopPortReport) process.once('disconnect', () => { gracefulShutdown('IPC disconnect').catch(() => process.exit(1)); });
   process.on('message', message => {
     if (message?.type === 'anjuan:bootstrap-revoke') { bootstrapAuthority.revoke(); return; }
     if (message?.type === 'anjuan:shutdown') {
@@ -153,9 +155,12 @@ const httpServer = app.listen(port, host, () => {
   // httpServer.address().port 拿到刚绑定成功的真实端口、用 startupConfig.host
   // 换算出真正可回连的 host 去纠正它；此刻服务器才刚开始 accept 连接，不存在
   // "纠正前已经有请求进来"的竞态。
-  const actualPort = httpServer.address().port;
+  const { address, port: actualPort } = httpServer.address();
   agentSupervisor.setInternalBaseURL(`http://${internalCallbackHost(startupConfig.host)}:${actualPort}`);
   console.log(`anjian listening on :${actualPort}`);
+  if (desktopPortReport && process.connected) process.send({ type: 'anjuan:listening', address, port: actualPort }, error => {
+    if (error) gracefulShutdown('IPC listener report').catch(() => process.exit(1));
+  });
   if (startupConfig.unsafeNoAuth) {
     if (startLegalRagBridge()) console.log('anjian LegalRAG bridge started');
     imHub.start().catch((error) => console.error('im hub start failed:', error.message));

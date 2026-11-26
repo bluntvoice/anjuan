@@ -37,11 +37,11 @@ try {
 const { fork } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
 const { createIdentityBackup } = require('./identity-backup.cjs');
-const { assertDataPaths } = require('../src/lib/windows-data-paths.cjs');
+const { assertDataPaths, assertSeparateWindowsInstallRoot } = require('../src/lib/windows-data-paths.cjs');
 const { verifyPassword, parsePasswordHash } = require('../src/lib/password-hash.cjs');
 const http = require('node:http');
-const initAutoUpdater = preview ? null : require('./updater').initAutoUpdater;
-const { buildBackendEnv, shouldRedirectTestUserData } = require('./backend-env');
+const initAutoUpdater = !preview && process.platform === 'darwin' ? require('./updater').initAutoUpdater : null;
+const { buildBackendEnv, shouldRedirectTestUserData, waitForBackend } = require('./backend-env');
 const { shouldPreventClose } = require('./window-policy');
 
 // dev 环境（未签名）禁用 sandbox，避免 macOS "Operation not permitted" 刷屏。
@@ -119,25 +119,15 @@ function backendRequest(route, body) {
   });
 }
 
-// ── 选一个空闲端口 ──────────────────────────────────────────────────
-// 不用 PORT=0：server.js 打印的是 env PORT 而非 server.address().port，
-// PORT=0 时会打印 ":0" 导致主进程拿不到真实端口。预选一个空闲端口传进去即可（后端零改动）。
-const net = require('node:net');
-function pickFreePort() {
-  return new Promise((resolve, reject) => {
-    const srv = net.createServer();
-    srv.listen(0, '127.0.0.1', () => {
-      const port = srv.address().port;
-      srv.close(() => resolve(port));
-    });
-    srv.on('error', reject);
-  });
+function assertDesktopPaths(dataDir) {
+  const userData = app.getPath('userData');
+  assertDataPaths({ dataDir, userData });
+  if (app.isPackaged) assertSeparateWindowsInstallRoot(path.dirname(process.resourcesPath), [userData, dataDir]);
 }
 
-// ── fork 后端子进程 ─────────────────────────────────────────────────
-// server.js 监听 PORT，stdout 会打印 "anjian listening on :<port>"。
+// The child binds port 0 and reports the listener over its private IPC channel.
 async function startBackend(config) {
-  assertDataPaths({ dataDir: config.dataDir, userData: app.getPath('userData') });
+  assertDesktopPaths(config.dataDir);
   if (preview) {
     const checked = readPreviewConfig(preview);
     if (!checked || config.dataDir !== checked.dataDir) throw new Error('WP0: untrusted backend config');
@@ -150,57 +140,46 @@ async function startBackend(config) {
     backendBootstrap = { key, port };
     return port;
   }
-  const port = await pickFreePort();
   const key = crypto.randomBytes(32).toString('hex');
-  const env = buildBackendEnv({ baseEnv: process.env, config, port });
-  return new Promise((resolve, reject) => {
-    const proc = fork(path.join(APP_ROOT, 'server.js'), [], {
-      env,
-      cwd: APP_ROOT,
-      stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
-      execArgv: [],
-    });
-    backendProc = proc;
+  const env = buildBackendEnv({ baseEnv: process.env, config, port: 0 });
+  const proc = fork(path.join(APP_ROOT, 'server.js'), [], {
+    env,
+    cwd: APP_ROOT,
+    stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
+    execArgv: [],
+  });
+  backendProc = proc;
+  proc.stdout.on('data', chunk => { if (IS_DEV) process.stdout.write(chunk); });
+  proc.stderr.on('data', chunk => { process.stderr.write('[backend] ' + chunk); });
+  proc.once('exit', () => {
+    if (backendProc === proc) {
+      backendProc = null;
+      backendBootstrap = null;
+    }
+  });
+  const legacy = config.user && parsePasswordHash(config.passHash) ? { user: config.user, passHash: config.passHash } : null;
+  try {
+    const port = await waitForBackend(proc, { key, legacy });
+    if (!(await healthzOk(port))) throw new Error('后端健康检查失败，原配置已保留');
     backendBootstrap = { key, port };
-    const legacy = config.user && parsePasswordHash(config.passHash) ? { user: config.user, passHash: config.passHash } : null;
-    const authorityReady = new Promise((ready, fail) => {
-      const timer = setTimeout(() => fail(new Error('可信初始化通道超时')), 15000);
-      proc.on('message', message => {
-        if (message?.type !== 'anjuan:bootstrap-ready') return;
-        clearTimeout(timer);
-        if (message.ok) ready(); else fail(new Error('可信初始化通道未建立'));
-      });
-      proc.once('exit', () => { clearTimeout(timer); fail(new Error('初始化期间后端退出')); });
-    });
-    authorityReady.catch(reject);
+    return port;
+  } catch (error) {
+    if (backendProc === proc) await stopBackend(proc);
+    throw error;
+  }
+}
 
-    proc.stdout.on('data', (chunk) => {
-      const text = chunk.toString();
-      if (IS_DEV) process.stdout.write(text);
+function stopBackend(proc) {
+  if (proc.exitCode !== null || proc.signalCode !== null || !proc.pid) return Promise.resolve();
+  return new Promise(resolve => {
+    const timer = setTimeout(() => proc.kill(), 10000);
+    proc.once('exit', code => {
+      clearTimeout(timer);
+      console.log('anjuan backend stopped (code=' + code + ')');
+      resolve();
     });
-    proc.stderr.on('data', (chunk) => {
-      process.stderr.write(`[backend] ${chunk}`);
-    });
-    proc.on('exit', (code) => {
-      if (backendProc === proc) backendProc = null;
-      reject(new Error(`后端退出（code ${code}）`));
-    });
-
-    // 轮询 /healthz 直到就绪（最多等 15 秒——首启要跑 migration + 节假日装载）
-    const waitReady = async () => {
-      const deadline = Date.now() + 15000;
-      while (Date.now() < deadline) {
-        if (proc.exitCode !== null) throw new Error('后端未能启动，原配置已保留');
-        if (await healthzOk(port)) {
-          proc.send({ type: 'anjuan:bootstrap-capability', key, legacy });
-          await authorityReady;
-          return resolve(port);
-        }
-        await sleep(300);
-      }
-      reject(new Error('后端健康检查超时（15s）'));
-    };
-    waitReady().catch(reject);
+    if (proc.connected) proc.send({ type: 'anjuan:shutdown' }, error => { if (error) proc.kill(); });
+    else proc.kill();
   });
 }
 
@@ -222,8 +201,6 @@ function healthzOk(port) {
     req.setTimeout(1000, () => { req.destroy(); resolve(false); });
   });
 }
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ── 主窗口 ──────────────────────────────────────────────────────────
 function createMainWindow(port) {
@@ -289,11 +266,8 @@ function createMainWindow(port) {
     }
   });
 
-  // 打包后启动自动更新检查（dev 跳过）
-  // The same explicit env + argv gate used for isolated userData also prevents
-  // W0 unpacked probes from contacting the production update service.
-  if (preview) return;
-  if (!isolatedTestRun) initAutoUpdater(mainWindow);
+  // Windows updates are installed locally from a separately verified NSIS package.
+  if (!isolatedTestRun) initAutoUpdater?.(mainWindow);
 }
 
 // ── 引导窗口 ────────────────────────────────────────────────────────
@@ -370,7 +344,7 @@ ipcMain.handle('onboarding:complete', async (event, input) => {
     const context = onboardingContext();
     if (context.mode === 'blocked') throw new Error(context.message);
     let config = readConfig();
-    assertDataPaths({ dataDir: context.mode === 'legacy' ? config.dataDir : (context.pending || preview ? context.dataDir : selectedDataDir), userData: app.getPath('userData') });
+    assertDesktopPaths(context.mode === 'legacy' ? config.dataDir : (context.pending || preview ? context.dataDir : selectedDataDir));
     if (context.mode === 'legacy') {
       if (input.confirm_legacy !== true || typeof input.old_password !== 'string' || !verifyPassword(input.old_password, config.passHash)) {
         throw new Error('请确认旧程序已退出，并验证原账号密码');
@@ -437,10 +411,10 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    if (mainWindow) {
-      if (mainWindow.isMinimized()) mainWindow.restore();
-      mainWindow.focus();
-    }
+    const activeWindow = mainWindow || onboardingWin;
+    if (!activeWindow) return;
+    if (activeWindow.isMinimized()) activeWindow.restore();
+    activeWindow.focus();
   });
 
   app.whenReady().then(() => {
@@ -463,13 +437,6 @@ if (!gotLock) {
     if (preview) { previewSession.revoke(); previewNode.revoke(); }
     if (quitting || !backendProc) { quitting = true; return; }
     event.preventDefault(); quitting = true;
-    const owned = backendProc;
-    const timer = setTimeout(() => { if (owned.exitCode === null) owned.kill(); }, 10000);
-    owned.once('exit', code => {
-      clearTimeout(timer); backendProc = null;
-      console.log(`anjuan backend stopped (code=${code})`);
-      app.quit();
-    });
-    if (owned.connected) owned.send({ type: 'anjuan:shutdown' }); else owned.kill();
+    stopBackend(backendProc).then(() => app.quit());
   });
 }

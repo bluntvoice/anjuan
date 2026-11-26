@@ -1,0 +1,53 @@
+{
+  "extends": null,
+  "appId": "local.anjuan.windows",
+  "productName": "案卷",
+  "executableName": "anjuan",
+  "artifactName": "anjuan-${version}-${arch}-setup.${ext}",
+  "asar": false,
+  "npmRebuild": false,
+  "publish": null,
+  "extraResources": [],
+  "files": [
+    "server.js",
+    "src/**",
+    "public/**",
+    "rules/**",
+    "electron/**",
+    "LICENSE",
+    "LICENSES/**",
+    "ACKNOWLEDGEMENTS.md",
+    "LEGAL-NOTICE.md",
+    "package.json",
+    "package-lock.json",
+    "!src/agent/runtime/**",
+    "!src/agent/assets/**",
+    "!**/.env*",
+    "!**/*.{db,db-wal,db-shm,sqlite,sqlite3,key,pem,pfx,log}",
+    "!**/approval.json",
+    "!**/preview-seal.json"
+  ],
+  "win": {
+    "target": "nsis",
+    "signExecutable": false
+  },
+  "toolsets": {
+    "nsis": "1.2.1"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowElevation": false,
+    "allowToChangeInstallationDirectory": true,
+    "packElevateHelper": false,
+    "runAfterFinish": false,
+    "deleteAppDataOnUninstall": false,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "案卷",
+    "uninstallDisplayName": "案卷"
+  },
+  "extraMetadata": {
+    "productName": "案卷"
+  }
+}

@@ -20,7 +20,7 @@ try {
   db.prepare("INSERT INTO audit_log (actor,action,entity,detail) VALUES ('old-actor','historic','case','preserve')").run();
   db.prepare("INSERT INTO sessions (token,expires_at) VALUES ('synthetic-legacy',datetime('now','+1 day'))").run();
   assert.deepEqual(runLocalMigrations(db, { legacyDatabase: true }),
-    ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql']);
+    ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get().n, 0);

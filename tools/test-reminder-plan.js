@@ -14,7 +14,8 @@ const rows = planAutoReminders({
   tasks: [{ ...common, id: 3, due_on: '2099-11-03', due_time: '10:00', title: '提交证据', status: 'open' }],
   settings, nowIso: '2099-11-01T00:00:00.000Z', catchupMinutes: 60,
 });
-assert.equal(rows.find((r) => r.tier === 'hearing_eve').fire_at, '2099-11-02T10:00:00.000Z');
+assert.equal(rows.find((r) => r.tier === 'hearing_eve').fire_at, '2099-11-02T04:00:00.000Z');
+assert.equal(resolveReminderSettings({ remind_hearing_eve_time: '18:00' }).remind_hearing_eve_time, '18:00');
 assert.equal(rows.find((r) => r.tier === 'hearing_day').fire_at, '2099-11-02T23:30:00.000Z');
 assert.equal(rows.filter((r) => r.source_type === 'deadline').length, 2);
 assert.equal(rows.filter((r) => r.source_type === 'task').length, 1);
@@ -34,7 +35,7 @@ assert.equal(reconcile([{ ...rows.find((r) => r.tier === 'hearing_day') }], [{ .
 
 const plannerUrl = pathToFileURL(path.resolve('src/lib/reminder-plan.js')).href;
 const timezoneScript = `import { beijingToUtcIso, utcIsoToBeijing, planAutoReminders } from ${JSON.stringify(plannerUrl)};
-const settings = { remind_enabled: 'true', remind_hearing_eve_time: '18:00', remind_hearing_day_time: '07:30', remind_deadline_days_before: '3', remind_deadline_time: '07:30', remind_task_minutes_before: '30' };
+const settings = { remind_enabled: 'true', remind_hearing_eve_time: '12:00', remind_hearing_day_time: '07:30', remind_deadline_days_before: '3', remind_deadline_time: '07:30', remind_task_minutes_before: '30' };
 const hearings = [{ id: 1, case_id: 1, case_name: '张三案', case_status: 'active', occurred_on: '2099-11-03', occurred_time: '09:30', location: '第五法庭' }];
 console.log(JSON.stringify({ eve: beijingToUtcIso('2099-11-02', '18:00'), local: utcIsoToBeijing('2099-11-03T23:30:00Z'), plan: planAutoReminders({ hearings, settings, nowIso: '2099-11-01T00:00:00.000Z' }).map((row) => row.fire_at) }));`;
 function timezoneRun(tz) {

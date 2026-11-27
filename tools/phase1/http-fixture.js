@@ -8,7 +8,7 @@ import { once } from 'node:events';
 import http from 'node:http';
 import { pathToFileURL } from 'node:url';
 
-export async function startIdentityServer({ legacy = null, database = null, r2LegacyCredentials = null, r2InternalKeySource = null, filesRoot = null } = {}) {
+export async function startIdentityServer({ legacy = null, database = null, r2LegacyCredentials = null, r2InternalKeySource = null, filesRoot = null, reminderPollSeconds = null } = {}) {
   assert(r2InternalKeySource === null || r2InternalKeySource === 'electron-auto', 'explicit test source must be null or electron-auto');
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anjuan-identity-http-'));
   const env = { ...process.env };
@@ -19,6 +19,7 @@ export async function startIdentityServer({ legacy = null, database = null, r2Le
     ANJIAN_FILES_ROOT: filesRoot || path.join(root, 'files'), ANJIAN_AGENT_SESSION_ROOT: path.join(root, 'agent-sessions'),
     ANJIAN_STATIC_TOKEN: staticToken, ANJIAN_INTERNAL_KEY: internalKey });
   if (process.env.R2_NETWORK_RESULTS) env.NODE_OPTIONS = `--import=${pathToFileURL(path.resolve(import.meta.dirname, 'r2-loopback-only.js')).href}`;
+  if (reminderPollSeconds !== null) env.ANJIAN_REMIND_POLL_SECONDS = String(reminderPollSeconds);
   if (r2LegacyCredentials) Object.assign(env, { ANJIAN_USER: r2LegacyCredentials.username, ANJIAN_PASS_HASH: r2LegacyCredentials.hash });
   if (r2InternalKeySource !== null) env.ANJIAN_INTERNAL_KEY_SOURCE = r2InternalKeySource;
   fs.mkdirSync(env.ANJIAN_FILES_ROOT, { recursive: true }); fs.mkdirSync(env.ANJIAN_AGENT_SESSION_ROOT);

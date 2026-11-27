@@ -1,0 +1,48 @@
+name: Phase 4 Windows regression
+
+on:
+  push:
+    branches:
+      - feat/phase4-reminders-backup
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24.22.1"
+          cache: npm
+      - run: npm ci
+      - name: Node and Electron Node regression
+        shell: pwsh
+        run: |
+          $suite = @(
+            'tools/test-reminder-plan.js',
+            'tools/phase4/test-account-reminder-worker.js',
+            'tools/phase4/test-reminders-transfer-http.js',
+            'tools/phase4/test-data-transfer-faults.js',
+            'tools/phase1/test-local-migrations.js',
+            'tools/phase2/test-case-services.js',
+            'tools/phase2/test-case-business.js',
+            'tools/windows/test-desktop-backend.js'
+          )
+          $env:R2_NETWORK_RESULTS = Join-Path $env:RUNNER_TEMP 'anjuan-phase4-outbound.jsonl'
+          foreach ($test in $suite) {
+            node $test
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          foreach ($test in $suite) {
+            & ./node_modules/electron/dist/electron.exe $test 2>&1 | Out-Host
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          if (Test-Path -LiteralPath $env:R2_NETWORK_RESULTS) {
+            throw 'Unexpected outbound traffic attempted in an isolated fixture.'
+          }

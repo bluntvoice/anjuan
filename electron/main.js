@@ -76,6 +76,7 @@ if (isolatedTestRun) {
 }
 
 let mainWindow = null;
+let workspaceOrigin = null;
 let backendProc = null;
 let quitting = false;
 let backendBootstrap = null;
@@ -216,12 +217,14 @@ function createMainWindow(port) {
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
+      preload: path.join(__dirname, 'preload.js'),
       ...(preview && { sandbox: true, devTools: false, webviewTag: false }),
     },
   });
 
+  workspaceOrigin = `http://127.0.0.1:${port}`;
   if (preview) previewSession.installContents(mainWindow.webContents);
-  mainWindow.loadURL(`http://127.0.0.1:${port}/`);
+  mainWindow.loadURL(workspaceOrigin + '/');
 
   // ── 给 macOS 红绿灯让位（只住 Electron 侧，网页版一像素不动）────────────
   // titleBarStyle:'hiddenInset' 让网页内容顶到 y=0，而 nav.js 注入的 .topnav 也是
@@ -258,7 +261,7 @@ function createMainWindow(port) {
     });
   }
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => { mainWindow = null; workspaceOrigin = null; });
   mainWindow.on('close', (event) => {
     if (shouldPreventClose(process.platform, quitting)) {
       event.preventDefault();
@@ -269,6 +272,15 @@ function createMainWindow(port) {
   // Windows updates are installed locally from a separately verified NSIS package.
   if (!isolatedTestRun) initAutoUpdater?.(mainWindow);
 }
+
+ipcMain.handle('workspace:choose-directory', async event => {
+  const workspace = mainWindow;
+  if (!workspace || event.sender !== workspace.webContents || event.senderFrame !== workspace.webContents.mainFrame
+    || event.senderFrame.url !== workspaceOrigin + '/profile.html') throw new Error('目录选择请求来源不正确');
+  const result = await dialog.showOpenDialog(workspace, { properties: ['openDirectory'] });
+  if (result.canceled || event.senderFrame?.url !== workspaceOrigin + '/profile.html') return null;
+  return result.filePaths[0] || null;
+});
 
 // ── 引导窗口 ────────────────────────────────────────────────────────
 function createOnboardingWindow() {

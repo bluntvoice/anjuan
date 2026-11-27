@@ -13,6 +13,7 @@ import { bindFold, setFoldOpen } from './fold.js';
 import { setLawTexts, basisBtn } from './deadline-basis.js';
 
 import { mountCaseRecords } from './case-records.js';
+import { mountCaseReminders } from './case-reminders.js';
 
 const user = await mountNav();
 const canWrite = mayWriteCases(user);
@@ -23,6 +24,13 @@ if (!/^[1-9][0-9]*$/u.test(id || '') || !Number.isSafeInteger(Number(id))) {
   location.replace('/cases.html');
   throw new Error('案件编号不正确');
 }
+
+const remindersTarget = document.getElementById('case-reminders');
+remindersTarget.parentElement.addEventListener('toggle', () => {
+  if (remindersTarget.parentElement.open && !remindersTarget.firstChild) {
+    mountCaseReminders(remindersTarget, id, canWrite).catch(() => { remindersTarget.textContent = ''; });
+  }
+});
 
 function arrangeCaseLayout() {
   const layout = document.getElementById('case-layout');

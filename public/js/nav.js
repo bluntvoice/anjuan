@@ -2,6 +2,7 @@
 import { api, el } from './api.js';
 import { iconEl } from './icons.js';
 import { initSkinSwitcher } from './skin.js';
+import { mountNotifications } from './notify.js';
 
 const LINKS = [
   ['/', '今日', 'today'],
@@ -79,6 +80,7 @@ export async function mountNav() {
   document.body.prepend(nav);
   initHamburger(hamburger, dropdown);
   initSkinSwitcher(nav);
+  mountNotifications(nav);
   return user;
 }
 

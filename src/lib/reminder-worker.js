@@ -41,12 +41,12 @@ export function createReminderWorker({ db = defaultDb, pollSeconds = 30, catchup
     });
   }
 
-  function syncCase(caseId = null) {
+  function syncCase(caseId = null, { since, stamp: scanStamp, auditChanges = false } = {}) {
     const settings = resolveReminderSettings(settingRows(db));
-    const nowIso = isoNow(now); const today = utcIsoToBeijing(nowIso).date;
+    const nowIso = scanStamp || isoNow(now); const today = utcIsoToBeijing(since || nowIso).date;
     const sources = sourceRows(db, today);
     const filtered = caseId == null ? sources : Object.fromEntries(Object.entries(sources).map(([k, rows]) => [k, rows.filter((r) => r.case_id === Number(caseId))]));
-    const desired = planAutoReminders({ ...filtered, settings, nowIso, catchupMinutes });
+    const desired = planAutoReminders({ ...filtered, settings, nowIso, catchupMinutes, since });
     const rows = db.prepare("SELECT * FROM reminders WHERE origin='auto'").all()
       .filter((r) => caseId == null || r.case_id === Number(caseId))
       .sort((a, b) => b.id - a.id);
@@ -76,13 +76,24 @@ export function createReminderWorker({ db = defaultDb, pollSeconds = 30, catchup
     });
     const plan = reconcile(desired, existing);
     tx(db, () => {
-      const stamp = isoNow(now);
+      const stamp = nowIso;
+      const record = (action, id, detail) => {
+        if (auditChanges) db.prepare("INSERT INTO audit_log(actor,action,entity,entity_id,detail,actor_kind) VALUES('system',?,'reminder',?,?,'system')").run(action, id, detail);
+      };
       const insert = db.prepare(`INSERT INTO reminders (origin,source_type,source_id,tier,case_id,title,body,fire_at,source_fingerprint,version,status,created_at,updated_at) VALUES ('auto',?,?,?,?,?,?,?, ?,1,'scheduled',?,?)`);
-      for (const item of plan.insert) insert.run(item.source_type, item.source_id, item.tier, item.case_id, item.title, item.body, item.fire_at, item.source_fingerprint, stamp, stamp);
+      for (const item of plan.insert) {
+        const row = insert.run(item.source_type, item.source_id, item.tier, item.case_id, item.title, item.body, item.fire_at, item.source_fingerprint, stamp, stamp);
+        record('schedule', row.lastInsertRowid, item.fire_at);
+      }
       const update = db.prepare(`UPDATE reminders SET case_id=?,title=?,body=?,fire_at=?,source_fingerprint=?,version=?,status='scheduled',status_reason='',updated_at=? WHERE id=? AND status IN ('scheduled','sending')`);
-      for (const item of plan.update) update.run(item.patch.case_id, item.patch.title, item.patch.body, item.patch.fire_at, item.patch.source_fingerprint, item.patch.version, stamp, item.id);
+      for (const { id, patch } of plan.update) {
+        update.run(patch.case_id, patch.title, patch.body, patch.fire_at, patch.source_fingerprint, patch.version, stamp, id);
+        record('reschedule', id, patch.fire_at);
+      }
       const cancel = db.prepare("UPDATE reminders SET status='cancelled',status_reason=?,updated_at=? WHERE id=? AND status='scheduled'");
-      for (const item of plan.cancel) cancel.run(item.reason, stamp, item.id);
+      for (const { id, reason } of plan.cancel) {
+        if (cancel.run(reason, stamp, id).changes) record('cancel', id, reason);
+      }
     });
     return { desired, plan };
   }

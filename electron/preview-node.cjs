@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomBytes } = require('node:crypto');
 const { syncBuiltinESMExports } = require('node:module');
@@ -8,6 +9,8 @@ const { buildPreviewBackendEnv } = require('./backend-env');
 
 const HOST = '127.0.0.1';
 const ACL_SCRIPT = '157f9077bc30dc64c93f55cc2307888e2ec44ec4ee5bbc2e18677ce4bd39b7fd';
+const TRANSFER_ACL_SCRIPT = 'ad65cdbc8e58bbaa934baa805d6892f1341478cfc7f4f3c8e586ad1c61822130';
+const TRANSFER_NAME = /^(?:backup|restore)-[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
 function denied() {
   throw Object.assign(new Error('WP0 blocked an unapproved capability'), { code: 'WP0_DENIED' });
 }
@@ -82,12 +85,29 @@ function installNodeGuard(preview, { onListen, onClosed } = {}) {
   for (const name of ['spawn','spawnSync','fork','exec','execSync','execFile']) cp[name] = denied;
 
   const powershell = path.join(preview.systemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe');
+  const transferDestinations = new Set();
   cp.execFileSync = function (file, args, options) {
     const dest = options?.env?.ANJUAN_PRIVATE_KEY_FILE;
     if (file !== powershell || !Array.isArray(args) || args.length !== 4 || args[0] !== '-NoProfile'
       || args[1] !== '-NonInteractive' || args[2] !== '-EncodedCommand' || typeof args[3] !== 'string'
-      || args[3].length > 8192 || createHash('sha256').update(Buffer.from(args[3], 'base64')).digest('hex') !== ACL_SCRIPT
-      || typeof dest !== 'string') denied();
+      || args[3].length > 8192) denied();
+    const digest = createHash('sha256').update(Buffer.from(args[3], 'base64')).digest('hex');
+    if (digest === TRANSFER_ACL_SCRIPT) {
+      const target = options?.env?.ANJUAN_TRANSFER_DIRECTORY;
+      if (!backend || !preview.gui || !preview.transferRoot || typeof target !== 'string' ||
+        path.dirname(target) !== preview.transferRoot || !TRANSFER_NAME.test(path.basename(target)) ||
+        transferDestinations.has(target)) denied();
+      checkPath(powershell, false, { systemBinary: true });
+      checkPath(preview.transferRoot, true);
+      checkPath(target, true);
+      if (fs.readdirSync(target).length) denied();
+      transferDestinations.add(target);
+      return rawExec(powershell, args, {
+        env: { ...previewSystemEnv(preview), ANJUAN_TRANSFER_DIRECTORY: target, PSModulePath: path.join(path.dirname(powershell), 'Modules') },
+        encoding: 'utf8', windowsHide: true, timeout: 15000, stdio: ['ignore','pipe','pipe'],
+      });
+    }
+    if (digest !== ACL_SCRIPT || typeof dest !== 'string') denied();
     const name = path.basename(dest);
     const folder = path.dirname(dest);
     const keyFile = samePath(folder, preview.dataDir) && /^(?:secret\.key|\.secret\.key\.tmp-[0-9a-f]{16})$/.test(name);

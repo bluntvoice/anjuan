@@ -97,8 +97,13 @@ function validateSealedDirectory(appRoot, root, runId, { forWindow = false } = {
   inspectData(dataDir);
   checkPath(seal.systemRoot, true);
   checkPath(path.join(seal.systemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'), false, { systemBinary: true });
+  const transferRoot = seal.transferRoot;
+  if (transferRoot !== undefined) {
+    check(forWindow && transferRoot === path.join(root, 'transfers'), 'unapproved transfer directory');
+    checkPath(transferRoot, true);
+  }
   const preview = Object.freeze({ appRoot, root, runId, purpose: seal.purpose, gui: seal.gui, userData, dataDir, sessionData, temp,
-    systemRoot: seal.systemRoot });
+    systemRoot: seal.systemRoot, transferRoot });
   readPreviewConfig(preview);
   return preview;
 }

@@ -3,7 +3,7 @@ import { addDays, diffDays, isDate } from './dates.js';
 
 const DEFAULTS = Object.freeze({
   remind_enabled: 'true',
-  remind_hearing_eve_time: '18:00',
+  remind_hearing_eve_time: '12:00',
   remind_hearing_day_time: '07:30',
   remind_deadline_days_before: '3',
   remind_deadline_time: '07:30',
@@ -85,11 +85,12 @@ function deadlineTitle(row, days) {
 }
 function taskTitle(row, minutes) { return `${minutes} 分钟后截止 · ${caseName(row)} · ${row.title}`; }
 
-export function planAutoReminders({ hearings = [], deadlines = [], tasks = [], settings, nowIso = new Date().toISOString(), catchupMinutes = 60 }) {
+export function planAutoReminders({ hearings = [], deadlines = [], tasks = [], settings, nowIso = new Date().toISOString(), catchupMinutes = 60, since }) {
   const s = resolveReminderSettings(settings);
   if (s.remind_enabled === 'false') return [];
   const now = new Date(nowIso).getTime();
-  const cutoff = now - Number(catchupMinutes) * 60_000;
+  const cutoff = since ? Date.parse(since) : now - Number(catchupMinutes) * 60_000;
+  const today = utcIsoToBeijing(since || nowIso).date;
   const out = [];
   const add = (row, sourceType, tier, fireAt, title) => {
     const t = new Date(fireAt).getTime();
@@ -99,12 +100,11 @@ export function planAutoReminders({ hearings = [], deadlines = [], tasks = [], s
   for (const row of hearings) {
     if (row.case_status && row.case_status !== 'active') continue;
     const day = row.occurred_on;
-    if (!isDate(day) || day < utcIsoToBeijing(nowIso).date) continue;
+    if (!isDate(day) || day < today) continue;
     const eve = s.remind_hearing_eve_time && addDays(day, -1);
     if (eve) add(row, 'event', 'hearing_eve', localIsoAt(eve, s.remind_hearing_eve_time), hearingTitle(row, '明天'));
     if (s.remind_hearing_day_time) add(row, 'event', 'hearing_day', localIsoAt(day, s.remind_hearing_day_time), hearingTitle(row, '今天'));
   }
-  const today = utcIsoToBeijing(nowIso).date;
   for (const row of deadlines) {
     if ((row.case_status && row.case_status !== 'active') || row.status !== 'pending' || row.review_status !== 'confirmed' || Number(row.advisory || 0) !== 0) continue;
     if (!isDate(row.due_on) || row.due_on < today) continue;

@@ -28,6 +28,9 @@ import { backfillCandidateFacts } from './src/lib/candidate-facts.js';
 import { backfillRecommendationMemory } from './src/lib/recommendations.js';
 import { resolveTrustProxy } from './src/lib/trust-proxy.js';
 import { resolveStartupConfig } from './src/lib/startup-config.js';
+import { createAccountReminderWorker } from './src/lib/account-reminder-worker.js';
+import { createDataTransferRouter } from './src/routes/data-transfer.js';
+import { createAccountRemindersRouter } from './src/routes/account-reminders.js';
 import { createReminderWorker } from './src/lib/reminder-worker.js';
 import { createRemindersRouter } from './src/routes/reminders.js';
 import { createImHub } from './src/lib/im/hub.js';
@@ -99,14 +102,16 @@ const agentRouter = createAgentRouter(agentSupervisor);
 // 唯一同时持有 agentSupervisor 构造权和两个路由挂载权的地方，接线方式与
 // agentRouter 完全一致。
 const settingsRouter = createSettingsRouter(agentSupervisor);
-const reminderWorker = createReminderWorker({
+const dataTransfer = startupConfig.unsafeNoAuth ? null : createDataTransferRouter();
+const reminderWorker = (startupConfig.unsafeNoAuth ? createReminderWorker : createAccountReminderWorker)({
   pollSeconds: startupConfig.reminders.pollSeconds,
   catchupMinutes: startupConfig.reminders.catchupMinutes,
+  shouldScan: () => !dataTransfer?.active(),
 });
 const imHub = createImHub({ supervisor: agentSupervisor, env: process.env });
 registerChannel(createWecomChannel({ hub: imHub }));
 const imRouter = createImRouter(imHub);
-const remindersRouter = createRemindersRouter(reminderWorker);
+const remindersRouter = startupConfig.unsafeNoAuth ? createRemindersRouter(reminderWorker) : createAccountRemindersRouter(reminderWorker);
 
 app.use(['/api', '/internal'], requestBoundary);
 app.use('/api', authRouter, usersRouter);
@@ -119,7 +124,7 @@ if (startupConfig.unsafeNoAuth) {
   app.use('/api', apiAuth, (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
-  }, createCasesRouter(null, { phase2: true }), createFilesRouter({ phase2: true }), phase2Router, phase1BusinessGate);
+  }, createCasesRouter(null, { phase2: true }), createFilesRouter({ phase2: true }), phase2Router, remindersRouter, dataTransfer.router, phase1BusinessGate);
 }
 app.use('/internal', internalAuth, internalRouter);
 app.use(pageAuth, express.static(path.join(__dirname, 'public')));
@@ -164,8 +169,8 @@ const httpServer = app.listen(port, host, () => {
   if (startupConfig.unsafeNoAuth) {
     if (startLegalRagBridge()) console.log('anjian LegalRAG bridge started');
     imHub.start().catch((error) => console.error('im hub start failed:', error.message));
-    reminderWorker.start();
   }
+  reminderWorker.start();
 });
 
 // 优雅退出：设计稿 §3.2「server shutdown」是取消当前 turn、终止 worker 的
@@ -199,6 +204,7 @@ async function gracefulShutdown(signal) {
   });
   try {
     await reminderWorker.stop();
+    await dataTransfer?.stop();
   } catch (error) {
     console.error('reminder worker stop failed during shutdown:', error.message);
   }

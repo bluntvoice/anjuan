@@ -53,6 +53,7 @@ function buildPreviewBackendEnv(preview, nonce) {
     ANJIAN_PREVIEW_RUN_ID: preview.runId,
     ANJIAN_PREVIEW_GUI: preview.gui ? '1' : '0',
     ANJIAN_PREVIEW_NONCE: nonce,
+    ...(preview.transferRoot && { ANJIAN_PREVIEW_TRANSFER_ROOT: preview.transferRoot }),
   };
 }
 

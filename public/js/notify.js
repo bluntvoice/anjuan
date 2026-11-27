@@ -1,65 +1,124 @@
-import { api, el, toast } from './api.js';
+import { api, el } from './api.js';
 
-const statusLabel = { queued: '待看', shown: '已看', expired: '错过', failed: '发送失败', unknown: '结果不明', sent: '已发送', preview: '模拟' };
+const statusLabel = { delivered: '已投递', late: '停机或延迟补发', failed: '投递失败', unknown: '结果不明' };
+const notificationTime = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai', dateStyle: 'short', timeStyle: 'short',
+});
+export const showBeijingTime = iso => notificationTime.format(new Date(iso));
 let mounted = false;
 
-function localTime(iso) {
-  try { return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso)); } catch { return iso; }
-}
-
 export function mountNotifications(nav) {
-  if (mounted) return; mounted = true;
+  if (mounted) return;
+  mounted = true;
   const badge = el('span', { class: 'notify-count', hidden: '' });
   const button = el('button', { class: 'iconbtn notify-button', type: 'button', title: '提醒', 'aria-label': '提醒', 'aria-expanded': 'false' }, '🔔', badge);
-  const enable = el('button', { class: 'btn small', type: 'button' }, '开启通知');
-  const permission = el('span', { class: 'notify-permission' }, '通知权限：未开启 ', enable);
-  const state = el('div', { class: 'notify-state' }, permission);
+  const state = el('p', { class: 'muted', role: 'status' });
   const list = el('div', { class: 'notify-list' }, el('span', { class: 'muted' }, '暂无提醒'));
-  const allRead = el('button', { class: 'btn ghost small', type: 'button' }, '全部标为已看');
-  const dropdown = el('div', { class: 'notify-dropdown', hidden: '' }, state, allRead, list);
+  const allRead = el('button', { class: 'btn ghost small', type: 'button' }, '全部标为已读');
+  const history = el('button', { class: 'btn ghost small', type: 'button' }, '加载较早通知');
+  history.hidden = true;
+  const dropdown = el('div', { class: 'notify-dropdown', hidden: '' },
+    el('p', { class: 'muted' }, '软件关闭或电脑关机期间可能错过准时提醒。'), state, allRead, list, history);
   const wrap = el('div', { class: 'notify-wrap' }, button, dropdown);
   nav.querySelector('.spacer')?.after(wrap);
 
-  let current = [];
-  function paintPermission() {
-    if (!('Notification' in window)) { permission.textContent = '本端不支持浏览器通知（页内铃铛仍可用）'; return; }
-    if (Notification.permission === 'denied') permission.textContent = '通知权限已拒绝，请在浏览器设置中允许';
-    else if (Notification.permission === 'granted') permission.textContent = '通知权限：已开启';
-    else { permission.textContent = '通知权限：未开启 '; permission.append(enable); }
+  let next = null;
+  let refreshId = 0;
+  let framePending = false;
+  const showing = new Set();
+
+  async function markShown() {
+    if (dropdown.hidden || document.hidden) return;
+    const bounds = list.getBoundingClientRect();
+    for (const item of list.querySelectorAll('[data-unshown]')) {
+      const rowBounds = item.getBoundingClientRect();
+      const id = item.dataset.unshown;
+      if (rowBounds.bottom <= bounds.top || rowBounds.top >= Math.min(bounds.bottom, innerHeight) || showing.has(id)) continue;
+      showing.add(id);
+      try {
+        await api(`/notifications/${id}/shown`, { method: 'POST' });
+        delete item.dataset.unshown;
+      } catch { /* The next visible render can confirm it. */ }
+      finally { showing.delete(id); }
+      if (dropdown.hidden || document.hidden) break;
+    }
   }
-  async function requestPermission() {
-    if (!('Notification' in window)) return;
-    const result = await Notification.requestPermission(); paintPermission();
-    if (result === 'granted') toast('浏览器通知已开启');
-  }
-  enable.addEventListener('click', (event) => { event.stopPropagation(); requestPermission(); });
-  function paintList(rows) {
-    current = rows;
-    list.replaceChildren(...(rows.length ? rows : [el('span', { class: 'muted' }, '暂无提醒')]).map((row) => {
-      if (!row.id) return row;
-      const link = row.case_id ? el('a', { href: `/case.html?id=${row.case_id}` }, row.case_name || '案件') : el('span', {}, '未挂案件');
-      return el('div', { class: 'notify-item' }, el('div', {}, el('strong', {}, row.title), el('small', {}, ` · ${localTime(row.fire_at)}`)), el('div', {}, link, el('span', { class: `notify-status ${row.status}` }, statusLabel[row.status] || row.status)));
+
+  function afterPaint() {
+    if (framePending) return;
+    framePending = true;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      framePending = false;
+      markShown();
     }));
-    const queued = rows.filter((row) => row.status === 'queued').length;
-    badge.textContent = queued ? String(queued) : ''; badge.hidden = !queued;
   }
+
+  function render(row) {
+    const links = row.case_id ? el('a', { href: `/case.html?id=${row.case_id}` }, row.case_name || '打开案件') : null;
+    const read = row.read_at ? el('span', { class: 'muted' }, '已读') :
+      el('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+        try { await api(`/notifications/${row.id}/read`, { method: 'POST' }); await refresh(); } catch { /* api reports errors */ }
+      } }, '标为已读');
+    return el('div', { class: 'notify-item', 'data-unshown': row.shown_at ? null : row.id },
+      el('strong', {}, row.title),
+      row.body && row.body !== row.title ? el('p', {}, row.body) : null,
+      el('div', {}, el('small', {}, showBeijingTime(row.planned_at), ' 北京时间'), links),
+      el('div', {}, el('span', { class: 'notify-status' }, statusLabel[row.status] || row.status), read));
+  }
+
   async function refresh() {
-    try { const [rows, info] = await Promise.all([api('/notifications?channel=inapp&limit=20'), api('/notifications/status')]); paintList(rows); state.classList.toggle('disabled', !info.enabled); if (!info.enabled) state.append(el('span', { class: 'notify-off' }, '提醒已关闭')); paintPermission(); } catch { /* page remains usable offline */ }
+    const id = ++refreshId;
+    try {
+      const [rows, info] = await Promise.all([api('/notifications'), api('/notifications/status')]);
+      if (id !== refreshId) return;
+      badge.textContent = info.unread || '';
+      badge.hidden = !info.unread;
+      allRead.disabled = !info.unread;
+      state.textContent = [info.enabled ? '' : '自动提醒已关闭', info.overdue ? `当前有 ${info.overdue} 项逾期待办或期限` : ''].filter(Boolean).join('。');
+      if (dropdown.hidden) return;
+      list.replaceChildren(...(rows.length ? rows.map(render) : [el('span', { class: 'muted' }, '暂无提醒')]));
+      next = rows.length === 30 ? rows.at(-1).id : null;
+      history.hidden = !next;
+      afterPaint();
+    } catch { state.textContent = '暂时无法读取通知'; }
   }
-  allRead.addEventListener('click', async () => { for (const row of current.filter((x) => x.status === 'queued')) await api(`/notifications/${row.id}/ack`, { method: 'POST' }).catch(() => {}); refresh(); });
-  button.addEventListener('click', (event) => { event.stopPropagation(); const open = dropdown.hidden; dropdown.hidden = !open; button.setAttribute('aria-expanded', String(open)); if (open) refresh(); });
-  document.addEventListener('click', (event) => { if (!wrap.contains(event.target)) dropdown.hidden = true; });
-  refresh();
+
+  history.addEventListener('click', async () => {
+    history.disabled = true;
+    const id = refreshId;
+    try {
+      const rows = await api(`/notifications?before=${next}`);
+      if (id !== refreshId) return;
+      list.append(...rows.map(render));
+      next = rows.length === 30 ? rows.at(-1).id : null;
+      history.hidden = !next;
+      afterPaint();
+    } catch { /* api reports errors */ }
+    finally { history.disabled = false; }
+  });
+  list.addEventListener('scroll', afterPaint);
+  allRead.addEventListener('click', async () => {
+    try { await api('/notifications/read-all', { method: 'POST' }); await refresh(); } catch { /* api reports errors */ }
+  });
+  function setOpen(open) {
+    dropdown.hidden = !open;
+    button.setAttribute('aria-expanded', String(open));
+    if (open) refresh();
+  }
+  button.addEventListener('click', () => setOpen(dropdown.hidden));
+  document.addEventListener('click', event => { if (!wrap.contains(event.target)) setOpen(false); });
+  document.addEventListener('keydown', event => { if (event.key === 'Escape') setOpen(false); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+
   if (window.EventSource) {
     const stream = new EventSource('/api/notifications/stream');
-    stream.addEventListener('reminder', (event) => {
-      const row = JSON.parse(event.data); toast(row.title || '有新的提醒');
-      if (window.Notification?.permission === 'granted') {
-        const n = new Notification(row.title || '案卷提醒', { body: row.body || '', tag: `anqi-${row.id}` });
-        n.onclick = () => { window.focus(); if (row.case_id) window.location.href = `/case.html?id=${row.case_id}`; };
-      }
-      api(`/notifications/${row.id}/ack`, { method: 'POST' }).catch(() => {}); refresh();
+    // SSE announces a change. Exposure is confirmed when a row becomes visible in the center.
+    let refreshTimer;
+    stream.addEventListener('reminder', () => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(refresh, 150);
     });
+    window.addEventListener('pagehide', () => { clearTimeout(refreshTimer); stream.close(); }, { once: true });
   }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  refresh();
 }

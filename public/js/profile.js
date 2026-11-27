@@ -6,7 +6,9 @@
 //     本文件只把「点击 / 键盘」翻译成 setSkin()，外加一次兜底同步（顶栏挂载失败时也不留错态）。
 import { mountNav, ROLE_LABEL, logout } from './nav.js';
 import { setSkin, getSkin, getResolvedSkin } from './skin.js';
+import { mountProfileOperations } from './profile-operations.js';
 const user = await mountNav();
+if (user.role_key === 'admin') mountProfileOperations(document.getElementById('profile-operations'));
 
 // 账户与安全 / 关于：两条事实条，「展开/收起」就地展开同条内详情，不走 fold.js
 const bindStrip = (toggleId, moreId) => {

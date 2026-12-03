@@ -20,6 +20,8 @@ jobs:
           node-version: "24.22.1"
           cache: npm
       - run: npm ci
+      - name: Install the locked Electron runtime
+        run: node node_modules/electron/install.js
       - name: Node and Electron Node regression
         shell: pwsh
         run: |
@@ -46,8 +48,9 @@ jobs:
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           $env:ELECTRON_RUN_AS_NODE = '1'
+          $electron = (Get-Item -LiteralPath 'node_modules/electron/dist/electron.exe' -ErrorAction Stop).FullName
           foreach ($test in $suite) {
-            & ./node_modules/electron/dist/electron.exe $test 2>&1 | Out-Host
+            & $electron $test 2>&1 | Out-Host
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
           if (Test-Path -LiteralPath $env:R2_NETWORK_RESULTS) {

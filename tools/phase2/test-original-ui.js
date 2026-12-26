@@ -128,7 +128,7 @@ if (scope === 'all' || scope === 'w1') {
     assert.deepEqual(document.querySelectorAll('.case-card').map(card => card.getAttribute('href')),
       ['/case.html?id=8', '/case.html?id=9']);
     const links = document.querySelectorAll('.topnav .links a').map(node => node.getAttribute('href'));
-    assert.deepEqual(links, ['/', '/cases.html', '/calendar.html', '/profile.html']);
+    assert.deepEqual(links, ['/', '/cases.html', '/calendar.html', '/overview.html', '/profile.html']);
     for (const closed of ['/fees.html', '/contacts.html', '/stats.html', '/share-repairs.html']) assert(!links.includes(closed));
     const hamburger = document.querySelector('.hamburger');
     await hamburger.emit('click');

@@ -241,8 +241,8 @@ export function deriveForEvent(event, caseRow, actor) {
 // 改触发日期前的级联重算预览（D4：人工覆盖/已结案的默认排除）
 export function recalcPreview(event, newDate) {
   const derived = db.prepare(
-    "SELECT * FROM deadlines WHERE trigger_event_id = ? AND rule_id != ''"
-  ).all(event.id);
+    "SELECT * FROM deadlines WHERE trigger_event_id = ? AND case_id = ? AND rule_id != ''"
+  ).all(event.id, event.case_id);
   const recalc = [];
   const excluded = [];
   for (const d of derived) {

@@ -8,6 +8,7 @@ const LINKS = [
   ['/', '今日', 'today'],
   ['/cases.html', '案件', 'cases'],
   ['/calendar.html', '日历', 'calendar'],
+  ['/overview.html', '统计总览', 'stats'],
   ['/profile.html', '用户中心', 'user'],
 ];
 

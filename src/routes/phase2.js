@@ -9,8 +9,23 @@ import { existingCase, caseFields, caseId, caseRead, writeCaseRoute, caseWritePe
 import { handled } from './auth.js';
 import { upsertContactRecord } from './contacts.js';
 import { createFactRecord, updateFactRecord } from './legalrag.js';
+import { caseOverview, overviewCsv } from '../lib/case-overview.js';
+import { overviewHtml } from '../lib/overview-export-html.js';
+import records from './phase2-records.js';
 
 const r = Router();
+r.use(records);
+
+for (const format of ['', 'html', 'csv']) {
+  r.get('/case-overview' + (format ? '/export.' + format : ''), caseRead, handled((req, res) => {
+    const data = db.transaction(() => caseOverview(db, req.user, req.query))();
+    res.set('Cache-Control', 'no-store');
+    if (!format) return res.json(data);
+    res.attachment('anjuan-' + data.today + '.' + format);
+    res.type(format === 'html' ? 'text/html' : 'text/csv');
+    res.send(format === 'html' ? overviewHtml(data) : overviewCsv(data));
+  }));
+}
 const CONTACT_FIELDS = ['role', 'name', 'phone', 'id_no', 'org', 'note'];
 const FACT_FIELDS = ['content', 'occurred_on', 'source', 'note'];
 const FEE_FIELDS = ['agreed_amount', 'payable_percent', 'status', 'note'];

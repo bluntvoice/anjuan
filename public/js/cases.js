@@ -3,7 +3,7 @@
 //   静态 id —— #f-status #f-q #new-case(<details>) #new-case-form #nc-procedure #nc-stage
 //              #subtitle(.page-sub) #case-list
 //   建案表单靠 name 属性经 FormData 序列化，name 一个都不能改/丢。
-import { attributionFields, attributionLabels, fillOptions, lockScope } from './case-attribution.js';
+import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, riskBadge } from './case-attribution.js';
 import { api, el, fmtDaysLeft, todayStr } from './api.js';
 import { mountNav, mayWriteCases } from './nav.js';
 import { miniStepper } from './charts.js';
@@ -18,6 +18,7 @@ fillOptions(options.case_field_options);
 let listRequest = 0;
 const create = document.getElementById('new-case');
 const filters = {
+  risk_level: document.getElementById('f-risk_level'),
   ...Object.fromEntries(attributionFields.map(key => [key, document.getElementById('f-' + key)])),
   q: document.getElementById('f-q'),
   status: document.getElementById('f-status'),
@@ -44,6 +45,7 @@ function rememberFilters() {
 }
 
 if (canWrite) {
+  bindParentPicker(document.getElementById('new-case-form'));
   lockScope(document.getElementById('new-case-form'), user);
   const procSel = document.getElementById('nc-procedure');
   const stageSel = document.getElementById('nc-stage');
@@ -96,7 +98,9 @@ function caseCard(c) {
   const stale = c.status === 'active' && c.stage_days > 30;
   const typePill = el('span', { class: 'pill case-type ' + typeClass(c) + (caseType(c) === '未分类' ? ' case-type-untyped' : '') }, caseType(c));
   const card = el('a', { class: 'case-card', href: `/case.html?id=${c.id}` },
-    el('span', { class: 'cname' }, c.name), typePill,
+    el('span', { class: 'cname' }, c.name), typePill, riskBadge(c),
+    el('span', { class: 'cmeta' }, [c.claim_amount && '标的 ¥' + c.claim_amount, c.exposure_amount && '敞口 ¥' + c.exposure_amount,
+      c.approval_no, c.closed_on, c.close_method].filter(Boolean).join(' · ')),
     el('span', { class: 'cmeta' },
       c.case_no ? el('span', { class: 'case' }, c.case_no) : el('span', {}, '案号待补'),
       c.court ? el('span', {}, c.court) : null,
@@ -133,7 +137,7 @@ async function load() {
   const params = new URLSearchParams();
   if (fetchStatus) params.set('status', fetchStatus);
   if (q) params.set('q', q);
-  for (const key of attributionFields) {
+  for (const key of [...attributionFields, 'risk_level']) {
     const value = filters[key].value.trim();
     if (value) params.set(key, value);
   }
@@ -230,7 +234,7 @@ async function load() {
   }
 }
 
-for(const id of ['f-type','f-group','f-status'])document.getElementById(id).addEventListener('change',load);
+for(const id of ['f-type','f-group','f-status','f-risk_level'])document.getElementById(id).addEventListener('change',load);
 let timer;
 for (const key of ['q', ...attributionFields]) filters[key].addEventListener('input', () => {
   clearTimeout(timer);

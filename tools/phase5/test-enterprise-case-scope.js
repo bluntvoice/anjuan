@@ -46,7 +46,7 @@ function migrationAndPolicy() {
   assert(!db.pragma('table_info(users)').some(col => col.name === 'data_scope'));
   assert(!db.prepare("SELECT 1 FROM sqlite_master WHERE name='case_field_options'").get());
   assert(!db.prepare('SELECT 1 FROM local_schema_migrations WHERE id=?').get(migration));
-  assert.deepEqual(runLocalMigrations(db), [migration]);
+  assert.deepEqual(runLocalMigrations(db), [migration, '007_enterprise_p0_p1.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   const legacy = db.prepare('SELECT * FROM cases').get();
@@ -189,9 +189,9 @@ async function integration() {
   }
   assert(globalOptions.subsidiary.includes('原公司') && globalOptions.department.includes('原部门'));
   assert(!globalOptions.department.includes('越权部门'));
-  assert.deepEqual(await options(local), { subsidiary: ['公司A'], department: ['部门1', '部门2'],
+  assert.deepEqual(await options(local), { law_firm: [], subsidiary: ['公司A'], department: ['部门1', '部门2'],
     inhouse_lead: ['旧法务', '法务乙', '法务甲'].sort(), external_counsel: ['旧律师', '律师甲'].sort() });
-  assert.deepEqual(await options(reader), { subsidiary: ['公司A'], department: ['部门1'], inhouse_lead: ['法务甲'], external_counsel: ['律师甲'] });
+  assert.deepEqual(await options(reader), { law_firm: [], subsidiary: ['公司A'], department: ['部门1'], inhouse_lead: ['法务甲'], external_counsel: ['律师甲'] });
 
   for (const suffix of ['contacts', 'facts', 'fees', 'expenses', 'reminders', 'audit', 'files', 'file', 'files/events', 'files/sig']) {
     await denied(local, route(b) + '/' + suffix);

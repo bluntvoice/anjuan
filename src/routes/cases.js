@@ -4,6 +4,7 @@ import { caseFields, caseRead, caseWrite, caseWritePermission } from '../middlew
 import { handled } from './auth.js';
 import { assertCaseScope, attributionFields, caseScopeSql, enforceScopedCaseWrite, listCaseFieldOptions,
   normalizeAttributionValue, recordCaseFieldOptions } from '../lib/case-scope.js';
+import { metrics, nullableMetrics, caseMetrics, projectAmounts, relatedCases, riskLevels, closeMethods } from '../lib/case-metrics.js';
 import { requireVersion } from '../lib/phase2-access.js';
 import { identityError } from '../lib/identity-service.js';
 import { caseDirectoryKey, validCasePathSegment } from '../lib/phase2-file-names.js';
@@ -116,14 +117,22 @@ export function createCasesRouter(supervisor, { phase2 = false } = {}) {
   const readHandler = work => phase2 ? handled(work) : work;
   const write = work => phase2 ? [caseWritePermission, handled(work)] : [work];
   const commit = (req, work) => phase2 ? caseWrite(req, work) : withChangeContext({ actor: req.actor }, work);
-  const visibleCase = row => {
-    if (phase2) delete row.legalrag_url;
+  const visibleCase = (row, user) => {
+    if (!phase2) return row;
+    delete row.legalrag_url;
+    projectAmounts(row);
+    if (row.parent_case_id) {
+      const scope = caseScopeSql(user);
+      if (!db.prepare('SELECT 1 FROM cases c WHERE ' + scope.clause + ' AND c.id=?').get(...scope.params, row.parent_case_id)) {
+        row.parent_case_id = null;
+      }
+    }
     return row;
   };
 
 if (phase2) {
   r.get('/case-options', ...read, (req, res) => {
-    res.json({ case_field_options: listCaseFieldOptions(db, req.user),
+    res.json({ risk_levels: riskLevels, close_methods: closeMethods, case_field_options: listCaseFieldOptions(db, req.user),
       case_types: CASE_TYPES, procedures: Object.fromEntries(procedures.map(proc => [proc, stagesOf(proc)])),
       criminal_fields: criminalFields, stage_labels: stageLabels, contact_roles: CONTACT_ROLES,
       event_types: eventTypes.map(({ id, label }) => ({ id, label })), law_texts: lawTexts,
@@ -143,6 +152,11 @@ r.get('/cases', ...read, readHandler((req, res) => {
     const { clause, params } = caseScopeSql(req.user);
     cond.push(clause);
     args.push(...params);
+    if (req.query.risk_level) {
+      if (!riskLevels.includes(req.query.risk_level)) return res.status(400).json({ error: '风险等级无效' });
+      cond.push('c.risk_level=?');
+      args.push(req.query.risk_level);
+    }
     for (const key of attributionFields) {
       if (req.query[key] === undefined) continue;
       const value = normalizeAttributionValue(req.query[key], '筛选条件');
@@ -152,13 +166,13 @@ r.get('/cases', ...read, readHandler((req, res) => {
   if (status) { cond.push('c.status = ?'); args.push(status); }
   if (q) {
     const keys = ['name', 'case_no', 'client', 'opponent', 'cause', 'court'];
-    if (phase2) keys.push(...attributionFields);
+    if (phase2) keys.push(...attributionFields, 'approval_no');
     cond.push('(' + keys.map(key => `c.${key} LIKE ?`).join(' OR ') + ')');
     args.push(...keys.map(() => `%${q}%`));
   }
   const sql = LIST_SQL + (cond.length ? ' WHERE ' + cond.join(' AND ') : '') +
     " ORDER BY (c.status = 'active') DESC, COALESCE(NULLIF(next_due,''),'9999') ASC, c.updated_at DESC";
-  res.json(db.prepare(sql).all(...args).map(visibleCase));
+  res.json(db.prepare(sql).all(...args).map(row => visibleCase(row, req.user)));
 }));
 
 // 案件工作区选择器的数据源：只暴露配置根下的单层真实目录，不接受/返回任意
@@ -175,7 +189,7 @@ if (!phase2) r.get('/case-folders', (req, res) => {
 });
 
 r.post('/cases', ...write((req, res) => {
-  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => !['legalrag_url', 'status'].includes(field)), 'folder_path']) : (req.body || {});
+  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'folder_path', ...metrics], nullableMetrics) : (req.body || {});
   const fieldError = validateCriminalFields(b);
   if (fieldError) return res.status(400).json({ error: fieldError });
   const caseName = normalizeCaseTitle(b.name);
@@ -202,7 +216,11 @@ r.post('/cases', ...write((req, res) => {
   let createdDirectory = null;
   try {
     const info = commit(req, (actor, actorUser) => {
-      const values = phase2 ? enforceScopedCaseWrite(actorUser, b) : {};
+      const values = phase2 ? { ...enforceScopedCaseWrite(actorUser, b), ...caseMetrics(db, actorUser, b) } : {};
+      if (phase2 && 'status' in b) {
+        if (!['active', 'shelved', 'closed'].includes(b.status)) throw identityError(400, 'status_invalid', '案件状态无效');
+        values.status = b.status;
+      }
       const extra = [...criminalFieldKeys, ...Object.keys(values)];
       if (phase2 && workspaceOwner(folderPath, null, true)) {
         throw identityError(409, 'workspace_conflict', '案件夹已绑定');
@@ -227,7 +245,7 @@ r.post('/cases', ...write((req, res) => {
       audit(req.actor, 'create', 'case', inserted.lastInsertRowid, `${caseName} workspace=${folderPath}`);
       return inserted;
     });
-    res.status(phase2 ? 201 : 200).json(visibleCase(db.prepare('SELECT * FROM cases WHERE id = ?').get(info.lastInsertRowid)));
+    res.status(phase2 ? 201 : 200).json(visibleCase(db.prepare('SELECT * FROM cases WHERE id = ?').get(info.lastInsertRowid), req.user));
   } catch (e) {
     if (createdDirectory) removeCreatedCaseDirectory(createdDirectory);
     if (String(e.message).includes('UNIQUE')) return res.status(409).json({ error: '同名案件已存在' });
@@ -334,13 +352,15 @@ r.get('/cases/:id', ...read, readHandler((req, res) => {
   if (phase2) assertCaseScope(req.user, c);
   const events = db.prepare('SELECT * FROM events WHERE case_id = ? ORDER BY occurred_on DESC, id DESC').all(c.id);
   res.json({
-    case: visibleCase(c),
+    case: visibleCase(c, req.user),
+    ...(phase2 ? { related_cases: relatedCases(db, req.user, c) } : {}),
     condition_warnings: missingConditions(c, events),
     stages: stagesOf(c.procedure),
     events,
     elapsed: computeElapsed(c, process.env.NODE_ENV === 'test' && isDate(req.query.today) ? req.query.today : todayCN()),
     deadlines: db.prepare('SELECT * FROM deadlines WHERE case_id = ? ORDER BY due_on ASC').all(c.id).map(enrichDeadlineRow),
-    tasks: db.prepare("SELECT * FROM tasks WHERE case_id = ? ORDER BY status = 'open' DESC, COALESCE(NULLIF(due_on,''), NULLIF(plan_date,''), '9999')").all(c.id),
+    tasks: db.prepare("SELECT * FROM tasks WHERE case_id = ? ORDER BY status = 'open' DESC, COALESCE(NULLIF(due_on,''), NULLIF(plan_date,''), '9999')").all(c.id)
+      .map(t => phase2 && t.status === 'dropped' ? { ...t, status: 'cancelled' } : t),
     worklog: db.prepare('SELECT * FROM worklog WHERE case_id = ? ORDER BY worked_on DESC, id DESC').all(c.id),
     attachments: db.prepare('SELECT * FROM attachments WHERE case_id = ? ORDER BY id DESC').all(c.id)
       .filter(row => !phase2 || row.rel_path.split('/')[0] !== '财务凭证'),
@@ -358,8 +378,8 @@ r.patch('/cases/:id', ...write((req, res) => {
   const c = db.prepare('SELECT * FROM cases WHERE id = ?').get(req.params.id);
   if (!c) return res.status(404).json({ error: '案件不存在' });
   if (phase2) assertCaseScope(req.user, c);
-  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'version', 'confirm_rederive'],
-    ['version'], ['confirm_rederive']) : (req.body || {});
+  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'version', 'confirm_rederive', ...metrics],
+    ['version', ...nullableMetrics], ['confirm_rederive']) : (req.body || {});
   if (phase2) {
     Object.assign(b, enforceScopedCaseWrite(req.user, b, c));
     requireVersion(b.version, c);
@@ -397,7 +417,7 @@ r.patch('/cases/:id', ...write((req, res) => {
     sets.push(`${f} = ?`);
     args.push(b[f] ?? '');
   }
-  if (!sets.length) return res.status(400).json({ error: '无可更新字段' });
+  if (!sets.length && !(phase2 && metrics.some(key => Object.hasOwn(b, key)))) return res.status(400).json({ error: '无可更新字段' });
   if (preview && (preview.retire.length || preview.protected.length) && b.confirm_rederive !== true) {
     return res.json({ needs_confirm: true, condition_preview: preview });
   }
@@ -422,6 +442,10 @@ r.patch('/cases/:id', ...write((req, res) => {
       const current = db.prepare('SELECT * FROM cases WHERE id=?').get(c.id);
       enforceScopedCaseWrite(actorUser, b, current);
       requireVersion(b.version, current);
+      for (const [key, value] of Object.entries(caseMetrics(db, actorUser, b, c.id))) {
+        sets.push(key + ' = ?');
+        args.push(value);
+      }
     }
     try {
       db.prepare(`UPDATE cases SET ${sets.join(', ')} WHERE id = ?`).run(...args, c.id);
@@ -458,7 +482,7 @@ r.patch('/cases/:id', ...write((req, res) => {
   });
   if (nameConflict) return res.status(409).json({ error: '同名案件已存在' });
 
-  res.json({ ...visibleCase(db.prepare('SELECT * FROM cases WHERE id = ?').get(c.id)), templated, stage_change_log: stageChangeLog, reconciled });
+  res.json({ ...visibleCase(db.prepare('SELECT * FROM cases WHERE id = ?').get(c.id), req.user), templated, stage_change_log: stageChangeLog, reconciled });
 }));
 
   return r;

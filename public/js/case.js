@@ -1,4 +1,4 @@
-import { attributionFields, attributionLabels, fillOptions, lockScope } from './case-attribution.js';
+import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, riskBadge } from './case-attribution.js';
 import {procedureLabel} from './case-types.js';
 import { mountCriminalFields } from './criminal-fields.js';
 // 案件详情。DOM 契约见 case.html —— 改这里必须对着那里改。
@@ -13,6 +13,7 @@ import { fileIconEl } from './icons.js';
 import { bindFold, setFoldOpen } from './fold.js';
 import { setLawTexts, basisBtn } from './deadline-basis.js';
 
+import { timelineEditor } from './case-timeline.js';
 import { mountCaseRecords } from './case-records.js';
 import { mountCaseReminders } from './case-reminders.js';
 
@@ -139,6 +140,14 @@ const TIMELINE_PREVIEW_LIMIT = 5;
 let timelineExpanded = false;
 let timelineItems = [];
 let timelineFilter = 'all';
+const filterNames = { all: '全部', event: '程序事件', deadline: '法定期限', task: '待办', log: '工作日志' };
+const traceSearch = document.getElementById('trace-search');
+const traceOrder = document.getElementById('trace-order');
+traceSearch.addEventListener('input', () => drawTimeline());
+traceOrder.addEventListener('change', () => drawTimeline());
+const actions = timelineEditor({ id, canWrite, meta, reload: load, bundle: () => bundle });
+const metricLabels = { claim_amount: '诉讼标的额', award_amount: '裁判或调解金额', settled_amount: '已回款或已赔付',
+  exposure_amount: '风险敞口', approval_no: '审批或合同编号', closed_on: '结案日期', close_method: '结案方式', outcome_summary: '结果摘要' };
 
 const daysTo = (dateStr, today = todayStr()) => Math.round((new Date(dateStr) - new Date(today)) / 86400000);
 
@@ -180,6 +189,7 @@ const ROLE_PILL = { 当事人: 'ok', 对方当事人: 'warn', 承办法官: 'acc
 const caseRecords = mountCaseRecords({ id, canWrite, canAudit, options: meta, reloadCase: load });
 
 if (canWrite) {
+  bindParentPicker(document.getElementById('edit-form'), id);
   document.getElementById('c-status').addEventListener('change', async event => {
     const input = event.currentTarget;
     const next = input.value;
@@ -297,7 +307,7 @@ function runwayLead(d) {
         d.calc_note ? el('span', { class: 'sep' }, '·') : null,
         d.calc_note ? el('span', {}, d.calc_note) : null
       ),
-      criminalRollBox(d)
+      criminalRollBox(d), actions('deadlines', d, true)
     ),
     el('div', { class: 'rw-trk' }, track(d)),
     el('div', { class: 'rw-due' }, d.due_on.slice(5))
@@ -319,7 +329,7 @@ function runwayRow(d, i) {
     el('div', { class: 'rw-main' },
       el('div', { class: 'm1' }, d.name),
       el('div', { class: 'm2' }, ...deadlineMeta(d)),
-      criminalRollBox(d)
+      criminalRollBox(d), actions('deadlines', d, true)
     ),
     el('div', { class: 'rw-trk' }, track(d)),
     el('div', { class: 'rw-due' }, d.due_on.slice(5))
@@ -333,7 +343,7 @@ function advisoryRunwayRow(d, i) {
       el('div', { class: 'm1' }, d.name),
       el('div', { class: 'm2' }, el('span', { class: 'pill' }, '参考 · 非约束'),
         el('span', { class: 'sep' }, '·'), el('span', {}, `到期 ${d.due_on}`)),
-      criminalRollBox(d),
+      criminalRollBox(d), actions('deadlines', d, true)
     ),
     el('div', { class: 'rw-due' }, d.due_on.slice(5))
   );
@@ -379,7 +389,7 @@ function taskRow(t) {
       t.origin !== 'manual' ? el('span', { class: 'pill acc' }, t.origin === 'llm' ? 'AI' : '模板') : null,
       t.plan_date ? el('span', { class: 'chip' }, `计划 ${t.plan_date.slice(5)}`) : null,
       t.due_on ? el('span', { class: dueCls }, `截止 ${t.due_on.slice(5)}`) : null
-    ),
+    ), actions('tasks', t),
   );
 }
 
@@ -407,9 +417,16 @@ function attachmentsFor(entity, entityId) {
 function drawTimeline(nextItems = timelineItems) {
   timelineItems = nextItems;
   const sourceTotal = timelineItems.length;
-  const filtered = timelineFilter === 'all'
-    ? timelineItems
-    : timelineItems.filter((item) => item.kind === timelineFilter);
+  const keyword = traceSearch.value.trim().toLowerCase();
+  const matches = timelineItems.filter(item => !keyword || item.search.toLowerCase().includes(keyword));
+  for (const button of document.querySelectorAll('[data-timeline-filter]')) {
+    const key = button.dataset.timelineFilter;
+    const count = key === 'all' ? matches.length : matches.filter(item => item.kind === key).length;
+    button.setAttribute('aria-pressed', String(key === timelineFilter));
+    button.replaceChildren(filterNames[key] + ' ', el('b', {}, String(count)));
+  }
+  const filtered = matches.filter(item => timelineFilter === 'all' || item.kind === timelineFilter);
+  if (traceOrder.value === 'asc') filtered.reverse();
   const total = filtered.length;
   if (total <= TIMELINE_PREVIEW_LIMIT) timelineExpanded = false;
 
@@ -418,19 +435,9 @@ function drawTimeline(nextItems = timelineItems) {
   })();
   const tl = document.getElementById('timeline');
   tl.replaceChildren(...visible.map((item) => item.build()));
-  if (!total) {
-    tl.append(el('div', { class: 'section-empty' },
-      el('span', {}, timelineFilter === 'all' ? '还没有记录' : '这个筛选下没有记录'),
-      el('button', {
-        class: 'btn small panel-quick-action', type: 'button',
-        'aria-controls': 'log-form',
-        onclick: () => revealRecordForm('log-form'),
-      }, '记一条工作日志')
-    ));
-  }
-
+  if (!total) tl.append(el('div', { class: 'section-empty' }, sourceTotal ? '未找到匹配记录' : '还没有办案记录'));
   document.getElementById('timeline-meta').textContent = timelineFilter === 'all'
-    ? (total ? `${total} 条` : '事件 · 期限 · 日志')
+    ? (total ? `${total} 条` : '事件 · 期限 · 待办 · 日志')
     : `${total} / ${sourceTotal} 条`;
   const controls = document.getElementById('timeline-controls');
   const toggle = document.getElementById('timeline-toggle');
@@ -443,7 +450,7 @@ function drawTimeline(nextItems = timelineItems) {
     return;
   }
   toggle.textContent = timelineExpanded
-    ? `收起，仅看最近 ${TIMELINE_PREVIEW_LIMIT} 条及待处理参考期限`
+    ? `收起，仅看前 ${TIMELINE_PREVIEW_LIMIT} 条及待处理参考期限`
     : `展开全部（${total} 条）`;
   state.textContent = timelineExpanded
     ? `已显示全部 ${total} 条`
@@ -515,8 +522,19 @@ function render() {
 
   document.getElementById('case-attribution').replaceChildren(...attributionFields.map(key =>
     el('div', { class: 'f' }, el('span', { class: 'meta' }, attributionLabels[key]), el('span', {}, c[key] || '未填写'))));
+  const strip = document.getElementById('case-attribution');
+  strip.append(riskBadge(c));
+  for (const [key, label] of Object.entries(metricLabels)) {
+    if (c[key]) strip.append(el('div', { class: 'f' }, el('span', { class: 'meta' }, label),
+      el('span', {}, (key.endsWith('_amount') ? '¥' : '') + c[key])));
+  }
+  const related = bundle.related_cases;
+  for (const other of [related?.parent, ...(related?.children || [])].filter(Boolean)) {
+    strip.append(el('a', { href: '/case.html?id=' + other.id },
+      (other === related.parent ? '前序' : '后续') + ' · ' + other.procedure + ' · ' + other.name));
+  }
   const ef = document.getElementById('edit-form');
-  for (const f of [...attributionFields, 'name', 'case_type', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
+  for (const f of [...attributionFields, ...Object.keys(metricLabels), 'risk_level', 'parent_case_id', 'name', 'case_type', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
     if (ef.elements[f]) ef.elements[f].value = c[f] || '';
   }
   lockScope(ef, user);
@@ -608,9 +626,9 @@ function render() {
   document.getElementById('tasks-count').textContent = open.length ? `${open.length} 项` : '';
   document.getElementById('case-action-badge').textContent = pend.length + advisoryPend.length + open.length || '';
 
-  // 时间线合流：event / deadline / worklog
+  const searchable = row => Object.values(row).filter(v => typeof v === 'string').join(' ');
   const items = [
-    ...bundle.events.map((e) => ({ kind: 'event', date: e.occurred_on, sort2: 2, build: () => tlItem(e.occurred_on, 'tl-node-event',
+    ...bundle.events.map((e) => ({ kind: 'event', search: evLabel[e.type] + ' ' + searchable(e), date: e.occurred_on, sort2: e.occurred_time || '', build: () => tlItem(e.occurred_on, 'tl-node-event',
       el('span', { class: 'pill acc' }, evLabel[e.type] || e.type),
       [
         ['llm', 'ai'].includes(e.created_by) ? el('span', { class: 'pill acc' }, 'AI 加的') : null,
@@ -620,7 +638,7 @@ function render() {
         e.service_method ? el('span', { class: 'pill' }, e.service_method) : null,
         e.note ? el('div', { class: 'tl-note' }, e.note) : null,
         ...attachmentsFor('event', e.id),
-      ],
+      ], actions('events', e),
     ) })),
     ...bundle.deadlines.map((d) => {
       const overdue = d.status === 'pending' && d.due_on < today;
@@ -632,7 +650,7 @@ function render() {
         ? el('span', { class: `pill ${d.severity === 'critical' ? 'crit' : d.severity === 'high' ? 'warn' : 'ok'}` },
             `死线 · ${SEV_LABEL[d.severity]}${overdue ? ' · 已逾期' : ''}`)
         : el('span', { class: `pill ${d.status === 'done' ? 'ok' : ''}` }, `死线 · ${STATUS_LABEL[d.status]}`);
-      return { kind: 'deadline', date: d.due_on, sort2: 1, keepVisible: d.status === 'pending' && !!d.advisory, build: () => tlItem(d.due_on, nodeCls, buildPill(),
+      return { kind: 'deadline', search: searchable(d) + ' ' + STATUS_LABEL[d.status], date: d.due_on, sort2: '', keepVisible: d.status === 'pending' && !!d.advisory, build: () => tlItem(d.due_on, nodeCls, buildPill(),
         [
           el('b', {}, d.name), ' ',
           basisBtn(d),
@@ -640,20 +658,30 @@ function render() {
           criminalRollBox(d),
           d.suppressed_reason ? el('div', { class: 'tl-note' }, `已抑制：${d.suppressed_reason}`) : null,
           d.advisory ? el('span', { class: 'pill', title: meta.advisory_notes[d.rule_id] || '' }, '参考 · 非约束') : null,
+          d.override_reason ? el('div', { class: 'tl-note' }, d.override_reason) : null,
           d.is_manual_override ? el('span', { class: 'pill' }, '人工设定') : null,
           d.review_status === 'pending_review' ? el('span', { class: 'pill review' }, 'AI 填 · 待核') : null,
           d.calc_note?.includes('节假日数据缺') ? el('span', { class: 'pill warn', title: d.calc_note }, '⚠️') : null,
         ],
-        null,
+        actions('deadlines', d),
         d.advisory ? 'deadline-advisory' : ''
       ) };
     }),
-    ...bundle.worklog.map((w) => ({ kind: 'log', date: w.worked_on, sort2: 3, build: () => tlItem(w.worked_on, 'tl-node-log',
+    ...bundle.tasks.map(t => {
+      const date = t.due_on || t.plan_date || t.created_at?.slice(0, 10) || '';
+      const status = { open: '未完成', done: '已完成', cancelled: '已取消' }[t.status];
+      return { kind: 'task', date, sort2: t.due_time || '', search: searchable(t) + ' ' + status,
+        build: () => tlItem(date, 'tl-node-task', el('span', { class: 'pill warn' }, '待办 · ' + status),
+          [el('b', {}, t.title), t.priority === 'high' ? el('span', { class: 'pill crit' }, '优先') : null,
+            el('div', { class: 'tl-note' }, [t.plan_date && '计划 ' + t.plan_date, t.due_on && '截止 ' + t.due_on,
+              t.due_time, !t.due_on && !t.plan_date && '未排期', t.note].filter(Boolean).join(' · '))], actions('tasks', t)) };
+    }),
+    ...bundle.worklog.map((w) => ({ kind: 'log', search: searchable(w), date: w.worked_on, sort2: '', build: () => tlItem(w.worked_on, 'tl-node-log',
       el('span', { class: 'pill' }, '日志'),
       // AI 标签必须放进正文数组（同事件行）：tlItem 第 4 参是要展开的正文，插成独立位置参数会把
       // 正文挤到 actions 位、让 null 被展开，整页时间线崩溃（2026-10-13 真机验收抓到）。
       [w.created_by === 'ai' ? el('span', { class: 'pill acc' }, 'AI 加的') : null, w.content, w.minutes ? el('span', { class: 'tl-note' }, `（${w.minutes} 分钟）`) : null,
-        w.artifacts ? el('div', { class: 'tl-note' }, `产物：${w.artifacts}`) : null],
+        w.artifacts ? el('div', { class: 'tl-note' }, `产物：${w.artifacts}`) : null], actions('worklog', w),
     ) })),
   ];
   items.sort((a, b) => (b.date + b.sort2).localeCompare(a.date + a.sort2));

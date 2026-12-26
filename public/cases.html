@@ -45,6 +45,8 @@
         <label class="f">分子公司归属<input type="search" id="f-subsidiary" list="opt-subsidiary" placeholder="全部"></label>
         <label class="f">所属部门<input type="search" id="f-department" list="opt-department" placeholder="全部"></label>
         <label class="f">企业法务负责人<input type="search" id="f-inhouse_lead" list="opt-inhouse_lead" placeholder="全部"></label>
+        <label class="f">风险等级<select id="f-risk_level"><option value="">全部</option><option value="major">重大</option><option value="important">重要</option><option value="normal">一般</option></select></label>
+        <label class="f">代理律所<input type="search" id="f-law_firm" list="opt-law_firm" placeholder="全部"></label>
         <label class="f">代理律师<input type="search" id="f-external_counsel" list="opt-external_counsel" placeholder="全部"></label>
       </div>
     </div>
@@ -62,6 +64,18 @@
         <label class="f">所属部门<input name="department" list="opt-department"></label>
         <label class="f">企业法务负责人<input name="inhouse_lead" list="opt-inhouse_lead"></label>
         <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
+        <label class="f">代理律所<input name="law_firm" list="opt-law_firm" maxlength="100"></label>
+        <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
+        <label class="f">诉讼标的额（元）<input name="claim_amount" inputmode="decimal"></label>
+        <label class="f">裁判或调解金额（元）<input name="award_amount" inputmode="decimal"></label>
+        <label class="f">已回款或已赔付（元）<input name="settled_amount" inputmode="decimal"></label>
+        <label class="f">风险敞口（元）<input name="exposure_amount" inputmode="decimal"></label>
+        <label class="f">内部审批或合同编号<input name="approval_no" maxlength="80"></label>
+        <label class="f">关联前序或母案<input name="parent_case_id" inputmode="numeric" pattern="[1-9][0-9]*" list="parent-options" placeholder="输入编号或选择案件"></label>
+        <label class="f">案件状态<select name="status"><option value="active">在办</option><option value="shelved">搁置</option><option value="closed">已结</option></select></label>
+        <label class="f">结案日期<input name="closed_on" type="date"></label>
+        <label class="f">结案方式<select name="close_method"><option value="">未填写</option><option>判决</option><option>调解</option><option>撤诉</option><option>驳回</option><option>执行终结</option><option>其他</option></select></label>
+        <label class="f">结案或结果摘要<textarea name="outcome_summary" maxlength="1000"></textarea></label>
         <label class="f">案号<input name="case_no" placeholder="立案前可空"></label>
         <label class="f">案由<input name="cause" placeholder="民间借贷纠纷"></label>
         <label class="f">法院 / 仲裁机构<input name="court" placeholder="深圳市南山区人民法院"></label>
@@ -82,6 +96,8 @@
   <datalist id="opt-subsidiary"></datalist>
   <datalist id="opt-department"></datalist>
   <datalist id="opt-inhouse_lead"></datalist>
+  <datalist id="opt-law_firm"></datalist>
+  <datalist id="parent-options"></datalist>
   <datalist id="opt-external_counsel"></datalist>
 </main>
 <script type="module" src="/js/cases.js?v=2.7.3-pr22b"></script>

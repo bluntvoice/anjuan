@@ -98,35 +98,100 @@
   color:var(--ov-teal);font-weight:500;
 }
 
-/* KPI 卡片网格 */
-#overview .ov-cards {display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
-#overview section.ov-kpi {
-  position:relative;display:grid;align-content:start;gap:6px;padding:16px 18px 15px;
-  background:var(--surface-solid);border:1px solid var(--rule);border-radius:12px;
-  box-shadow:var(--ov-card-sh);overflow:hidden;min-width:0;
+/* 高管报表风三段式顶部摘要（无彩色顶条，模仿咨询 PPT 与财务报表层级） */
+#overview .ov-cards {
+  display:grid;gap:14px;grid-template-columns:1.05fr 1.32fr 1fr;margin-bottom:14px;
 }
-#overview section.ov-kpi::before {
-  content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--ov-accent,transparent);
+#overview .ov-deck-hero {
+  display:grid;gap:12px;align-content:space-between;padding:18px 20px;border-radius:14px;min-width:0;
+  color:#f3faf8;border:1px solid rgba(13,108,92,.35);
+  background:linear-gradient(148deg,#0c3c36 0%,#12564b 54%,#0d3442 100%);
+  box-shadow:0 10px 26px -16px rgba(9,45,42,.55);
 }
-#overview .ov-kpi-teal {--ov-accent:var(--ov-teal)}
-#overview .ov-kpi-blue {--ov-accent:var(--ov-blue)}
-#overview .ov-kpi-ok {--ov-accent:var(--ov-teal)}
-#overview .ov-kpi-amber {--ov-accent:var(--ov-amber)}
-#overview .ov-kpi-danger {
-  --ov-accent:var(--ov-red);
-  background:color-mix(in srgb,var(--ov-red) 5%,var(--surface-solid));
-  border-color:color-mix(in srgb,var(--ov-red) 28%,var(--rule));
+[data-skin="jade"] #overview .ov-deck-hero {
+  background:linear-gradient(148deg,rgba(18,74,62,.92) 0%,rgba(14,54,48,.96) 60%,rgba(10,36,42,.96) 100%);
+  border-color:rgba(79,214,164,.30);
 }
-#overview .ov-kpi-label {font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
-#overview .ov-kpi-val {
-  font-size:clamp(20px,1.7vw,25px);font-weight:700;line-height:1.25;letter-spacing:-.015em;
-  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+#overview .ov-deck-kicker {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12.5px;color:rgba(232,247,243,.78);font-weight:600}
+#overview .ov-deck-tag {
+  padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;
+  background:rgba(255,255,255,.13);color:#dff8f0;
 }
-#overview .ov-kpi-danger .ov-kpi-val {color:var(--ov-red)}
-#overview .ov-kpi-amber .ov-kpi-val {color:var(--ov-amber)}
-#overview .ov-kpi-ok .ov-kpi-val {color:var(--ov-teal)}
-#overview .ov-kpi-sub {font-size:12px;color:var(--muted);line-height:1.4}
-#overview .ov-meter {height:5px;border-radius:999px;background:var(--ov-track);overflow:hidden;margin:2px 0}
+#overview .ov-hero-main {display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#overview .ov-hero-num {display:inline-flex;align-items:baseline;gap:5px}
+#overview .ov-hero-num strong {font-size:38px;line-height:1.05;font-weight:700;letter-spacing:-.02em;color:#ffffff}
+#overview .ov-hero-num span {font-size:15px;color:rgba(232,247,243,.8);font-weight:500}
+#overview .ov-hero-pills {display:flex;gap:6px;flex-wrap:wrap}
+#overview .ov-hero-pills span {
+  padding:3px 9px;border-radius:7px;font-size:12px;font-weight:500;
+  background:rgba(255,255,255,.10);color:#eaf8f4;
+}
+#overview .ov-hero-bar {display:flex;gap:3px;height:6px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.12)}
+#overview .ov-hero-bar i {display:block;border-radius:999px}
+#overview .ov-hero-bar .is-active {background:#52dfb0}
+#overview .ov-hero-bar .is-closed {background:#7bb4ff}
+#overview .ov-hero-bar .is-shelved {background:#f6bd60}
+#overview .ov-hero-foot {
+  display:grid;grid-template-columns:1fr 1.25fr;gap:12px;
+  padding-top:12px;border-top:1px solid rgba(255,255,255,.14);
+}
+#overview .ov-hero-cell {display:grid;gap:2px;align-content:start;min-width:0}
+#overview .ov-hero-cell small {font-size:11.5px;color:rgba(225,244,239,.72)}
+#overview .ov-hero-stat {font-size:20px;font-weight:700;line-height:1.2;color:#ffffff}
+#overview .ov-hero-stat.is-alert {color:#ff9494}
+#overview .ov-hero-comp {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#overview .ov-mini-ring {width:44px;height:44px;flex:none}
+
+/* 中栏：财务报表风资金矩阵 */
+#overview .ov-deck-fin,#overview .ov-deck-cost {
+  display:grid;align-content:space-between;gap:14px;padding:18px 20px;border-radius:14px;min-width:0;
+  background:var(--surface-solid);border:1px solid var(--rule);box-shadow:var(--ov-card-sh);
+}
+#overview .ov-deck-head {
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  padding-bottom:10px;border-bottom:1px solid var(--line);
+}
+#overview .ov-deck-title {font-size:13.5px;font-weight:700;color:var(--ink);letter-spacing:.02em}
+#overview .ov-fin-primary {
+  display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:12px 14px;border-radius:10px;background:var(--line);
+}
+#overview .ov-fin-hero-val {
+  display:block;font-size:clamp(24px,2.1vw,30px);font-weight:700;line-height:1.18;
+  letter-spacing:-.02em;color:var(--ink);margin-top:2px;
+}
+#overview .ov-fin-active {text-align:right;display:grid;gap:2px}
+#overview .ov-fin-active b {font-size:15px;font-weight:700;color:var(--ov-blue)}
+#overview .ov-fin-grid {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;
+  border-top:1px solid var(--line);padding-top:12px;
+}
+#overview .ov-fin-col {display:grid;gap:3px;padding:0 12px;min-width:0;border-left:1px solid var(--line)}
+#overview .ov-fin-col:first-child {padding-left:0;border-left:none}
+#overview .ov-fin-col:last-child {padding-right:0}
+#overview .ov-fin-col b {font-size:18px;font-weight:700;line-height:1.25;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#overview .ov-fin-col span {font-size:11.5px;color:var(--muted)}
+#overview .ov-fin-col.is-amber b {color:var(--ov-amber)}
+#overview .ov-fin-col.is-blue b {color:var(--ov-blue)}
+#overview .ov-fin-col.is-teal b {color:var(--ov-teal)}
+
+/* 右栏：办案成本执行表 */
+#overview .ov-cost-total {font-size:17px;font-weight:700;color:var(--ink)}
+#overview .ov-cost-list {display:grid;gap:13px}
+#overview .ov-cost-row {display:grid;gap:5px}
+#overview .ov-cost-top {display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px;font-weight:600;color:var(--ink)}
+#overview .ov-cost-right {display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap}
+#overview .ov-cost-right b {font-size:15px;font-weight:700;color:var(--ink)}
+#overview .ov-cost-right em {
+  font-style:normal;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:999px;
+  background:var(--line);color:var(--muted);
+}
+#overview .ov-cost-foot {display:flex;justify-content:space-between;gap:8px}
+#overview .ov-cost-summary {
+  padding-top:10px;border-top:1px solid var(--line);
+  font-size:12px;color:var(--muted);font-weight:500;
+}
+#overview .ov-meter {height:6px;border-radius:999px;background:var(--ov-track);overflow:hidden}
 #overview .ov-meter-fill {display:block;height:100%;border-radius:999px;background:var(--ov-teal)}
 #overview .ov-tone-blue {background:var(--ov-blue)}
 #overview .ov-tone-amber {background:var(--ov-amber)}
@@ -373,10 +438,16 @@ body[data-layout="mobile"] #overview .ov-filter-box {padding:10px}
 body[data-layout="mobile"] #overview .ov-filter-top input {flex:1 1 100%}
 body[data-layout="mobile"] #overview .ov-filter-top button {flex:1 1 0}
 body[data-layout="mobile"] #overview .ov-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
-body[data-layout="mobile"] #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-body[data-layout="mobile"] #overview section.ov-kpi {padding:13px 12px 12px;gap:5px}
-body[data-layout="mobile"] #overview .ov-kpi-val {font-size:18.5px}
-body[data-layout="mobile"] #overview .ov-kpi-sub {font-size:11.5px}
+body[data-layout="mobile"] #overview .ov-cards {grid-template-columns:1fr;gap:11px}
+body[data-layout="mobile"] #overview .ov-deck-hero,
+body[data-layout="mobile"] #overview .ov-deck-fin,
+body[data-layout="mobile"] #overview .ov-deck-cost {padding:15px 14px}
+body[data-layout="mobile"] #overview .ov-hero-num strong {font-size:32px}
+body[data-layout="mobile"] #overview .ov-fin-hero-val {font-size:24px}
+body[data-layout="mobile"] #overview .ov-fin-col {padding:0 8px}
+body[data-layout="mobile"] #overview .ov-fin-col:first-child {padding-left:0}
+body[data-layout="mobile"] #overview .ov-fin-col:last-child {padding-right:0}
+body[data-layout="mobile"] #overview .ov-fin-col b {font-size:15px}
 body[data-layout="mobile"] #overview section.ov-brief {padding:13px}
 body[data-layout="mobile"] #overview button.ov-alert-row {grid-template-columns:1fr;gap:6px;padding:10px}
 body[data-layout="mobile"] #overview .ov-alert-go {display:none}
@@ -397,14 +468,18 @@ body[data-layout="mobile"] #overview .ov-detail dl {grid-template-columns:auto 1
 
 @media (max-width:1100px) {
   body:not([data-layout="mobile"]) #overview .ov-filters {grid-template-columns:repeat(3,minmax(0,1fr))}
-  body:not([data-layout="mobile"]) #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body:not([data-layout="mobile"]) #overview .ov-cards {grid-template-columns:1fr}
   body:not([data-layout="mobile"]) #overview .ov-charts,
   body:not([data-layout="mobile"]) #overview .ov-digest {grid-template-columns:1fr}
 }
 @media (max-width:720px) {
   .offline:not([data-layout="mobile"]) #overview {max-width:100%;padding:12px 10px 24px}
   #overview .ov-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
-  #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #overview .ov-cards {grid-template-columns:1fr;gap:11px}
+  #overview .ov-fin-col {padding:0 8px}
+  #overview .ov-fin-col:first-child {padding-left:0}
+  #overview .ov-fin-col:last-child {padding-right:0}
+  #overview .ov-fin-col b {font-size:15px}
   #overview .ov-charts,#overview .ov-digest {grid-template-columns:1fr;gap:11px}
   #overview section.ov-panel,#overview section.ov-ledger {padding:14px}
   #overview .ov-detail dl {grid-template-columns:auto 1fr}
@@ -424,7 +499,7 @@ body[data-layout="mobile"] #overview .ov-detail dl {grid-template-columns:auto 1
   #overview section {break-inside:avoid;padding:10px;box-shadow:none}
   #overview .ov-ledger {break-inside:auto}
   #overview .ov-charts,#overview .ov-digest {grid-template-columns:repeat(3,minmax(0,1fr))}
-  #overview .ov-cards {grid-template-columns:repeat(4,minmax(0,1fr))}
+  #overview .ov-cards {grid-template-columns:1.05fr 1.32fr 1fr}
   #overview :is(.ov-scroll,.ov-bars) {max-height:none;overflow:visible}
   #overview table {table-layout:fixed;white-space:normal;overflow-wrap:anywhere;font-size:8pt}
   #overview :is(td,th,th button,td:first-child) {position:static;min-width:0;padding:3px}

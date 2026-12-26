@@ -619,21 +619,137 @@ export function renderOverview(data, model, live) {
     if (!rows.length) ledger.append(node('p', 'ov-empty', '没有符合条件的案件，请调整筛选条件。'));
   }
 
-  function makeCard({ label, value, caption, titleText, tone = '', meter = null, meterTone = '' }) {
-    const card = node('section', 'ov-kpi' + (tone ? ' ov-kpi-' + tone : ''));
-    card.append(node('span', 'ov-kpi-label', label));
-    const strong = node('strong', 'ov-kpi-val', String(value));
-    if (titleText) strong.title = titleText;
-    card.append(strong);
-    if (meter != null) {
-      const barWrap = node('div', 'ov-meter');
-      const fill = node('i', 'ov-meter-fill' + (meterTone ? ' ov-tone-' + meterTone : ''));
-      fill.style.width = Math.max(0, Math.min(100, meter)) + '%';
-      barWrap.append(fill);
-      card.append(barWrap);
+  function miniRing(percent, color) {
+    const chart = svg('svg', { viewBox: '0 0 44 44', class: 'ov-mini-ring', 'aria-hidden': true });
+    const track = { cx: 22, cy: 22, r: 17, fill: 'none', 'stroke-width': 4.5 };
+    chart.append(svg('circle', { ...track, stroke: 'rgba(255,255,255,.18)' }));
+    if (percent != null && percent > 0) {
+      chart.append(svg('circle', {
+        ...track, pathLength: 100, stroke: color, 'stroke-linecap': 'round',
+        'stroke-dasharray': Math.min(100, percent) + ' 100',
+        transform: 'rotate(-90 22 22)',
+      }));
     }
-    card.append(node('small', 'ov-kpi-sub', caption));
-    return card;
+    chart.append(svg('text', {
+      x: 22, y: 25.5, 'text-anchor': 'middle', fill: '#fff', 'font-size': 10.5, 'font-weight': 700,
+    }, percent == null ? '—' : Math.round(percent) + '%'));
+    return chart;
+  }
+
+  function renderExecutiveDeck(s) {
+    const feePaidPct = ratioPct(s.lawyer_fee_paid_fen, s.lawyer_fee_payable_fen);
+    const expPaidPct = ratioPct(s.expense_paid_fen, s.expense_total_fen);
+    const settledRatio = ratioPct(s.total_settled_fen, s.total_award_fen);
+    const exposureRatio = ratioPct(s.total_exposure_fen, s.total_claim_fen);
+    const totalCostFen = String(BigInt(s.lawyer_fee_payable_fen) + BigInt(s.expense_total_fen));
+    const totalCostPaidFen = String(BigInt(s.lawyer_fee_paid_fen) + BigInt(s.expense_paid_fen));
+    const totalCostPct = ratioPct(totalCostPaidFen, totalCostFen);
+    const compRate = s.deadline_compliance_rate;
+    const compColor = compRate == null ? '#8ec5ba' : compRate >= 90 ? '#5ce0b2' : compRate >= 70 ? '#f6bd60' : '#ff7b7b';
+
+    // 板块 1：高管主视觉卡（深青墨底 — 案件总盘、风险态势、期限达标仪表）
+    const hero = node('section', 'ov-deck-hero');
+    const heroHead = node('div', 'ov-deck-kicker');
+    heroHead.append(node('span', '', '案件总盘与履约态势'), node('span', 'ov-deck-tag', '在办占比 ' + pct(s.active_cases, s.total_cases) + '%'));
+    const heroMain = node('div', 'ov-hero-main');
+    const heroNum = node('div', 'ov-hero-num');
+    heroNum.append(node('strong', '', String(s.total_cases)), node('span', '', '件'));
+    const heroBreakdown = node('div', 'ov-hero-pills');
+    heroBreakdown.append(
+      node('span', '', '在办 ' + s.active_cases),
+      node('span', '', '已结 ' + s.closed_cases),
+      node('span', '', '搁置 ' + s.shelved_cases),
+    );
+    heroMain.append(heroNum, heroBreakdown);
+
+    const statusBar = node('div', 'ov-hero-bar');
+    for (const [cnt, cls] of [[s.active_cases, 'is-active'], [s.closed_cases, 'is-closed'], [s.shelved_cases, 'is-shelved']]) {
+      if (!cnt) continue;
+      const seg = node('i', cls);
+      seg.style.flex = String(cnt);
+      statusBar.append(seg);
+    }
+
+    const heroFoot = node('div', 'ov-hero-foot');
+    const riskCell = node('div', 'ov-hero-cell');
+    riskCell.append(
+      node('small', '', '重大风险案件'),
+      node('div', 'ov-hero-stat' + (s.major_risk_cases ? ' is-alert' : ''), s.major_risk_cases + ' 件'),
+      node('small', '', '重要 ' + s.important_risk_cases + ' · 一般 ' + (s.total_cases - s.major_risk_cases - s.important_risk_cases)),
+    );
+    const compCell = node('div', 'ov-hero-cell ov-hero-comp');
+    const compText = node('div', '');
+    compText.append(
+      node('small', '', '期限达标率'),
+      node('div', 'ov-hero-stat', compRate == null ? '—' : compRate + '%'),
+      node('small', '', '按期 ' + s.deadlines_on_time + ' · 超期 ' + s.deadlines_overdue),
+    );
+    compCell.append(compText, miniRing(compRate, compColor));
+    heroFoot.append(riskCell, compCell);
+    hero.append(heroHead, heroMain, statusBar, heroFoot);
+
+    // 板块 2：财务报表式「标的与风控资金」矩阵
+    const fin = node('section', 'ov-deck-fin');
+    const finHead = node('div', 'ov-deck-head');
+    finHead.append(node('span', 'ov-deck-title', '诉讼标的与风控资金'), node('small', '', '悬停金额可看精确至分'));
+    const finPrimary = node('div', 'ov-fin-primary');
+    const claimBox = node('div', '');
+    const claimVal = node('strong', 'ov-fin-hero-val', compactMoney(s.total_claim_fen));
+    claimVal.title = '总标的精确金额：' + exactMoney(s.total_claim_fen);
+    claimBox.append(node('small', '', '累计诉讼标的额'), claimVal);
+    const activePill = node('div', 'ov-fin-active');
+    const activeVal = node('b', '', compactMoney(s.active_claim_fen));
+    activeVal.title = '在办标的精确金额：' + exactMoney(s.active_claim_fen);
+    activePill.append(node('small', '', '其中在办标的'), activeVal);
+    finPrimary.append(claimBox, activePill);
+
+    const finGrid = node('div', 'ov-fin-grid');
+    const addFinCol = (label, fen, sub, cls = '') => {
+      const col = node('div', 'ov-fin-col' + (cls ? ' ' + cls : ''));
+      const val = node('b', '', compactMoney(fen));
+      val.title = label + '精确金额：' + exactMoney(fen);
+      col.append(node('small', '', label), val, node('span', '', sub));
+      finGrid.append(col);
+    };
+    addFinCol('风险敞口', s.total_exposure_fen, exposureRatio != null ? '占总标的 ' + exposureRatio + '%' : '暂无敞口',
+      BigInt(s.total_exposure_fen) > 0n ? 'is-amber' : '');
+    addFinCol('裁判 / 调解额', s.total_award_fen, '涉及已结 ' + s.closed_cases + ' 件', 'is-blue');
+    addFinCol('已回款 / 赔付', s.total_settled_fen, settledRatio != null ? '回款率 ' + settledRatio + '%' : '按登记合计', 'is-teal');
+    fin.append(finHead, finPrimary, finGrid);
+
+    // 板块 3：办案成本执行表（律师费 + 案件费用）
+    const cost = node('section', 'ov-deck-cost');
+    const costHead = node('div', 'ov-deck-head');
+    const costTotal = node('b', 'ov-cost-total', compactMoney(totalCostFen));
+    costTotal.title = '总办案成本：' + exactMoney(totalCostFen) + '（已付 ' + exactMoney(totalCostPaidFen) + '）';
+    costHead.append(node('span', 'ov-deck-title', '办案成本与付款执行'), costTotal);
+
+    const costList = node('div', 'ov-cost-list');
+    const addCostRow = (label, totalFen, paidFen, unpaidFen, pctVal, barCls) => {
+      const row = node('div', 'ov-cost-row');
+      const top = node('div', 'ov-cost-top');
+      const amt = node('b', '', compactMoney(totalFen));
+      amt.title = label + '：' + exactMoney(totalFen) + '（已付 ' + exactMoney(paidFen) + ' / 未付 ' + exactMoney(unpaidFen) + '）';
+      top.append(node('span', '', label), node('span', 'ov-cost-right', null));
+      top.lastChild.append(amt, node('em', '', pctVal == null ? '—' : '已付 ' + Math.round(pctVal) + '%'));
+      const meter = node('div', 'ov-meter');
+      const fill = node('i', 'ov-meter-fill ' + barCls);
+      fill.style.width = (pctVal == null ? 0 : Math.max(0, Math.min(100, pctVal))) + '%';
+      meter.append(fill);
+      const foot = node('div', 'ov-cost-foot');
+      foot.append(node('small', '', '已付 ' + compactMoney(paidFen)), node('small', '', '未付 ' + compactMoney(unpaidFen)));
+      row.append(top, meter, foot);
+      costList.append(row);
+    };
+    addCostRow('应付律师费', s.lawyer_fee_payable_fen, s.lawyer_fee_paid_fen, s.lawyer_fee_unpaid_fen, feePaidPct, 'ov-tone-teal');
+    addCostRow('案件费用', s.expense_total_fen, s.expense_paid_fen, s.expense_unpaid_fen, expPaidPct, 'ov-tone-blue');
+    const costSummary = node('div', 'ov-cost-summary');
+    costSummary.textContent = totalCostPct != null
+      ? '综合付款进度 ' + totalCostPct + '% · 累计已付 ' + compactMoney(totalCostPaidFen)
+      : '尚未登记办案费用';
+    cost.append(costHead, costList, costSummary);
+
+    cards.replaceChildren(hero, fin, cost);
   }
 
   function draw() {
@@ -645,56 +761,8 @@ export function renderOverview(data, model, live) {
     const rows = data.cases.filter(c => matches(c, filters));
     const year = filters.year || data.year;
     const { summary: s, charts: g } = aggregate(rows, year);
-    const feePaidPct = ratioPct(s.lawyer_fee_paid_fen, s.lawyer_fee_payable_fen);
-    const expPaidPct = ratioPct(s.expense_paid_fen, s.expense_total_fen);
-    const settledRatio = ratioPct(s.total_settled_fen, s.total_award_fen);
-    const compRate = s.deadline_compliance_rate;
-    const compTone = compRate == null ? '' : compRate >= 90 ? 'ok' : compRate >= 70 ? 'amber' : 'danger';
 
-    cards.replaceChildren(
-      makeCard({
-        label: '案件总数', value: s.total_cases + ' 件', tone: 'teal',
-        caption: '在办 ' + s.active_cases + ' · 已结 ' + s.closed_cases + ' · 搁置 ' + s.shelved_cases,
-      }),
-      makeCard({
-        label: '重大风险', value: s.major_risk_cases + ' 件',
-        tone: s.major_risk_cases ? 'danger' : '',
-        caption: '重要 ' + s.important_risk_cases + ' 件 · 一般 ' + (s.total_cases - s.major_risk_cases - s.important_risk_cases) + ' 件',
-      }),
-      makeCard({
-        label: '诉讼标的额', value: compactMoney(s.total_claim_fen), tone: 'blue',
-        titleText: '精确金额：' + exactMoney(s.total_claim_fen) + '（在办 ' + exactMoney(s.active_claim_fen) + '）',
-        caption: '在办标的 ' + compactMoney(s.active_claim_fen),
-      }),
-      makeCard({
-        label: '风险敞口', value: compactMoney(s.total_exposure_fen),
-        tone: BigInt(s.total_exposure_fen) > 0n ? 'amber' : '',
-        titleText: '精确敞口：' + exactMoney(s.total_exposure_fen) + '（裁判/调解 ' + exactMoney(s.total_award_fen) + '）',
-        caption: '裁判 / 调解 ' + compactMoney(s.total_award_fen),
-      }),
-      makeCard({
-        label: '已回款或赔付', value: compactMoney(s.total_settled_fen), tone: 'ok',
-        titleText: '精确金额：' + exactMoney(s.total_settled_fen),
-        caption: settledRatio != null ? '占裁判/调解额 ' + settledRatio + '%' : '按登记金额合计',
-      }),
-      makeCard({
-        label: '应付律师费', value: compactMoney(s.lawyer_fee_payable_fen),
-        titleText: '应付 ' + exactMoney(s.lawyer_fee_payable_fen) + ' / 已付 ' + exactMoney(s.lawyer_fee_paid_fen) + ' / 未付 ' + exactMoney(s.lawyer_fee_unpaid_fen),
-        meter: feePaidPct, meterTone: 'teal',
-        caption: '已付 ' + compactMoney(s.lawyer_fee_paid_fen) + ' · 未付 ' + compactMoney(s.lawyer_fee_unpaid_fen),
-      }),
-      makeCard({
-        label: '案件费用', value: compactMoney(s.expense_total_fen),
-        titleText: '合计 ' + exactMoney(s.expense_total_fen) + ' / 已付 ' + exactMoney(s.expense_paid_fen) + ' / 未付 ' + exactMoney(s.expense_unpaid_fen),
-        meter: expPaidPct, meterTone: 'blue',
-        caption: '已付 ' + compactMoney(s.expense_paid_fen) + ' · 未付 ' + compactMoney(s.expense_unpaid_fen),
-      }),
-      makeCard({
-        label: '期限达标率', value: compRate == null ? '—' : compRate + '%',
-        tone: compTone, meter: compRate, meterTone: compTone || 'teal',
-        caption: '按期 ' + s.deadlines_on_time + ' · 超期 ' + s.deadlines_overdue + '（共 ' + s.deadlines_due_total + ' 项）',
-      }),
-    );
+    renderExecutiveDeck(s);
 
     renderBrief(rows, s);
 

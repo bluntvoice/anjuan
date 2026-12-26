@@ -89,16 +89,19 @@ write('builder.json', config);
 
 function prepareDirectNsisDir(nsisVersion) {
   if (process.env.ELECTRON_BUILDER_NSIS_DIR || !nsisVersion || nsisVersion === '0.0.0') return null;
-  const resolved = execFileSync(process.execPath, [
+  const output = execFileSync(process.execPath, [
     '-e',
-    "const { getMakeNsisPath } = require('app-builder-lib/out/toolsets/windows'); getMakeNsisPath(process.argv[1]).then(r => console.log(r.path));",
+    "const { getMakeNsisPath } = require('app-builder-lib/out/toolsets/windows'); getMakeNsisPath(process.argv[1]).then(r => process.stdout.write('\\nANJUAN_NSIS_PATH=' + r.path + '\\n'));",
     nsisVersion,
-  ], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
+  ], { cwd: root, encoding: 'utf8', windowsHide: true });
+  const match = output.match(/^ANJUAN_NSIS_PATH=(.+)$/m);
+  if (!match) throw new Error('Could not resolve NSIS path for toolset ' + nsisVersion);
+  const resolved = match[1].trim();
   if (!resolved.toLowerCase().endsWith('.cmd')) return null;
   const bundleRoot = path.dirname(resolved);
   const windowsDir = path.join(bundleRoot, 'windows');
   const makensisExe = path.join(windowsDir, 'Bin', 'makensis.exe');
-  if (!fs.existsSync(makensisExe)) return null;
+  if (!fs.existsSync(makensisExe)) throw new Error('Direct NSIS binary missing: ' + makensisExe);
   const directDir = path.join(out, 'nsis-direct');
   fs.cpSync(windowsDir, directDir, { recursive: true });
   const elevateExe = path.join(bundleRoot, 'elevate.exe');

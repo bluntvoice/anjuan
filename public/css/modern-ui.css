@@ -1,0 +1,991 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   案卷 · 现代 UI 组件桥接与触感微交互层（Route A · Basecoat MIT + DawnUI 触感）
+   ───────────────────────────────────────────────────────────────────────────
+   加载顺序：fonts.css → css/vendor/basecoat.min.css → style.css → modern-ui.css
+            →（按页）case-timeline.css / overview.css
+
+   设计原则：
+   1. 将 Basecoat（shadcn/ui Nova 语义令牌）完整映射到案卷三皮肤（pro / paper / jade）。
+   2. 严守三皮肤气质与「霞鹜新晰黑＋」内置字体栈，绝不破坏任何既有 DOM ID 与 JS 契约。
+   3. 借鉴 DawnUI 物理触感反馈（轻按微弹、清晰焦点环、平滑分段控件、弹窗渐入），
+      全部采用纯 CSS GPU 合成属性，严格遵守 prefers-reduced-motion / transparency 降级。
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. 动效曲线与 Basecoat 语义令牌桥接 ── */
+:root {
+  --ease-tactile: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  /* Basecoat (shadcn/ui) 语义变量映射到案卷三皮肤变量，不覆盖 paper / jade 的皮肤色值 */
+  --font-sans: var(--sans);
+  --font-mono: var(--mono);
+  --background: var(--bg-base);
+  --foreground: var(--ink);
+  --card: var(--surface-solid);
+  --card-foreground: var(--ink);
+  --popover: var(--surface-pop);
+  --popover-foreground: var(--ink);
+  --primary: var(--green);
+  --primary-foreground: var(--on-solid);
+  --secondary: var(--surface-2);
+  --secondary-foreground: var(--ink-2);
+  --muted-foreground: var(--meta);
+  --accent: var(--hover);
+  --accent-foreground: var(--ink);
+  --destructive: var(--red);
+  --input: var(--border);
+  --ring: var(--focus);
+  --radius: 0.625rem;
+}
+
+/* 仅对 pro（含亮色 auto）做极简高定 SaaS 材质升级，绝不覆写 paper / jade */
+:root:not([data-skin="paper"]):not([data-skin="jade"]),
+[data-skin="pro"] {
+  --bg-base: #F7F8FA;
+  --surface: #FFFFFF;
+  --surface-2: #F9FAFB;
+  --surface-solid: #FFFFFF;
+  --surface-bar: rgba(255, 255, 255, 0.90);
+  --surface-pop: #FFFFFF;
+  --head-bg: #FCFDFE;
+  --hover: #F3F5F8;
+  --ctl-bg: #FFFFFF;
+
+  --ink: #111827;
+  --ink-2: #374151;
+  --muted: #525B68;
+  --meta: #646D7A;
+  --faint: #9CA3AF;
+
+  --border: #E5E7EE;
+  --border-h: #CBD2DC;
+  --line: #EEF0F5;
+  --rule: #D6DCE5;
+
+  --r-panel: 12px;
+  --r-btn: 8px;
+  --r-chip: 6px;
+  --r-pill: 999px;
+  --r-seal: 7px;
+
+  --sh-panel: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px -10px rgba(15, 23, 42, 0.08);
+  --sh-top: 0 1px 0 rgba(15, 23, 42, 0.04);
+  --sh-pop: 0 12px 32px -8px rgba(15, 23, 42, 0.16), 0 2px 6px -2px rgba(15, 23, 42, 0.06);
+  --sh-hover: 0 10px 24px -14px rgba(15, 23, 42, 0.16), 0 2px 6px -3px rgba(15, 23, 42, 0.06);
+  --btn-sh: 0 1px 1.5px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --cta-sh: 0 1px 2px rgba(11, 95, 68, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  --kbd-sh: 0 1px 0 rgba(15, 23, 42, 0.08);
+}
+
+/* 纸感：保留暖白编辑部排印气质，仅对齐 Basecoat 圆角与主色令牌 */
+[data-skin="paper"] {
+  --primary: var(--cta-bg);
+  --primary-foreground: var(--cta-ink);
+  --radius: 0px;
+}
+
+/* 翡翠暗色：保留 style.css 完整暗绿毛玻璃令牌，对齐 Basecoat 圆角 */
+[data-skin="jade"] {
+  --radius: 0.875rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-skin="pro"]):not([data-skin="paper"]):not([data-skin="jade"]) {
+    --bg-base: #050D0A;
+    --surface: rgba(16, 30, 24, 0.55);
+    --surface-2: rgba(190, 240, 214, 0.035);
+    --surface-solid: rgba(19, 36, 29, 0.90);
+    --surface-bar: rgba(11, 22, 17, 0.68);
+    --surface-pop: rgba(19, 36, 29, 0.90);
+    --head-bg: rgba(190, 240, 214, 0.04);
+    --hover: rgba(79, 214, 164, 0.09);
+    --ctl-bg: rgba(190, 240, 214, 0.06);
+    --ink: #E7EFEA;
+    --ink-2: #C3D2CA;
+    --muted: #A7B6AD;
+    --meta: #8FA096;
+    --faint: #5E6F66;
+    --border: rgba(190, 240, 214, 0.14);
+    --border-h: rgba(190, 240, 214, 0.28);
+    --line: rgba(190, 240, 214, 0.08);
+    --rule: rgba(190, 240, 214, 0.30);
+    --r-panel: 16px;
+    --r-btn: 10px;
+    --r-chip: 6px;
+    --r-pill: 999px;
+    --r-seal: 8px;
+    --sh-panel: 0 1px 2px rgba(0, 0, 0, 0.45), 0 22px 48px -30px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    --sh-top: 0 1px 0 rgba(190, 240, 214, 0.04);
+    --sh-pop: 0 2px 6px rgba(0, 0, 0, 0.5), 0 32px 70px -30px rgba(0, 0, 0, 0.8), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --sh-hover: 0 10px 26px -18px rgba(0, 0, 0, 0.7);
+    --btn-sh: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    --cta-sh: 0 8px 20px -12px rgba(79, 214, 164, 0.55);
+    --kbd-sh: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    --background: var(--bg-base);
+    --foreground: var(--ink);
+    --card: var(--surface-solid);
+    --card-foreground: var(--ink);
+    --popover: var(--surface-pop);
+    --popover-foreground: var(--ink);
+    --primary: var(--green);
+    --primary-foreground: var(--on-solid);
+    --secondary: var(--surface-2);
+    --secondary-foreground: var(--ink-2);
+    --muted-foreground: var(--meta);
+    --accent: var(--hover);
+    --accent-foreground: var(--ink);
+    --destructive: var(--red);
+    --input: var(--border);
+    --ring: var(--focus);
+    --radius: 0.875rem;
+  }
+}
+
+/* ── 2. 修复 Tailwind v4 @layer base 带来的裸文本间距，并统一排版韵律 ── */
+html {
+  font-family: var(--sans);
+  text-rendering: optimizeLegibility;
+}
+body {
+  font: 400 var(--fs-body)/1.58 var(--sans);
+}
+.pagehead {
+  margin-bottom: 18px;
+}
+.page-title {
+  letter-spacing: -0.015em;
+}
+.page-sub {
+  margin-top: 4px;
+  color: var(--meta);
+}
+
+/* ── 3. 顶栏导航与分段皮肤切换（极简通透 + 触感反馈） ── */
+.topnav {
+  height: 52px;
+  gap: 14px;
+  border-bottom: 1px solid var(--border);
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+}
+[data-skin="paper"] .topnav {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.topnav .brand {
+  padding: 4px 6px 4px 2px;
+  border-radius: var(--r-btn);
+  transition: opacity 140ms var(--ease-tactile);
+}
+.topnav .brand:hover {
+  opacity: 0.88;
+}
+.brand .seal {
+  width: 24px;
+  height: 24px;
+}
+.topnav .links {
+  gap: 2px;
+  align-items: center;
+}
+.topnav .links a {
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--r-btn);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+  transition: color 140ms var(--ease-tactile), background-color 140ms var(--ease-tactile), transform 110ms var(--ease-tactile);
+}
+.topnav .links a:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.topnav .links a:active {
+  transform: scale(0.97);
+}
+.topnav .links a.active {
+  color: var(--nav-on-ink);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+}
+[data-skin="paper"] .topnav .links a.active {
+  background: rgba(28, 26, 23, 0.06);
+}
+.topnav .links a.active::after {
+  left: 10px;
+  right: 10px;
+  bottom: -10px;
+  height: 2px;
+  border-radius: 2px;
+}
+
+/* 皮肤三键分段控件：DawnUI / shadcn Segmented Control 质感 */
+.skins {
+  height: 30px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: calc(var(--r-btn) + 1px);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+[data-skin="paper"] .skins {
+  padding: 0;
+  gap: 0;
+  background: transparent;
+}
+.sk {
+  min-width: 44px;
+  padding: 0 9px;
+  border-left: none;
+  border-radius: calc(var(--r-btn) - 2px);
+  transition: background-color 150ms var(--ease-tactile), color 150ms var(--ease-tactile), box-shadow 150ms var(--ease-tactile), transform 110ms var(--ease-tactile);
+}
+[data-skin="paper"] .sk {
+  border-left: 1px solid var(--border);
+  border-radius: 0;
+}
+[data-skin="paper"] .sk:first-child {
+  border-left: none;
+}
+.sk:active {
+  transform: scale(0.95);
+}
+:root:not([data-skin="paper"]):not([data-skin="jade"]) .sk[aria-pressed="true"],
+[data-skin="pro"] .sk[aria-pressed="true"],
+:root:not([data-skin="paper"]):not([data-skin="jade"]) .sk.on,
+[data-skin="pro"] .sk.on {
+  background: var(--surface-solid);
+  color: var(--ink);
+  box-shadow: 0 1px 2.5px rgba(15, 23, 42, 0.10), 0 0 0 1px rgba(15, 23, 42, 0.04);
+}
+
+#nav-identity.navbadge {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.iconbtn,
+.hamburger {
+  border-radius: var(--r-btn);
+  transition: background-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile), transform 110ms var(--ease-tactile);
+}
+.iconbtn:active,
+.hamburger:active {
+  transform: scale(0.93);
+}
+
+/* ── 4. 按钮与 DawnUI 物理触感反馈 ── */
+.btn,
+.ledger-btn,
+.factstrip-edit {
+  transition:
+    background-color 140ms var(--ease-tactile),
+    border-color 140ms var(--ease-tactile),
+    color 140ms var(--ease-tactile),
+    box-shadow 160ms var(--ease-tactile),
+    transform 120ms var(--ease-tactile);
+}
+.btn {
+  min-height: 34px;
+  padding: 0 13px;
+  font-weight: 560;
+}
+.btn.small {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12.5px;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--border-h);
+  box-shadow: 0 2px 6px -2px rgba(15, 23, 42, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+[data-skin="paper"] .btn:hover:not(:disabled),
+[data-skin="jade"] .btn:hover:not(:disabled) {
+  box-shadow: var(--btn-sh);
+}
+.btn.primary:hover:not(:disabled) {
+  box-shadow: 0 4px 12px -4px color-mix(in srgb, var(--green) 48%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+.btn:active:not(:disabled),
+.ledger-btn:active:not(:disabled),
+.factstrip-edit:active:not(:disabled) {
+  transform: scale(0.975) translateY(0.5px);
+}
+.btn:focus-visible,
+.ledger-btn:focus-visible,
+.factstrip-edit:focus-visible,
+.iconbtn:focus-visible,
+.sk:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--surface-solid), 0 0 0 4px color-mix(in srgb, var(--focus) 42%, transparent);
+}
+
+/* ── 5. 表单控件（Basecoat 清晰发丝边框 + 柔和焦点光环） ── */
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+select,
+textarea {
+  min-height: 34px;
+  padding: 6px 10px;
+  border-radius: var(--r-btn);
+  transition: border-color 140ms var(--ease-tactile), background-color 140ms var(--ease-tactile), box-shadow 160ms var(--ease-tactile);
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):hover:not(:disabled):not(:focus),
+select:hover:not(:disabled):not(:focus),
+textarea:hover:not(:disabled):not(:focus) {
+  border-color: var(--border-h);
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
+}
+[data-skin="paper"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+[data-skin="paper"] select:focus,
+[data-skin="paper"] textarea:focus {
+  border-color: transparent;
+  box-shadow: inset 0 -2px 0 0 var(--focus);
+}
+:root:not([data-skin="paper"]):not([data-skin="jade"]) input[type="search"],
+[data-skin="pro"] input[type="search"] {
+  background: #F4F5F8;
+  border-color: transparent;
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+:root:not([data-skin="paper"]):not([data-skin="jade"]) input[type="search"]:hover:not(:focus),
+[data-skin="pro"] input[type="search"]:hover:not(:focus) {
+  background: #EFF1F6;
+  box-shadow: inset 0 0 0 1px var(--border-h);
+}
+:root:not([data-skin="paper"]):not([data-skin="jade"]) input[type="search"]:focus,
+[data-skin="pro"] input[type="search"]:focus {
+  background: #FFFFFF;
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
+}
+label.f {
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+/* 自定义复选框触感弹跳 */
+.ck .box {
+  border-radius: 5px;
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile), transform 140ms var(--ease-spring);
+}
+.ck:active .box {
+  transform: scale(0.90);
+}
+.ck input:checked + .box {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--green) 35%, transparent);
+}
+
+/* ── 6. 面板、折叠卡、案件卡与列表微交互 ── */
+.card,
+.panel {
+  border-radius: var(--r-panel);
+  transition: border-color 160ms var(--ease-tactile), box-shadow 180ms var(--ease-tactile);
+}
+.p-head {
+  min-height: 46px;
+  padding: 0 18px;
+}
+.p-title {
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: 0.015em;
+}
+.p-title .count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 20px;
+  padding: 0 7px;
+  margin-left: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font: 600 11.5px/1 var(--f-num);
+  color: var(--muted);
+}
+.p-foot {
+  padding: 9px 18px;
+}
+
+/* 案件列表页：筛选栏撑满搜索框、新建案件折叠卡与现代卡片网格 */
+#case-filters .formrow > label.f:has(#f-q) {
+  flex: 1 1 280px;
+}
+#f-q {
+  width: 100%;
+}
+details.adder {
+  padding: 12px 16px;
+  border-radius: var(--r-panel);
+  background: var(--surface-solid);
+  border: 1px dashed var(--border-h);
+  transition: border-color 160ms var(--ease-tactile), box-shadow 160ms var(--ease-tactile), background-color 160ms var(--ease-tactile);
+}
+details.adder:hover:not([open]) {
+  border-color: var(--green-line);
+  background: var(--surface-2);
+}
+details.adder[open] {
+  box-shadow: var(--sh-panel);
+}
+details.adder summary::before {
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  transition: transform 200ms var(--ease-spring), background-color 150ms;
+}
+
+.case-grid {
+  gap: 12px;
+}
+.case-card {
+  gap: 8px;
+  padding: 16px 18px;
+  border-radius: var(--r-panel);
+  box-shadow: var(--sh-panel);
+  transition:
+    border-color 160ms var(--ease-tactile),
+    background-color 160ms var(--ease-tactile),
+    box-shadow 180ms var(--ease-tactile),
+    transform 160ms var(--ease-tactile);
+}
+.case-card:hover {
+  transform: translateY(-1.5px);
+  border-color: var(--border-h);
+  background: var(--surface-solid);
+  box-shadow: var(--sh-hover);
+}
+.case-card:active {
+  transform: translateY(0) scale(0.992);
+}
+[data-skin="paper"] .case-card:hover {
+  transform: none;
+  background: var(--hover);
+}
+.case-card > .pill,
+.case-card > .case-type {
+  align-self: flex-start;
+  width: fit-content;
+}
+.case-card .cname {
+  font-size: 15.5px;
+  font-weight: 650;
+  color: var(--ink);
+  letter-spacing: -0.005em;
+}
+.case-card .cfoot {
+  padding-top: 6px;
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+}
+
+/* 归档门与折叠条 */
+details.panel-body > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+details.panel-body > summary::-webkit-details-marker {
+  display: none;
+}
+details.panel-body > summary::before {
+  content: '▸';
+  font-size: 11px;
+  color: var(--meta);
+  transition: transform 160ms var(--ease-spring);
+}
+details.panel-body[open] > summary::before {
+  transform: rotate(90deg);
+}
+.archive-door {
+  border-radius: var(--r-panel);
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile);
+}
+.archive-door-caret {
+  transition: transform 180ms var(--ease-spring);
+}
+.archive-door[open] > summary .archive-door-caret {
+  transform: rotate(90deg);
+}
+
+/* 今日页重点区与右侧仪表盘 */
+.focus-zone {
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  box-shadow: var(--sh-panel);
+}
+.today-dashboard .tile {
+  border-radius: var(--r-btn);
+  transition: border-color 140ms var(--ease-tactile), background-color 140ms var(--ease-tactile);
+}
+.today-dashboard .strip-day {
+  border-radius: var(--r-chip);
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile);
+}
+
+/* ── 7. 徽章、胶囊与分类色（低饱和高级语义） ── */
+.pill {
+  padding: 2px 9px;
+  font-size: 11.5px;
+  font-weight: 560;
+}
+.chip {
+  height: 22px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+.case-type {
+  border-radius: var(--r-pill);
+  border-color: color-mix(in srgb, currentColor 24%, transparent);
+}
+[data-skin="jade"] .case-type-0 { color: #8EB8FF; background: rgba(59, 130, 246, 0.16); }
+[data-skin="jade"] .case-type-1 { color: #FCA5A5; background: rgba(239, 68, 68, 0.16); }
+[data-skin="jade"] .case-type-2 { color: #D8B4FE; background: rgba(168, 85, 247, 0.16); }
+[data-skin="jade"] .case-type-3 { color: #6EE7B7; background: rgba(16, 185, 129, 0.16); }
+[data-skin="jade"] .case-type-4 { color: #FCD34D; background: rgba(245, 158, 11, 0.16); }
+[data-skin="jade"] .case-type-5 { color: #CBD5E1; background: rgba(148, 163, 184, 0.14); }
+
+/* ── 8. 案件详情页与时间线精致化 ── */
+.context-header {
+  top: 52px;
+  backdrop-filter: blur(12px) saturate(1.25);
+  -webkit-backdrop-filter: blur(12px) saturate(1.25);
+}
+[data-skin="paper"] .context-header {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.case-head-deadline-card {
+  border-radius: var(--r-btn);
+  overflow: hidden;
+  border: 1px solid var(--amber-line);
+}
+.case-head-deadline-card.is-overdue {
+  border-color: var(--red-line);
+}
+.section-nav {
+  gap: 2px;
+}
+.section-nav a {
+  border-radius: var(--r-btn) var(--r-btn) 0 0;
+  font-weight: 500;
+  transition: color 140ms var(--ease-tactile), background-color 140ms var(--ease-tactile);
+}
+.section-nav a:hover {
+  background: var(--hover);
+}
+.section-nav a.is-active {
+  font-weight: 600;
+}
+.timeline-filters {
+  gap: 6px;
+}
+.timeline-filters button {
+  border-radius: var(--r-pill);
+  padding: 0 11px;
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile), transform 110ms var(--ease-tactile);
+}
+.timeline-filters button:active {
+  transform: scale(0.96);
+}
+#case-attribution {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-btn);
+  background: var(--surface-2);
+}
+#case-attribution > .f {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+#case-attribution > .f > .meta {
+  font-size: 11.5px;
+  color: var(--meta);
+}
+#case-attribution > .f > span:not(.meta) {
+  font-size: 13px;
+  font-weight: 560;
+  color: var(--ink);
+}
+#case-attribution > .pill {
+  grid-column: 1 / -1;
+  justify-self: start;
+  width: fit-content;
+}
+#case-attribution > a {
+  grid-column: 1 / -1;
+  font-size: 12.5px;
+  font-weight: 520;
+}
+
+/* ── 9. 日历页发丝质感与图例触感 ── */
+.cal-sheet {
+  border-radius: var(--r-panel);
+  box-shadow: var(--sh-panel);
+}
+.cal-head .btn {
+  min-height: 34px;
+}
+.cal-bottom > .cal-legend {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  gap: 7px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--sh-panel);
+}
+.cal-bottom > .cal-legend .lg {
+  width: auto;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-solid);
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile), opacity 140ms, transform 110ms var(--ease-tactile);
+}
+.cal-bottom > .cal-legend .lg:hover {
+  border-color: var(--border-h);
+  background: var(--hover);
+}
+.cal-bottom > .cal-legend .lg:active {
+  transform: scale(0.96);
+}
+.cal-bottom > .cal-legend .meta {
+  margin-top: 2px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+/* ── 10. 弹窗、下拉菜单与 Toast 丝滑入场 ── */
+@keyframes anjuan-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes anjuan-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.dmodal-overlay {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  animation: anjuan-fade-in 150ms var(--ease-tactile);
+}
+.dmodal,
+.trace-dialog[open],
+#record-dialog[open] {
+  border-radius: calc(var(--r-panel) + 2px);
+  box-shadow: var(--sh-pop);
+  animation: anjuan-pop-in 190ms var(--ease-tactile);
+}
+.trace-dialog::backdrop,
+#record-dialog::backdrop {
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+.notify-dropdown:not([hidden]),
+.nav-dropdown.open {
+  border-radius: var(--r-panel);
+  border-color: var(--border);
+  box-shadow: var(--sh-pop);
+  animation: anjuan-pop-in 160ms var(--ease-tactile);
+}
+#toast {
+  border-radius: var(--r-panel);
+  padding: 10px 18px;
+}
+
+/* ── 11. 登录页现代居中认证卡 ── */
+body:has(.login-wrap) {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  padding: 24px 16px;
+}
+:root:not([data-skin="paper"]):not([data-skin="jade"]) body:has(.login-wrap),
+[data-skin="pro"] body:has(.login-wrap) {
+  background:
+    radial-gradient(640px 420px at 18% 12%, rgba(14, 122, 86, 0.07), transparent 65%),
+    radial-gradient(520px 380px at 84% 86%, rgba(30, 64, 175, 0.05), transparent 68%),
+    var(--bg-base);
+}
+.login-wrap {
+  width: 100%;
+  max-width: 410px;
+  margin: 0;
+  padding: 0;
+}
+.login-card {
+  padding: 34px 32px 30px;
+  border-radius: calc(var(--r-panel) + 4px);
+  box-shadow: 0 18px 46px -22px rgba(15, 23, 42, 0.16), 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+[data-skin="paper"] .login-card {
+  border-radius: 0;
+  box-shadow: none;
+}
+.login-card h1 {
+  font-size: 23px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.login-card .seal {
+  width: 30px;
+  height: 30px;
+}
+.login-card .sub {
+  margin-top: 4px;
+  margin-bottom: 22px;
+  font-size: 13px;
+}
+.login-card label.f {
+  margin: 12px 0;
+}
+.login-card input {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 14.5px;
+}
+.login-card .btn.primary {
+  min-height: 42px;
+  margin-top: 20px;
+  font-size: 14.5px;
+}
+
+/* ── 12. 用户中心皮肤选择卡（DawnUI 物理抬起 + 选中高亮） ── */
+.theme-card {
+  padding: 16px 14px;
+  border-radius: var(--r-panel);
+  transition:
+    border-color 150ms var(--ease-tactile),
+    background-color 150ms var(--ease-tactile),
+    box-shadow 180ms var(--ease-tactile),
+    transform 150ms var(--ease-tactile);
+}
+.theme-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--sh-hover);
+}
+.theme-card:active {
+  transform: scale(0.98);
+}
+.theme-card.selected {
+  border-color: var(--green);
+  box-shadow: 0 0 0 1px var(--green), 0 6px 16px -10px color-mix(in srgb, var(--green) 42%, transparent);
+}
+.swatch {
+  height: 40px;
+  border-radius: var(--r-btn);
+}
+
+/* ── 13. 账号管理页（users.html）现代卡片与表格美化 ── */
+main.identity {
+  max-width: 1180px;
+  margin: 28px auto 48px;
+  padding: 0 var(--page-pad);
+}
+.identity > header {
+  padding: 20px 24px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--sh-panel);
+}
+.identity > header .row {
+  border-top: none;
+  padding: 0;
+  margin: 0;
+}
+.identity > header h1 {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.identity > header p {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--meta);
+}
+.identity > header .row a,
+.identity > header .row button,
+.identity section button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-btn);
+  background: var(--ctl-bg);
+  color: var(--ink-2);
+  font: 560 13px/1 var(--sans);
+  box-shadow: var(--btn-sh);
+  transition: background-color 140ms var(--ease-tactile), border-color 140ms var(--ease-tactile), color 140ms var(--ease-tactile), transform 110ms var(--ease-tactile);
+}
+.identity > header .row a:hover,
+.identity > header .row button:hover,
+.identity section button:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: var(--border-h);
+  color: var(--ink);
+}
+.identity > header .row a:active,
+.identity > header .row button:active,
+.identity section button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+.identity button[type="submit"] {
+  border-color: var(--cta-bd);
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font-weight: 620;
+  box-shadow: var(--cta-sh);
+}
+.identity button[type="submit"]:hover:not(:disabled) {
+  background: var(--cta-bg-h);
+  border-color: var(--cta-bd);
+  color: var(--cta-ink);
+}
+.identity > #message:not(:empty) {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--green-line);
+  border-radius: var(--r-btn);
+  background: var(--green-bg);
+  color: var(--green);
+  font-size: 13px;
+  font-weight: 500;
+}
+.identity section {
+  padding: 22px 24px;
+  margin-bottom: 18px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--sh-panel);
+}
+.identity section h2 {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.identity section > p {
+  margin-top: 8px;
+  font-size: 12.5px;
+  color: var(--meta);
+}
+.identity label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.identity .table-wrap {
+  margin-top: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-btn);
+  background: var(--surface-solid);
+}
+.identity thead th {
+  background: var(--surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--meta);
+  letter-spacing: 0.02em;
+  border-bottom: 1px solid var(--border);
+}
+.identity tbody tr {
+  transition: background-color 120ms var(--ease-tactile);
+}
+.identity tbody tr:hover {
+  background: var(--hover);
+}
+.identity tbody tr:last-child td {
+  border-bottom: none;
+}
+.identity td:last-child {
+  white-space: nowrap;
+}
+.identity td:last-child button {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+  margin-right: 6px;
+}
+.identity td:last-child button:last-child {
+  margin-right: 0;
+}
+
+/* ── 14. 统计总览页协同：保持极简报表内排版，仅给控件加轻量触感 ── */
+#overview button:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* ── 15. 无障碍降级：动态减弱 & 透明减弱 ── */
+@media (prefers-reduced-motion: reduce) {
+  .dmodal-overlay,
+  .dmodal,
+  .trace-dialog[open],
+  #record-dialog[open],
+  .notify-dropdown:not([hidden]),
+  .nav-dropdown.open {
+    animation: none !important;
+  }
+  .btn:active,
+  .case-card:hover,
+  .case-card:active,
+  .theme-card:hover,
+  .theme-card:active {
+    transform: none !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .topnav,
+  .context-header,
+  .dmodal-overlay,
+  .trace-dialog::backdrop,
+  #record-dialog::backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  :root:not([data-skin="paper"]):not([data-skin="jade"]),
+  [data-skin="pro"] {
+    --surface-bar: #FFFFFF;
+  }
+}

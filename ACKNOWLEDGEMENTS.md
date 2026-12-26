@@ -16,6 +16,7 @@
 | [DSH（DeepSeek Harness）](https://github.com/deepseek-ai/deepseek-harness) | 案件 AI 助理的 agent 运行时（进程外 sidecar，`@deepseek-ai/dsh-*` 包族，随发行物分发、不进仓库） | BSD-3-Clause |
 | [unpdf](https://github.com/unjs/unpdf) 1.8.1 | PDF 文字层抽取（纯 JavaScript，前 5 页） | MIT；文本解析使用 PDF.js 组件，详见包内许可证 |
 | [@wecom/aibot-node-sdk](https://github.com/WecomTeam/aibot-node-sdk) 1.0.7 | 企业微信智能机器人长连接 | npm 包声明 MIT，上游未附许可证全文 |
+| [Basecoat CSS](https://github.com/hunvreus/basecoat) 1.5.2 | 无构建静态前端基础 UI 组件层（预编译样式随 `public/css/vendor/` 离线分发） | MIT（含 Tailwind CSS v4 预编译层，许可证见 [`LICENSES/BASECOAT-MIT.txt`](LICENSES/BASECOAT-MIT.txt)） |
 
 安装依赖时还会取得上述项目的传递依赖。它们不因案齐采用 AGPL-3.0-only 而改变各自许可证。
 

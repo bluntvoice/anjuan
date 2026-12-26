@@ -36,8 +36,8 @@ for (const format of ['', 'html', 'csv']) {
 }
 const CONTACT_FIELDS = ['role', 'name', 'phone', 'id_no', 'org', 'note'];
 const FACT_FIELDS = ['content', 'occurred_on', 'source', 'note', 'fact_type', 'fact_state', 'fact_kind', 'thread_title'];
-const FEE_FIELDS = ['agreed_amount', 'payable_percent', 'status', 'note'];
-const EXPENSE_FIELDS = ['kind', 'name', 'amount', 'status', 'note'];
+const FEE_FIELDS = ['currency', 'agreed_amount', 'payable_percent', 'status', 'note'];
+const EXPENSE_FIELDS = ['kind', 'name', 'currency', 'amount', 'status', 'note'];
 
 r.get('/cases/:id/contacts', caseRead, handled((req, res) => {
   res.json(db.prepare('SELECT * FROM contacts WHERE case_id=? ORDER BY id').all(existingCase(req.params.id, req.user)));

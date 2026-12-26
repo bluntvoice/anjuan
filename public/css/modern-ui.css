@@ -1597,3 +1597,65 @@ main.identity {
 }
 #up-files::file-selector-button:hover { background: var(--hover); border-color: var(--border-h); }
 #up-files::file-selector-button:active { transform: translateY(1px); }
+
+/* 多币种紧凑组合输入：左侧币种前缀 + 右侧金额输入 */
+.money-group {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-btn);
+  background: var(--surface-solid);
+  overflow: hidden;
+  transition: border-color 140ms var(--ease-tactile), box-shadow 140ms var(--ease-tactile);
+}
+.money-group:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
+}
+.money-group > select {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 78px;
+  max-width: 96px;
+  border: none !important;
+  border-right: 1px solid var(--line) !important;
+  border-radius: 0 !important;
+  background: var(--surface-2) !important;
+  box-shadow: none !important;
+  font-size: 12px;
+  font-weight: 560;
+  color: var(--ink);
+  padding: 0 6px 0 8px;
+}
+.money-group > input {
+  flex: 1 1 0;
+  min-width: 0;
+  border: none !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  font-variant-numeric: tabular-nums;
+}
+.money-group > :is(select, input):focus {
+  outline: none;
+  box-shadow: none !important;
+}
+.f-label-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.money-ccy-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.35;
+}

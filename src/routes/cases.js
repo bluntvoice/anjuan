@@ -27,6 +27,7 @@ import { computeElapsed } from '../lib/elapsed.js';
 const FILES_ROOT = process.env.ANJIAN_FILES_ROOT || '';
 
 import {CASE_TYPES, inferCaseType} from '../../public/js/case-types.js';
+import { CURRENCIES, isValidCurrency } from '../../public/js/currency.js';
 const EDITABLE = [ 'case_type',
   'name', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent',
   'procedure', 'stage', 'status', 'accepted_at', 'sol_starts_on', 'note', 'legalrag_url', 'reconsideration_precondition',
@@ -132,7 +133,8 @@ export function createCasesRouter(_unused, { phase2 = false } = {}) {
 
 if (phase2) {
   r.get('/case-options', ...read, (req, res) => {
-    res.json({ risk_levels: riskLevels, close_methods: closeMethods, case_field_options: listCaseFieldOptions(db, req.user),
+    res.json({ risk_levels: riskLevels, close_methods: closeMethods, currencies: CURRENCIES,
+      case_field_options: listCaseFieldOptions(db, req.user),
       case_types: CASE_TYPES, procedures: Object.fromEntries(procedures.map(proc => [proc, stagesOf(proc)])),
       criminal_fields: criminalFields, stage_labels: stageLabels, contact_roles: CONTACT_ROLES,
       event_types: eventTypes.map(({ id, label }) => ({ id, label })), law_texts: lawTexts,
@@ -157,6 +159,11 @@ r.get('/cases', ...read, readHandler((req, res) => {
       if (!riskLevels.includes(req.query.risk_level)) return res.status(400).json({ error: '风险等级无效' });
       cond.push('c.risk_level=?');
       args.push(req.query.risk_level);
+    }
+    if (req.query.currency) {
+      if (!isValidCurrency(req.query.currency)) return res.status(400).json({ error: '币种无效' });
+      cond.push('c.currency=?');
+      args.push(req.query.currency);
     }
     for (const key of attributionFields) {
       if (req.query[key] === undefined) continue;

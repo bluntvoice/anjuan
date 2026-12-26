@@ -1,8 +1,10 @@
 import { api, el, toast } from './api.js';
 import { datePrompt } from './dateedit.js';
 import { confirmModal } from './modal.js';
+import { CURRENCIES, DEFAULT_CURRENCY, formatCurrencyBucketFen, formatMoneyString } from './currency.js';
 
 const paymentLabel = { unpaid: '未付款', paid: '已付款', waived: '历史免除' };
+const currencyOptions = CURRENCIES.map(c => ({ value: c.code, label: c.optionLabel }));
 const expenseTypes = {
   litigation: '诉讼费',
   preservation: '保全费',
@@ -12,12 +14,7 @@ const expenseTypes = {
 const expenseOptions = Object.entries(expenseTypes).map(([value, label]) => ({ value, label }));
 const field = (key, label, value, type = 'text', extras = {}) => ({ key, label, value, type, ...extras });
 
-function yuan(fen) {
-  const amount = BigInt(fen);
-  return '¥' + (amount / 100n) + '.' + String(amount % 100n).padStart(2, '0');
-}
-
-export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }) {
+export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase, getCaseCurrency = () => DEFAULT_CURRENCY }) {
   const byId = value => document.getElementById(value);
   const path = '/cases/' + id;
   const expenseFilter = byId('expense-filter');
@@ -82,22 +79,28 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
   }
 
   async function loadFees() {
-    const { items, totals } = await api(path + '/fees');
+    const { items, totals, totals_by_currency: byCcy } = await api(path + '/fees');
     const current = items.filter(item => !item.legacy);
     const history = items.filter(item => item.legacy);
     feeCount = items.length;
     updateMoneyBadge();
-    byId('fee-viz').textContent = '未付款 ' + yuan(totals.unpaid_fen) + ' · 已付款 ' + yuan(totals.paid_fen);
-    byId('fee-list').replaceChildren(...(current.length ? current.map(row =>
-      el('div', { class: 'row' },
+    const fallbackCcy = getCaseCurrency() || DEFAULT_CURRENCY;
+    const unpaidText = formatCurrencyBucketFen(byCcy?.unpaid, { fallbackFen: totals.unpaid_fen, fallbackCurrency: byCcy ? fallbackCcy : DEFAULT_CURRENCY });
+    const paidText = formatCurrencyBucketFen(byCcy?.paid, { fallbackFen: totals.paid_fen, fallbackCurrency: byCcy ? fallbackCcy : DEFAULT_CURRENCY });
+    byId('fee-viz').textContent = '未付款 ' + unpaidText + ' · 已付款 ' + paidText;
+    byId('fee-list').replaceChildren(...(current.length ? current.map(row => {
+      const ccy = row.currency || DEFAULT_CURRENCY;
+      const codeTag = ccy !== DEFAULT_CURRENCY ? ccy + ' ' : '';
+      return el('div', { class: 'row' },
         el('div', { class: 'grow' },
-          el('b', {}, '应付 ¥' + row.payable_amount),
-          el('p', { class: 'meta' }, '约定 ¥' + row.agreed_amount + ' · 应付比例 ' + row.payable_percent + '%'),
+          el('b', {}, '应付 ' + codeTag + formatMoneyString(row.payable_amount, ccy)),
+          el('p', { class: 'meta' }, '约定 ' + formatMoneyString(row.agreed_amount, ccy) + ' · 应付比例 ' + row.payable_percent + '%'),
           row.note ? el('p', {}, row.note) : null
         ),
         el('span', { class: 'pill' }, paymentLabel[row.status] || row.status),
         canWrite ? edit('编辑律师费', () => editFee(row)) : null
-      )) : [empty('暂无律师费')]));
+      );
+    }) : [empty('暂无律师费')]));
     byId('case-archive').hidden = !history.length;
     document.querySelector('[data-target="case-archive"]').hidden = !history.length;
     byId('case-archive-count').textContent = history.length + ' 项';
@@ -105,7 +108,7 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
       el('div', { class: 'archive-door-row' },
         el('span', { class: 'archive-door-key' }, paymentLabel[row.status] || row.status),
         el('span', { class: 'archive-door-val' },
-          (row.recorded_amount === null ? '原金额未记录' : '原金额 ¥' + row.recorded_amount) + ' · 应付比例未记录'),
+          (row.recorded_amount === null ? '原金额未记录' : '原金额 ' + formatMoneyString(row.recorded_amount, row.currency || DEFAULT_CURRENCY)) + ' · 应付比例未记录'),
         row.note ? el('span', { class: 'meta' }, row.note) : null
       )));
   }
@@ -115,7 +118,8 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
     const result = await datePrompt({
       title: row ? '编辑律师费' : '记律师费',
       fields: [
-        field('agreed_amount', '约定金额（元）', row?.agreed_amount, 'text', amount),
+        field('currency', '币种', row?.currency || getCaseCurrency() || DEFAULT_CURRENCY, 'select', { options: currencyOptions }),
+        field('agreed_amount', '约定金额', row?.agreed_amount, 'text', amount),
         field('payable_percent', '应付比例（%）', row?.payable_percent ?? '100', 'text', amount),
         field('status', '付款状态', row?.status ?? 'unpaid', 'select', {
           options: ['unpaid', 'paid'].map(value => ({ value, label: paymentLabel[value] })),
@@ -130,24 +134,30 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
   function renderExpenses() {
     if (!expensesLoaded) return;
     const filtered = expenses.filter(row => !expenseFilter.value || row.kind === expenseFilter.value);
-    byId('expense-list').replaceChildren(...(filtered.length ? filtered.map(row =>
-      el('div', { class: 'row' },
+    byId('expense-list').replaceChildren(...(filtered.length ? filtered.map(row => {
+      const ccy = row.currency || DEFAULT_CURRENCY;
+      const codeTag = ccy !== DEFAULT_CURRENCY ? ccy + ' ' : '';
+      return el('div', { class: 'row' },
         el('div', { class: 'grow' },
-          el('b', {}, expenseTypes[row.kind] + (row.name ? ' · ' + row.name : '') + ' · ¥' + row.amount),
+          el('b', {}, expenseTypes[row.kind] + (row.name ? ' · ' + row.name : '') + ' · ' + codeTag + formatMoneyString(row.amount, ccy)),
           row.note ? el('p', {}, row.note) : null
         ),
         el('span', { class: 'pill' }, paymentLabel[row.status]),
         canWrite ? edit('编辑案件费用', () => editExpense(row)) : null
-      )) : [empty('暂无该类型的案件费用')]));
+      );
+    }) : [empty('暂无该类型的案件费用')]));
   }
 
   async function loadExpenses() {
     try {
-      const { items, totals } = await api(path + '/expenses');
+      const { items, totals, totals_by_currency: byCcy } = await api(path + '/expenses');
       expenses = items;
       expensesLoaded = true;
-      byId('expense-viz').textContent = '其他案件费用合计 · 未付款 ' + yuan(totals.unpaid_fen)
-        + ' · 已付款 ' + yuan(totals.paid_fen);
+      const fallbackCcy = getCaseCurrency() || DEFAULT_CURRENCY;
+      const unpaidText = formatCurrencyBucketFen(byCcy?.unpaid, { fallbackFen: totals.unpaid_fen, fallbackCurrency: byCcy ? fallbackCcy : DEFAULT_CURRENCY });
+      const paidText = formatCurrencyBucketFen(byCcy?.paid, { fallbackFen: totals.paid_fen, fallbackCurrency: byCcy ? fallbackCcy : DEFAULT_CURRENCY });
+      byId('expense-viz').textContent = '其他案件费用合计 · 未付款 ' + unpaidText
+        + ' · 已付款 ' + paidText;
       updateMoneyBadge();
       renderExpenses();
     } catch {
@@ -165,7 +175,8 @@ export function mountCaseRecords({ id, canWrite, canAudit, options, reloadCase }
       fields: [
         field('kind', '费用类型', row?.kind ?? 'litigation', 'select', { options: expenseOptions }),
         field('name', '具体费用名称（仅其他费用）', row?.name),
-        field('amount', '金额（元）', row?.amount, 'text', { required: true, inputmode: 'decimal' }),
+        field('currency', '币种', row?.currency || getCaseCurrency() || DEFAULT_CURRENCY, 'select', { options: currencyOptions }),
+        field('amount', '金额', row?.amount, 'text', { required: true, inputmode: 'decimal' }),
         field('status', '付款状态', row?.status ?? 'unpaid', 'select', {
           options: ['unpaid', 'paid'].map(value => ({ value, label: paymentLabel[value] })),
         }),

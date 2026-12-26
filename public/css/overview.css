@@ -121,6 +121,17 @@
 #overview .ov-strip-valrow {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 #overview .ov-strip-valrow strong {font-size:23px;font-weight:700;line-height:1.18;letter-spacing:-.02em;color:var(--ink)}
 #overview .ov-strip-note {font-size:11.5px;color:var(--muted)}
+#overview .ov-multi-ccy {font-size:12px;font-weight:600;color:var(--ink);opacity:.82;line-height:1.35;margin-top:-2px}
+#overview .ov-cost-extra {margin:-8px 0 10px}
+#overview select.ov-inline-select {
+  min-height:26px;padding:2px 8px;font-size:12px;font-weight:600;border-radius:7px;
+  background:var(--line);border-color:var(--ov-panel-bd);
+}
+#overview .ov-cost-multi {display:grid;gap:6px;margin-top:2px}
+#overview .ov-cost-subrow {display:grid;gap:3px}
+#overview .ov-ccy-badge {
+  background:var(--line);color:var(--ink);border:1px solid var(--ov-panel-bd);font-weight:600;
+}
 
 /* 语义增减/状态字 */
 #overview .ov-delta {font-size:12px;font-weight:600;white-space:nowrap}
@@ -194,9 +205,9 @@
 /* 成本执行卡 */
 #overview .ov-cost-bars {display:grid;gap:11px;margin-top:4px}
 #overview .ov-cost-item {display:grid;gap:4px}
-#overview .ov-cost-top {display:flex;justify-content:space-between;align-items:baseline;font-size:12.5px}
+#overview .ov-cost-top {display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;font-size:12.5px}
 #overview .ov-cost-top span {color:var(--muted);font-weight:500}
-#overview .ov-cost-top b {font-size:13.5px;font-weight:700;color:var(--ink)}
+#overview .ov-cost-top b {font-size:12.5px;font-weight:700;color:var(--ink);text-align:right}
 #overview .ov-cost-track {height:7px;border-radius:999px;background:var(--ov-track);overflow:hidden}
 #overview .ov-cost-track i {display:block;height:100%;border-radius:999px}
 #overview .ov-cost-track i.is-ink {background:var(--ov-ink-line)}

@@ -2,12 +2,32 @@
 export function overviewModel() {
   const status = { active: '在办', shelved: '搁置', closed: '已结' };
   const risk = { major: '重大', important: '重要', normal: '一般' };
+  const currencies = [
+    { code: 'CNY', name: '人民币', symbol: '¥', shortLabel: 'CNY ¥', optionLabel: 'CNY ¥ · 人民币' },
+    { code: 'USD', name: '美元', symbol: '$', shortLabel: 'USD $', optionLabel: 'USD $ · 美元' },
+    { code: 'EUR', name: '欧元', symbol: '€', shortLabel: 'EUR €', optionLabel: 'EUR € · 欧元' },
+    { code: 'JPY', name: '日元', symbol: 'JP¥', shortLabel: 'JPY JP¥', optionLabel: 'JPY JP¥ · 日元' },
+    { code: 'HKD', name: '港元', symbol: 'HK$', shortLabel: 'HKD HK$', optionLabel: 'HKD HK$ · 港元' },
+    { code: 'GBP', name: '英镑', symbol: '£', shortLabel: 'GBP £', optionLabel: 'GBP £ · 英镑' },
+    { code: 'SGD', name: '新加坡元', symbol: 'S$', shortLabel: 'SGD S$', optionLabel: 'SGD S$ · 新加坡元' },
+    { code: 'AUD', name: '澳元', symbol: 'A$', shortLabel: 'AUD A$', optionLabel: 'AUD A$ · 澳元' },
+    { code: 'CHF', name: '瑞士法郎', symbol: 'CHF ', shortLabel: 'CHF', optionLabel: 'CHF · 瑞士法郎' },
+    { code: 'KRW', name: '韩元', symbol: '₩', shortLabel: 'KRW ₩', optionLabel: 'KRW ₩ · 韩元' },
+    { code: 'THB', name: '泰铢', symbol: '฿', shortLabel: 'THB ฿', optionLabel: 'THB ฿ · 泰铢' },
+    { code: 'VND', name: '越南盾', symbol: '₫', shortLabel: 'VND ₫', optionLabel: 'VND ₫ · 越南盾' },
+  ];
+  const currencyMap = new Map(currencies.map(c => [c.code, c]));
+  const currencyOrder = new Map(currencies.map((c, idx) => [c.code, idx]));
+  const currencyMeta = code => currencyMap.get(code) || currencies[0];
+  const currencySymbol = code => currencyMeta(code).symbol;
+  const sortCodes = codes => [...codes].sort((a, b) => (currencyOrder.get(a) ?? 999) - (currencyOrder.get(b) ?? 999));
+
   const dimensions = { subsidiary: '分子公司', department: '部门', status: '状态', risk_level: '风险等级',
-    case_type: '案件类型', inhouse_lead: '负责人', external_counsel: '代理律师', law_firm: '承办律所', year: '收案或结案年' };
+    case_type: '案件类型', currency: '币种', inhouse_lead: '负责人', external_counsel: '代理律师', law_firm: '承办律所', year: '收案或结案年' };
   const columns = { name: '案件名称', case_no: '案号', status: '状态', risk_level: '风险', subsidiary: '分子公司',
     department: '部门', case_type: '案件类型', procedure: '程序', stage: '阶段', inhouse_lead: '负责人',
     law_firm: '承办律所', external_counsel: '代理律师', approval_no: '审批或合同编号', accepted_at: '收案日',
-    next_due: '最近期限', claim_amount_fen: '标的额', award_amount_fen: '裁判或调解额', settled_amount_fen: '已回款或赔付',
+    next_due: '最近期限', currency: '币种', claim_amount_fen: '标的额', award_amount_fen: '裁判或调解额', settled_amount_fen: '已回款或赔付',
     exposure_amount_fen: '风险敞口', lawyer_fee_payable_fen: '律师费应付', lawyer_fee_paid_fen: '律师费已付',
     lawyer_fee_unpaid_fen: '律师费未付', expense_total_fen: '案件费用', expense_paid_fen: '费用已付',
     expense_unpaid_fen: '费用未付', closed_on: '结案日', close_method: '结案方式', outcome_summary: '结果摘要',
@@ -15,13 +35,16 @@ export function overviewModel() {
     sol_starts_on: '时效起算日', parent_case_id: '前序案件编号', note: '备注' };
   function yuan(value) {
     if (value == null) return '';
-    const digits = String(value).padStart(3, '0');
-    return digits.slice(0, -2) + '.' + digits.slice(-2);
+    const n = BigInt(value);
+    const neg = n < 0n;
+    const digits = String(neg ? -n : n).padStart(3, '0');
+    return (neg ? '-' : '') + digits.slice(0, -2) + '.' + digits.slice(-2);
   }
   function display(key, value) {
     if (key.endsWith('_fen')) return yuan(value);
     if (key === 'status') return status[value];
     if (key === 'risk_level') return risk[value];
+    if (key === 'currency') return currencyMeta(value || 'CNY').optionLabel;
     return String(value ?? '');
   }
   const opened = c => c.accepted_at || c.created_at.slice(0, 10);
@@ -30,19 +53,70 @@ export function overviewModel() {
   function matches(c, filters) {
     return Object.entries(filters).every(([key, value]) => {
       if (key === 'year') return years(c).includes(value);
+      if (key === 'currency') return (c.currency || 'CNY') === value;
       if (key === 'q') return ['name', 'case_no', 'client', 'opponent', 'cause', 'court', 'approval_no',
-        'law_firm', 'subsidiary', 'department', 'inhouse_lead', 'external_counsel', 'note', 'outcome_summary']
+        'law_firm', 'subsidiary', 'department', 'inhouse_lead', 'external_counsel', 'note', 'outcome_summary', 'currency']
         .some(k => c[k]?.toLowerCase().includes(value.toLowerCase()));
       return c[key] === value;
     });
   }
+  function serializeBucket(map) {
+    const out = {};
+    for (const code of sortCodes(map.keys())) {
+      const val = map.get(code);
+      if (val > 0n) out[code] = String(val);
+    }
+    return out;
+  }
+  function addBuckets(...buckets) {
+    const map = new Map();
+    for (const b of buckets) {
+      if (!b) continue;
+      for (const [code, raw] of Object.entries(b)) {
+        const val = BigInt(raw ?? 0);
+        if (val > 0n) map.set(code, (map.get(code) ?? 0n) + val);
+      }
+    }
+    return serializeBucket(map);
+  }
   function aggregate(rows, year) {
     const sum = (items, field) => String(items.reduce((n, c) => n + BigInt(c[field] ?? 0), 0n));
+    const sumByCurrency = (items, field) => {
+      const map = new Map();
+      for (const c of items) {
+        if (c[field] == null || c[field] === '') continue;
+        const val = BigInt(c[field]);
+        if (val <= 0n) continue;
+        const code = c.currency || 'CNY';
+        map.set(code, (map.get(code) ?? 0n) + val);
+      }
+      return serializeBucket(map);
+    };
+    const mergeMaps = (items, mapField, fallbackField) => {
+      const map = new Map();
+      for (const c of items) {
+        const src = c[mapField];
+        if (src && typeof src === 'object') {
+          for (const [code, raw] of Object.entries(src)) {
+            const val = BigInt(raw ?? 0);
+            if (val > 0n) map.set(code, (map.get(code) ?? 0n) + val);
+          }
+        } else if (c[fallbackField] != null) {
+          const val = BigInt(c[fallbackField]);
+          if (val > 0n) {
+            const code = c.currency || 'CNY';
+            map.set(code, (map.get(code) ?? 0n) + val);
+          }
+        }
+      }
+      return serializeBucket(map);
+    };
     const claim = items => sum(items, 'claim_amount_fen');
     const active = rows.filter(c => c.status === 'active');
     const finished = rows.filter(c => c.status === 'closed');
     const count = field => rows.reduce((n, c) => n + c[field], 0);
     const due = count('deadlines_due_total'), timely = count('deadlines_on_time');
+    const caseCurrencies = sortCodes(new Set(rows.map(c => c.currency || 'CNY')));
     const summary = {
       total_cases: rows.length, active_cases: active.length, closed_cases: finished.length,
       shelved_cases: rows.length - active.length - finished.length,
@@ -50,41 +124,65 @@ export function overviewModel() {
       important_risk_cases: rows.filter(c => c.risk_level === 'important').length,
       total_claim_fen: claim(rows), active_claim_fen: claim(active), total_award_fen: sum(rows, 'award_amount_fen'),
       total_settled_fen: sum(rows, 'settled_amount_fen'), total_exposure_fen: sum(rows, 'exposure_amount_fen'),
+      currencies_present: caseCurrencies,
+      claim_by_currency: sumByCurrency(rows, 'claim_amount_fen'),
+      active_claim_by_currency: sumByCurrency(active, 'claim_amount_fen'),
+      award_by_currency: sumByCurrency(rows, 'award_amount_fen'),
+      settled_by_currency: sumByCurrency(rows, 'settled_amount_fen'),
+      exposure_by_currency: sumByCurrency(rows, 'exposure_amount_fen'),
       deadlines_due_total: due, deadlines_on_time: timely, deadlines_overdue: due - timely,
       deadline_compliance_rate: due ? Math.round(timely * 10000 / due) / 100 : null,
     };
-    for (const field of ['lawyer_fee_payable_fen', 'lawyer_fee_paid_fen', 'lawyer_fee_unpaid_fen',
-      'expense_total_fen', 'expense_paid_fen', 'expense_unpaid_fen']) summary[field] = sum(rows, field);
+    for (const [field, mapField] of [
+      ['lawyer_fee_payable_fen', 'lawyer_fee_payable_by_currency'],
+      ['lawyer_fee_paid_fen', 'lawyer_fee_paid_by_currency'],
+      ['lawyer_fee_unpaid_fen', 'lawyer_fee_unpaid_by_currency'],
+      ['expense_total_fen', 'expense_total_by_currency'],
+      ['expense_paid_fen', 'expense_paid_by_currency'],
+      ['expense_unpaid_fen', 'expense_unpaid_by_currency'],
+    ]) {
+      summary[field] = sum(rows, field);
+      summary[mapField] = mergeMaps(rows, mapField, field);
+    }
+    summary.total_cost_by_currency = addBuckets(summary.lawyer_fee_payable_by_currency, summary.expense_total_by_currency);
+    summary.total_cost_paid_by_currency = addBuckets(summary.lawyer_fee_paid_by_currency, summary.expense_paid_by_currency);
+    summary.total_cost_unpaid_by_currency = addBuckets(summary.lawyer_fee_unpaid_by_currency, summary.expense_unpaid_by_currency);
 
     function groups(key, source = rows) {
       const buckets = new Map();
       for (const c of source) {
-        if (!buckets.has(c[key])) buckets.set(c[key], []);
-        buckets.get(c[key]).push(c);
+        const val = key === 'currency' ? (c.currency || 'CNY') : c[key];
+        if (!buckets.has(val)) buckets.set(val, []);
+        buckets.get(val).push(c);
       }
       return [...buckets].map(([value, cases]) => ({
-        label: value || '未填写', value, total: cases.length, count: cases.length,
+        label: key === 'currency' ? currencyMeta(value).optionLabel : (value || '未填写'),
+        value, total: cases.length, count: cases.length,
         active: cases.filter(c => c.status === 'active').length,
         closed: cases.filter(c => c.status === 'closed').length,
         claim_fen: claim(cases), fee_fen: sum(cases, 'lawyer_fee_payable_fen'), expense_fen: sum(cases, 'expense_total_fen'),
+        claim_by_currency: sumByCurrency(cases, 'claim_amount_fen'),
+        fee_by_currency: mergeMaps(cases, 'lawyer_fee_payable_by_currency', 'lawyer_fee_payable_fen'),
+        expense_by_currency: mergeMaps(cases, 'expense_total_by_currency', 'expense_total_fen'),
       })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh'));
     }
     const distribution = (field, labels) => Object.entries(labels).map(([key, label]) => {
       const cases = rows.filter(c => c[field] === key);
-      return { key, label, count: cases.length, claim_fen: claim(cases) };
+      return { key, label, count: cases.length, claim_fen: claim(cases), claim_by_currency: sumByCurrency(cases, 'claim_amount_fen') };
     });
     const monthly_trend = Array.from({ length: 12 }, (_, i) => {
       const month = year + '-' + String(i + 1).padStart(2, '0');
       const incoming = rows.filter(c => opened(c).startsWith(month));
       return { month, opened: incoming.length, closed: finished.filter(c => closed(c).startsWith(month)).length,
-        claim_fen: claim(incoming) };
+        claim_fen: claim(incoming), claim_by_currency: sumByCurrency(incoming, 'claim_amount_fen') };
     });
     return { summary, charts: {
       by_subsidiary: groups('subsidiary'), by_department: groups('department'),
       by_status: distribution('status', status), by_risk: distribution('risk_level', risk),
-      by_type: groups('case_type'), by_stage: groups('stage', active), by_close_method: groups('close_method', finished),
+      by_type: groups('case_type'), by_currency: groups('currency'), by_stage: groups('stage', active),
+      by_close_method: groups('close_method', finished),
       by_inhouse_lead: groups('inhouse_lead'), by_law_firm: groups('law_firm'), monthly_trend,
     } };
   }
-  return { dimensions, columns, yuan, display, matches, years, aggregate };
+  return { dimensions, columns, currencies, currencyMeta, currencySymbol, sortCodes, yuan, display, matches, years, aggregate };
 }

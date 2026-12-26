@@ -116,7 +116,7 @@ function assertAttribution(form, role) {
 }
 async function assertIntakeFolds(form, prefix) {
   assert.deepEqual(form.querySelectorAll('.intake-core-grid [name]').map(node => node.getAttribute('name')),
-    ['case_type', 'procedure', 'subsidiary', 'claim_amount', 'risk_level', 'inhouse_lead']);
+    ['case_type', 'procedure', 'subsidiary', 'currency', 'claim_amount', 'risk_level', 'inhouse_lead']);
   const chips = form.querySelectorAll('.intake-fold-chip');
   assert.equal(chips.length, 3);
   for (const [i, key] of ['litigation', 'team', 'finance'].entries()) {
@@ -314,6 +314,8 @@ if (scope === 'all' || scope === 'w2') {
 
       const addFee = id('fee-add').emit('click');
       const feeForm = document.querySelector('[role="dialog"] form');
+      const [feeCurrency] = feeForm.querySelectorAll('select');
+      assert.equal(feeCurrency.value, 'CNY');
       const [amount, percent] = feeForm.querySelectorAll('input');
       amount.value = '10.05';
       percent.value = '50';
@@ -321,13 +323,15 @@ if (scope === 'all' || scope === 'w2') {
       await addFee;
       await flush();
       const createdFee = requests.find(request => request.method === 'POST' && request.route === '/cases/8/fees');
-      assert.deepEqual(JSON.parse(createdFee.body), { agreed_amount: '10.05', payable_percent: '50', status: 'unpaid', note: '' });
+      assert.deepEqual(JSON.parse(createdFee.body), { currency: 'CNY', agreed_amount: '10.05', payable_percent: '50', status: 'unpaid', note: '' });
 
       const addExpense = id('expense-add').emit('click');
       const expenseForm = document.querySelector('[role="dialog"] form');
-      const [kind, expenseStatus] = expenseForm.querySelectorAll('select');
+      const [kind, expenseCurrency, expenseStatus] = expenseForm.querySelectorAll('select');
       const [name, expenseAmount] = expenseForm.querySelectorAll('input');
       kind.value = 'other';
+      assert.equal(expenseCurrency.value, 'CNY');
+      expenseCurrency.value = 'USD';
       expenseStatus.value = 'paid';
       name.value = '合成新费用名';
       expenseAmount.value = '0.00';
@@ -336,7 +340,7 @@ if (scope === 'all' || scope === 'w2') {
       await addExpense;
       const createdExpense = requests.find(entry => entry.method === 'POST' && entry.route === '/cases/8/expenses');
       assert.deepEqual(JSON.parse(createdExpense.body), {
-        kind: 'other', name: '合成新费用名', amount: '0.00', status: 'paid', note: '合成逐笔备注',
+        kind: 'other', name: '合成新费用名', currency: 'USD', amount: '0.00', status: 'paid', note: '合成逐笔备注',
       });
 
       const editExpense = id('expense-list').querySelector('button').emit('click');

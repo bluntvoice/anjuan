@@ -145,7 +145,7 @@ function runwayPanel(items) {
     el('div', { class: 'rw-colhead' },
       el('div', { class: 'h-days' }, '剩余'),
       el('div', { class: 'h-item' }, '事项 · 案件'),
-      el('div', { class: 'h-trk' }, '跑道（今日 → DDL）'),
+      el('div', { class: 'h-trk' }, '进度（今日 → DDL）'),
       el('div', { class: 'h-due' }, '到期')
     )
   );

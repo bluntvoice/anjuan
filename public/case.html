@@ -68,7 +68,25 @@
               <label class="f">案件类型<select name="case_type"><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
               <label class="f">程序<select name="procedure"></select></label>
               <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary" placeholder="可选"></label>
-              <label class="f">诉讼标的额（元）<input name="claim_amount" inputmode="decimal" placeholder="可选"></label>
+              <label class="f">诉讼标的额
+                <div class="money-group">
+                  <select name="currency" aria-label="案件币种">
+                    <option value="CNY">CNY ¥</option>
+                    <option value="USD">USD $</option>
+                    <option value="EUR">EUR €</option>
+                    <option value="JPY">JPY JP¥</option>
+                    <option value="HKD">HKD HK$</option>
+                    <option value="GBP">GBP £</option>
+                    <option value="SGD">SGD S$</option>
+                    <option value="AUD">AUD A$</option>
+                    <option value="CHF">CHF</option>
+                    <option value="KRW">KRW ₩</option>
+                    <option value="THB">THB ฿</option>
+                    <option value="VND">VND ₫</option>
+                  </select>
+                  <input name="claim_amount" inputmode="decimal" placeholder="可选">
+                </div>
+              </label>
               <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
               <label class="f">负责人<input name="inhouse_lead" list="opt-inhouse_lead" placeholder="可选"></label>
             </div>
@@ -93,13 +111,13 @@
               <label class="f">所属部门<input name="department" list="opt-department"></label>
               <label class="f">承办律所<input name="law_firm" list="opt-law_firm" maxlength="100"></label>
               <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
-              <label class="f">内部审批或合同编号<input name="approval_no" maxlength="80"></label>
+              <label class="f" hidden>内部审批或合同编号<input name="approval_no" maxlength="80"></label>
               <label class="f">关联前序或母案<input name="parent_case_id" inputmode="numeric" pattern="[1-9][0-9]*" list="parent-options" placeholder="输入编号或选择案件"></label>
             </div>
             <div class="intake-fold-panel" id="edit-fold-finance" hidden>
-              <label class="f">裁判或调解金额（元）<input name="award_amount" inputmode="decimal"></label>
-              <label class="f">已回款或已赔付（元）<input name="settled_amount" inputmode="decimal"></label>
-              <label class="f">风险敞口（元）<input name="exposure_amount" inputmode="decimal"></label>
+              <label class="f"><span class="f-label-row">裁判或调解金额<span class="money-ccy-tag" data-case-currency-tag>CNY ¥</span></span><input name="award_amount" inputmode="decimal"></label>
+              <label class="f"><span class="f-label-row">已回款或已赔付<span class="money-ccy-tag" data-case-currency-tag>CNY ¥</span></span><input name="settled_amount" inputmode="decimal"></label>
+              <label class="f"><span class="f-label-row">风险敞口<span class="money-ccy-tag" data-case-currency-tag>CNY ¥</span></span><input name="exposure_amount" inputmode="decimal"></label>
               <label class="f">收案日<input type="date" name="accepted_at"></label>
               <label class="f">诉讼时效起算日<input type="date" name="sol_starts_on"></label>
               <label class="f">结案日期<input name="closed_on" type="date"></label>
@@ -123,10 +141,10 @@
       <div class="panel-body" id="elapsed-list"></div>
     </section>
 
-    <!-- ═══════ 期限跑道（母题：今日 → DDL）═══════ -->
+    <!-- ═══════ 近期 DDL（今日 → DDL）═══════ -->
     <section class="panel case-main" id="case-actions" data-case-order="1">
       <div class="p-head">
-        <h2 class="p-title">期限跑道</h2>
+        <h2 class="p-title">近期 DDL</h2>
         <span class="p-meta" id="runway-meta"></span>
       </div>
       <div id="case-runway"></div>

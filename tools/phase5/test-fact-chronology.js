@@ -56,7 +56,7 @@ function migration() {
   assert.throws(() => runLocalMigrations(db, { directory }), /missing_board/);
   assert(!db.pragma('table_info(facts)').some(c => c.name === 'fact_type'));
   assert.equal(db.prepare("SELECT name FROM sqlite_schema WHERE name='case_materials'").get(), undefined);
-  assert.deepEqual(runLocalMigrations(db), [migration]);
+  assert.deepEqual(runLocalMigrations(db), [migration, '009_multi_currency.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.deepEqual(db.prepare('SELECT content,fact_kind,fact_state,actors_json FROM facts').get(),
     { content: '原有记录', fact_kind: 'point', fact_state: 'occ', actors_json: '[]' });

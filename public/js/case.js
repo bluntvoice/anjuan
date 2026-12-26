@@ -1,5 +1,6 @@
 import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeFolds, riskBadge } from './case-attribution.js';
 import { procedureLabel, proceduresForCaseType } from './case-types.js';
+import { CURRENCIES, currencyOptionLabel, currencyShortLabel, currencySymbol, DEFAULT_CURRENCY } from './currency.js';
 import { mountCriminalFields } from './criminal-fields.js';
 // 案件详情。DOM 契约见 case.html —— 改这里必须对着那里改。
 // 设计体系 v2「一个骨架 · 三种材质」：面板 .panel/.p-head/.p-foot、期限跑道（母题）、
@@ -125,6 +126,18 @@ setLawTexts(meta.law_texts);
 const efType = document.querySelector('#edit-form [name="case_type"]');
 const efProc = document.querySelector('#edit-form [name="procedure"]');
 const efStage = document.querySelector('#edit-form [name="stage"]');
+const efCurrency = document.querySelector('#edit-form [name="currency"]');
+function syncEditCurrencyTags() {
+  if (!efCurrency) return;
+  const label = currencyShortLabel(efCurrency.value || DEFAULT_CURRENCY);
+  for (const tag of document.querySelectorAll('#edit-form [data-case-currency-tag]')) tag.textContent = label;
+}
+if (efCurrency) {
+  efCurrency.replaceChildren(...CURRENCIES.map(c => el('option', { value: c.code, title: c.optionLabel }, c.shortLabel)));
+  efCurrency.value = DEFAULT_CURRENCY;
+  efCurrency.addEventListener('change', syncEditCurrencyTags);
+  syncEditCurrencyTags();
+}
 function syncEditProcedures(current) {
   const list = proceduresForCaseType(Object.keys(meta.procedures), efType.value, current);
   if (current === '') list.unshift('');
@@ -166,7 +179,7 @@ traceSearch.addEventListener('input', () => drawTimeline());
 traceOrder.addEventListener('change', () => drawTimeline());
 const actions = timelineEditor({ id, canWrite, meta, reload: load, bundle: () => bundle });
 const metricLabels = { claim_amount: '诉讼标的额', award_amount: '裁判或调解金额', settled_amount: '已回款或已赔付',
-  exposure_amount: '风险敞口', approval_no: '审批或合同编号', closed_on: '结案日期', close_method: '结案方式', outcome_summary: '结果摘要' };
+  exposure_amount: '风险敞口', closed_on: '结案日期', close_method: '结案方式', outcome_summary: '结果摘要' };
 
 const daysTo = (dateStr, today = todayStr()) => Math.round((new Date(dateStr) - new Date(today)) / 86400000);
 
@@ -205,7 +218,10 @@ async function patchCase(fields, message = '已保存') {
 
 const CASE_STATUS_LABEL = { active: '在办', shelved: '搁置', closed: '已结' };
 const ROLE_PILL = { 当事人: 'ok', 对方当事人: 'warn', 承办法官: 'acc', 法官助理: 'acc', 对方律师: 'warn', 合作律师: 'acc' };
-const caseRecords = mountCaseRecords({ id, canWrite, canAudit, options: meta, reloadCase: load });
+const caseRecords = mountCaseRecords({
+  id, canWrite, canAudit, options: meta, reloadCase: load,
+  getCaseCurrency: () => bundle?.case?.currency || DEFAULT_CURRENCY,
+});
 
 if (canWrite) {
   const editForm = document.getElementById('edit-form');
@@ -226,8 +242,14 @@ if (canWrite) {
   editForm.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
-    const changed = Object.fromEntries([...new FormData(form)].filter(([field, value]) =>
-      value !== String(field === 'case_type' ? bundle.case.case_type || '未分类' : bundle.case[field] ?? '')));
+    const changed = Object.fromEntries([...new FormData(form)].filter(([field, value]) => {
+      const current = field === 'case_type'
+        ? bundle.case.case_type || '未分类'
+        : field === 'currency'
+          ? bundle.case.currency || DEFAULT_CURRENCY
+          : bundle.case[field] ?? '';
+      return value !== String(current);
+    }));
     if (!Object.keys(changed).length) return;
     if (changed.procedure && !Object.hasOwn(changed, 'stage')) changed.stage = form.elements.stage.value;
     const button = event.submitter;
@@ -545,9 +567,14 @@ function render() {
     el('div', { class: 'f' }, el('span', { class: 'meta' }, attributionLabels[key]), el('span', {}, c[key] || '未填写'))));
   const strip = document.getElementById('case-attribution');
   strip.append(riskBadge(c));
+  const ccy = c.currency || DEFAULT_CURRENCY;
+  const sym = currencySymbol(ccy);
+  if (ccy !== DEFAULT_CURRENCY) {
+    strip.append(el('div', { class: 'f' }, el('span', { class: 'meta' }, '案件币种'), el('span', {}, currencyOptionLabel(ccy))));
+  }
   for (const [key, label] of Object.entries(metricLabels)) {
     if (c[key]) strip.append(el('div', { class: 'f' }, el('span', { class: 'meta' }, label),
-      el('span', {}, (key.endsWith('_amount') ? '¥' : '') + c[key])));
+      el('span', {}, (key.endsWith('_amount') ? sym : '') + c[key])));
   }
   const related = bundle.related_cases;
   for (const other of [related?.parent, ...(related?.children || [])].filter(Boolean)) {
@@ -556,10 +583,14 @@ function render() {
   }
   const ef = document.getElementById('edit-form');
   efType.value = c.case_type || '未分类';
+  if (efCurrency) {
+    efCurrency.value = ccy;
+    syncEditCurrencyTags();
+  }
   syncEditProcedures(c.procedure || '');
   syncEditStages(c.stage || '');
   criminalForm.fill(c);
-  for (const f of [...attributionFields, ...Object.keys(metricLabels), 'risk_level', 'parent_case_id', 'name', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
+  for (const f of [...attributionFields, ...Object.keys(metricLabels), 'approval_no', 'risk_level', 'parent_case_id', 'name', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
     if (ef.elements[f]) ef.elements[f].value = c[f] || '';
   }
   lockScope(ef, user);

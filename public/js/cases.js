@@ -11,6 +11,7 @@ import { bindFold } from './fold.js';
 import { mountCriminalFields } from './criminal-fields.js';
 
 import { caseType, typeClass, typeOrder, procedureLabel, proceduresForCaseType } from './case-types.js';
+import { CURRENCIES, currencyShortLabel, currencySymbol, DEFAULT_CURRENCY } from './currency.js';
 const user = await mountNav();
 const canWrite = mayWriteCases(user);
 const options = await api('/case-options');
@@ -53,9 +54,21 @@ if (canWrite) {
   const procSel = document.getElementById('nc-procedure');
   const stageSel = document.getElementById('nc-stage');
   const typeSel = form.elements.case_type;
+  const currencySel = form.elements.currency;
   const criminal = document.getElementById('nc-criminal-fields');
   const summary = document.getElementById('nc-defaults-summary');
   const errorMessage = document.getElementById('nc-error');
+  function syncCurrencyTags() {
+    if (!currencySel) return;
+    const label = currencyShortLabel(currencySel.value || DEFAULT_CURRENCY);
+    for (const tag of form.querySelectorAll('[data-case-currency-tag]')) tag.textContent = label;
+  }
+  if (currencySel) {
+    currencySel.replaceChildren(...CURRENCIES.map(c => el('option', { value: c.code, title: c.optionLabel }, c.shortLabel)));
+    currencySel.value = DEFAULT_CURRENCY;
+    currencySel.addEventListener('change', syncCurrencyTags);
+    syncCurrencyTags();
+  }
   function syncSummary() {
     summary.textContent = '当前设置：' + [typeSel.value, procedureLabel(procSel.value), stageSel.value].filter(Boolean).join(' · ');
   }
@@ -139,11 +152,13 @@ function deadlineEls(c) {
 function caseCard(c) {
   const sp = STATUS_PILL[c.status];
   const stale = c.status === 'active' && c.stage_days > 30;
+  const sym = currencySymbol(c.currency);
+  const ccyTag = c.currency && c.currency !== DEFAULT_CURRENCY ? c.currency + ' ' : '';
   const typePill = el('span', { class: 'pill case-type ' + typeClass(c) + (caseType(c) === '未分类' ? ' case-type-untyped' : '') }, caseType(c));
   const card = el('a', { class: 'case-card', href: `/case.html?id=${c.id}` },
     el('span', { class: 'cname' }, c.name), typePill, riskBadge(c),
-    el('span', { class: 'cmeta' }, [c.claim_amount && '标的 ¥' + c.claim_amount, c.exposure_amount && '敞口 ¥' + c.exposure_amount,
-      c.approval_no, c.closed_on, c.close_method].filter(Boolean).join(' · ')),
+    el('span', { class: 'cmeta' }, [c.claim_amount && '标的 ' + ccyTag + sym + c.claim_amount, c.exposure_amount && '敞口 ' + ccyTag + sym + c.exposure_amount,
+      c.closed_on, c.close_method].filter(Boolean).join(' · ')),
     el('span', { class: 'cmeta' },
       c.case_no ? el('span', { class: 'case' }, c.case_no) : el('span', {}, '案号待补'),
       c.court ? el('span', {}, c.court) : null,

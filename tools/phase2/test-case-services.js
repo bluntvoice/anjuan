@@ -58,7 +58,7 @@ try {
   const { createFactRecord } = await import('../../src/routes/legalrag.js');
   const { saveCaseFee } = await import('../../src/lib/phase2-fees.js');
   const { saveCaseExpense } = await import('../../src/lib/case-expenses.js');
-  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql', '006_case_scope_and_attribution.sql', '007_enterprise_p0_p1.sql', '008_fact_chronology.sql']);
+  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql', '006_case_scope_and_attribution.sql', '007_enterprise_p0_p1.sql', '008_fact_chronology.sql', '009_multi_currency.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   for (const [table, prior] of Object.entries(original)) {
     const current = db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all();
@@ -66,15 +66,15 @@ try {
       for (const row of current) { assert.equal(row.version, 1); delete row.version; }
     }
     const defaults = table === 'cases' ? { subsidiary: '', department: '', inhouse_lead: '', external_counsel: '',
-      risk_level: 'normal', claim_amount_fen: null, award_amount_fen: null, settled_amount_fen: null,
+      currency: 'CNY', risk_level: 'normal', claim_amount_fen: null, award_amount_fen: null, settled_amount_fen: null,
       exposure_amount_fen: null, closed_on: '', close_method: '', outcome_summary: '', law_firm: '', approval_no: '', parent_case_id: null }
       : table === 'facts' ? { fact_type: 'other', fact_state: 'occ', fact_kind: 'point', thread_title: '', actors_json: '[]' }
       : table === 'users' ? { data_scope: 'all', scope_subsidiary: '', scope_department: '' } : {};
     assert.deepEqual(current, prior.map(row => ({ ...row, ...defaults })));
   }
-  assert.deepEqual(db.prepare('SELECT * FROM fee_items WHERE id=?').get(feeId), previousFee);
+  assert.deepEqual(db.prepare('SELECT * FROM fee_items WHERE id=?').get(feeId), { ...previousFee, currency: 'CNY' });
   assert.equal(db.prepare('SELECT COUNT(*) FROM phase2_fee_terms').pluck().get(), 0);
-  assert.deepEqual(db.prepare('SELECT * FROM fee_items ORDER BY id').all(), allOldFees);
+  assert.deepEqual(db.prepare('SELECT * FROM fee_items ORDER BY id').all(), allOldFees.map(row => ({ ...row, currency: 'CNY' })));
   assert.equal(db.prepare('SELECT count(*) FROM case_expenses').pluck().get(), 0);
 
   assert.throws(() => saveCaseFee(caseId, null, {}, admin.id), { code: 'case_forbidden' });
@@ -107,7 +107,7 @@ try {
     /expense_case_immutable/);
   assert.throws(() => withCaseWrite(writer.token, () =>
     db.prepare("INSERT INTO case_expenses(case_id,kind,amount_fen,status) VALUES(-1,'litigation',0,'paid')").run()), /FOREIGN KEY/);
-  assert.deepEqual(db.prepare('SELECT * FROM fee_items ORDER BY id').all(), allOldFees);
+  assert.deepEqual(db.prepare('SELECT * FROM fee_items ORDER BY id').all(), allOldFees.map(row => ({ ...row, currency: 'CNY' })));
   const committed = withCaseWrite(writer.token, actor => upsertContactRecord({
     caseId, payload: { id: 1, version: 1, note: '合成授权修订' }, actor, phase2: true,
   }));

@@ -4,18 +4,18 @@
 
 ---
 
-## 1. 当前基线状态（2026-12-26）
+## 1. 当前基线状态（2026-12-27）
 
 | 项目 | 当前值 |
 | --- | --- |
 | 源码仓库路径 | `D:\CodexData\AnJuan` |
 | 远程 GitHub 仓库 | `https://github.com/bluntvoice/anjuan`（`origin`） |
 | 当前活跃分支 | `feat/enterprise-p0-p1` |
-| 已提交代码基线 | `a51ca74`（**本地提交，尚未推送远程**） |
-| 最新 Windows 安装包 | `D:\CodexData\AnJuan-delivery\enterprise-p0-p1\candidate-a51ca74\candidate\anjuan-2.12.6-x64-setup.exe` |
-| 对应 AGPL 源码归档 | `D:\CodexData\AnJuan-delivery\enterprise-p0-p1\candidate-a51ca74\candidate\anjuan-2.12.6-src.zip` |
-| 本机已安装位置 | `D:\工具\anjuan`（已静默升级至 `a51ca74`，用户数据独立存放不受升级影响） |
-| 自动化门禁状态 | `check-release-readiness.js`、`test-original-ui.js`、`run-dual-runtime-suite.cjs`（Node + Electron **56/56**，零外联）全绿 |
+| 已提交代码基线 | 本轮提交后更新（**本地提交，尚未推送远程**） |
+| 最新 Windows 安装包 | `D:\CodexData\AnJuan-delivery\enterprise-p0-p1\candidate-<commit>\candidate\anjuan-2.12.6-x64-setup.exe` |
+| 对应 AGPL 源码归档 | `D:\CodexData\AnJuan-delivery\enterprise-p0-p1\candidate-<commit>\candidate\anjuan-2.12.6-src.zip` |
+| 本机已安装位置 | `D:\工具\anjuan`（静默升级，用户数据独立存放不受升级影响） |
+| 自动化门禁状态 | `check-release-readiness.js`、`test-original-ui.js`、`test-multi-currency.js`、`run-dual-runtime-suite.cjs`（Node + Electron **56/56**，零外联）全绿 |
 
 ---
 
@@ -40,7 +40,7 @@ D:\CodexData\AnJuan/
 │   └── windows-installer.nsh            # 安装守护与安装后 SHChangeNotify 刷新图标缓存
 ├── src/
 │   ├── migrations/001..032              # 上游固定迁移（只读不可修改）
-│   ├── local-migrations/001..008        # 企业版与 V8 案件看板本地迁移（已落地不可修改）
+│   ├── local-migrations/001..009        # 企业版、V8 案件看板与多币种本地迁移（已落地不可修改）
 │   ├── middleware/auth.js               # 鉴权与 pageAuth businessPages 白名单
 │   ├── routes/phase2.js                 # 企业模式核心业务路由（含案件看板与统计总览）
 │   ├── lib/provenance/                  # 纯 Node 原文照录、删减风险预警与冲突判定库
@@ -76,12 +76,21 @@ D:\CodexData\AnJuan/
 - 图标与桌面体验：原创竖式 A4 封闭双叠案卷袋图标（黑底白线）、7 帧多分辨率 `build/icon.ico`、修复桌面图标显示与 `InstallGuard` 兼容问题、移除 Windows 菜单栏、5 项 UI 精修、统计总览标题精简、开源联合归属声明。
 - 约束与交接文档：`AGENTS.md`、`docs/PRD.md`、`docs/HANDOFF.md`（本轮新建，待合入提交）。
 
-### 已完成并合入当前工作区（待提交与构建）
+### 已完成并提交至 `13ebfd5`
 - 全站视觉与「统计总览」极简炭黑高定风格统一：炭黑主按钮、纯白发丝卡片头、圆角跑道条、日历全圆点发丝标签与今日数字胶囊、案件页头「下一 DDL」重构、账号管理 4 列等高网格与用户中心对齐修复；
 - 企业法务建案与程序事件体验升级：居中聚焦建案弹窗（首屏焦点案名 + 台账 6 项 + 3 枚按需展开胶囊）、默认民事且「类型 → 程序 → 阶段」联动过滤、记程序事件按案类过滤（民事默认仅展示民事及通用，展开按民事 → 行政 → 刑事分组）；
 - 术语统一与信息降噪：全站「死线 → DDL」「致命 → 紧急」「企业法务分工 → 人员分工」「代理律所合作 / 代理律所 → 承办律所」「企业法务负责人 → 负责人」，删除无意义说明文案；
 - 独立「关于」页（`/about.html`，位于顶栏「用户中心」旁，含作者六朝声、开源地址 `https://github.com/bluntvoice/anjuan`、fork 来源与完整开源贡献声明）；
 - 案件看板双轨融合（支持叠加程序事件与 DDL 及离线导出）已落地；按企业法务现阶段定位，在案件详情页默认隐藏「事实记录 / 案件看板」入口（底层代码与 `008` 迁移保留）。
+
+### 本轮新增（多币种与细节精修）
+- **「期限跑道」改名「近期 DDL」**，同时在前端隐藏「审批或合同编号」录入与展示（保留数据库列与 CSV 安全导出兼容）；
+- **多币种全链路支持（方案 A + 口径 1）**：
+  - 新增本地迁移 `009_multi_currency.sql`（存量数据无损回填 `CNY`，保持 `user_version = 32`），为 `cases`、`case_expenses`、`fee_items` 均增加 `currency` 约束字段；
+  - 支持 12 种常用币种并按常用顺序排列：`CNY`、`USD`、`EUR`、`JPY`、`HKD`、`GBP`、`SGD`、`AUD`、`CHF`、`KRW`、`THB`、`VND`；
+  - 新建/编辑案件采用紧凑「币种前缀 + 标的额」组合输入，裁判/调解额、已回款/赔付、风险敞口自动同步案件主币种标签；
+  - 律师费与诉讼费/保全费等其他案件费用默认继承案件主币种，同时支持逐笔覆盖为其他币种，合计区按原币分币种展示；
+  - **统计总览与离线导出全面适配多币种**：新增币种筛选器与「币种分布」点击联动胶囊；KPI 指标条、趋势图、分子公司分布、案件标的对比（含卡内币种切换）、办案成本与付款（分币种进度条）、人员分工、承办律所、案件台账、手机版卡片及离线 HTML / Excel CSV 导出均严格按原币分币种汇总，绝不跨币种直接相加。
 
 ### 下一阶段待规划
 - 独立瘦身轮：清理已在服务端 `403` 关停的 12 个旧个人律师前端文件（`fees/contacts/stats/share-repairs/phase2` HTML 及对应 JS，约 3,840 行）；

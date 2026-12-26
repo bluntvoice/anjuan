@@ -2,12 +2,13 @@ import { assertCaseScope, canAccessCase } from './case-scope.js';
 import { identityError } from './identity-error.js';
 import { isDate } from './dates.js';
 import { parseMoneyToFen, fenToYuanString } from './settlement.js';
+import { DEFAULT_CURRENCY, isValidCurrency } from '../../public/js/currency.js';
 
 export const riskLevels = ['major', 'important', 'normal'];
 export const closeMethods = ['', '判决', '调解', '撤诉', '驳回', '执行终结', '其他'];
 const money = ['claim_amount', 'award_amount', 'settled_amount', 'exposure_amount'];
 export const nullableMetrics = [...money, 'parent_case_id'];
-export const metrics = [...nullableMetrics, 'risk_level', 'closed_on', 'close_method', 'approval_no', 'outcome_summary'];
+export const metrics = [...nullableMetrics, 'currency', 'risk_level', 'closed_on', 'close_method', 'approval_no', 'outcome_summary'];
 
 function invalid(message) {
   throw identityError(400, 'case_metrics_invalid', message);
@@ -46,6 +47,9 @@ export function caseMetrics(db, user, input, self) {
       values[key + '_fen'] = fen;
     } else if (key === 'parent_case_id') {
       values[key] = parentId(db, user, v, self);
+    } else if (key === 'currency') {
+      if (!isValidCurrency(v)) invalid('币种无效');
+      values[key] = v;
     } else {
       if (key === 'risk_level' && !riskLevels.includes(v)) invalid('风险等级无效');
       if (key === 'closed_on' && v && !isDate(v)) invalid('结案日期无效');
@@ -60,6 +64,7 @@ export function caseMetrics(db, user, input, self) {
 }
 
 export function projectAmounts(row) {
+  row.currency = row.currency || DEFAULT_CURRENCY;
   for (const key of money) {
     const fen = row[key + '_fen'];
     row[key] = fen == null ? '' : fenToYuanString(fen);

@@ -32,7 +32,9 @@ export function caseOverview(db, user, filters = {}) {
     delete row.folder_path;
     cases.set(row.id, Object.assign(projectAmounts(row), {
       lawyer_fee_payable_fen: '0', lawyer_fee_paid_fen: '0', lawyer_fee_unpaid_fen: '0',
+      lawyer_fee_payable_by_currency: {}, lawyer_fee_paid_by_currency: {}, lawyer_fee_unpaid_by_currency: {},
       expense_total_fen: '0', expense_paid_fen: '0', expense_unpaid_fen: '0',
+      expense_total_by_currency: {}, expense_paid_by_currency: {}, expense_unpaid_by_currency: {},
       deadlines_due_total: 0, deadlines_on_time: 0, pending_deadlines: 0, open_tasks: 0, next_due: '',
       event_count: 0, deadline_count: 0, task_count: 0, log_count: 0, timeline: [],
     }));
@@ -42,10 +44,19 @@ export function caseOverview(db, user, filters = {}) {
     ['case_expenses f ON f.case_id=c.id', 'expense_', 'total'],
   ]) {
     const amount = total === 'total' ? 'f.amount_fen' : 't.payable_fen';
-    for (const f of query(`SELECT f.case_id,f.status,${amount} AS fen FROM cases c JOIN ${source}`)) {
+    for (const f of query(`SELECT f.case_id,f.status,f.currency,${amount} AS fen FROM cases c JOIN ${source}`)) {
       const c = cases.get(f.case_id);
       if (!c) continue;
-      for (const k of [prefix + total + '_fen', prefix + f.status + '_fen']) c[k] = String(BigInt(c[k]) + BigInt(f.fen));
+      const code = f.currency || 'CNY';
+      const val = BigInt(f.fen);
+      for (const k of [prefix + total + '_fen', prefix + f.status + '_fen']) {
+        c[k] = String(BigInt(c[k]) + val);
+      }
+      if (val > 0n) {
+        for (const mk of [prefix + total + '_by_currency', prefix + f.status + '_by_currency']) {
+          c[mk][code] = String(BigInt(c[mk][code] ?? 0) + val);
+        }
+      }
     }
   }
   for (const [table, kind, dateKey] of timelineSources) {
@@ -87,8 +98,26 @@ export function overviewCsv(data) {
     const safe = /^[\s\uFEFF]*[=+@\-＝＋＠－]|^[\t\r\n]/u.test(value) ? "'" + value : value;
     return '"' + safe.replaceAll('"', '""') + '"';
   };
+  const bucketKey = {
+    lawyer_fee_payable_fen: 'lawyer_fee_payable_by_currency',
+    lawyer_fee_paid_fen: 'lawyer_fee_paid_by_currency',
+    lawyer_fee_unpaid_fen: 'lawyer_fee_unpaid_by_currency',
+    expense_total_fen: 'expense_total_by_currency',
+    expense_paid_fen: 'expense_paid_by_currency',
+    expense_unpaid_fen: 'expense_unpaid_by_currency',
+  };
+  const formatCell = (c, key) => {
+    const bk = bucketKey[key];
+    if (bk && c[bk]) {
+      const entries = model.sortCodes(Object.keys(c[bk])).filter(code => BigInt(c[bk][code] ?? 0) > 0n);
+      if (entries.length > 1 || (entries.length === 1 && entries[0] !== (c.currency || 'CNY'))) {
+        return entries.map(code => code + ' ' + model.yuan(c[bk][code])).join(' + ');
+      }
+    }
+    return model.display(key, c[key]);
+  };
   const headers = Object.entries(model.columns);
-  const rows = [headers.map(([key, label]) => label + (key.endsWith('_fen') ? '（元）' : '')),
-    ...data.cases.map(c => headers.map(([key]) => model.display(key, c[key])))];
+  const rows = [headers.map(([key, label]) => label + (key.endsWith('_fen') ? '（原币）' : '')),
+    ...data.cases.map(c => headers.map(([key]) => formatCell(c, key)))];
   return '\uFEFF' + rows.map(row => row.map(escape).join(',')).join('\r\n') + '\r\n';
 }

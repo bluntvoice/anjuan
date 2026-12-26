@@ -79,8 +79,6 @@ if (multiIco.length < 22 || multiIco.readUInt16LE(0) !== 0 || multiIco.readUInt1
 const iconPath = path.join(out, 'app.ico');
 fs.writeFileSync(iconPath, multiIco, { flag: 'wx' });
 config.win.icon = iconPath;
-config.nsis.installerIcon = iconPath;
-config.nsis.uninstallerIcon = iconPath;
 const settings = path.join(out, 'builder.json');
 write('builder.json', config);
 

@@ -77,8 +77,9 @@ jobs:
           $runnerTemp = node -p "require('node:fs').realpathSync.native(process.env.RUNNER_TEMP)"
           $outDir = Join-Path $runnerTemp ('anjuan-candidate-' + [guid]::NewGuid().ToString('N'))
           node tools/phase5/build-release-candidate.cjs --out $outDir
+          $candidateDir = (Join-Path $outDir 'candidate').Replace('\', '/')
           $pkgVer = node -p "require('./package.json').version"
-          "CANDIDATE_DIR=$outDir\candidate" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "CANDIDATE_DIR=$candidateDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           "PKG_VERSION=$pkgVer" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload Windows dry-run candidate artifacts
@@ -87,10 +88,4 @@ jobs:
           name: anjuan-windows-x64-candidate-${{ env.PKG_VERSION }}
           if-no-files-found: error
           retention-days: 14
-          path: |
-            ${{ env.CANDIDATE_DIR }}/anjuan-*-x64-setup.exe
-            ${{ env.CANDIDATE_DIR }}/anjuan-*-x64-setup.exe.sha256
-            ${{ env.CANDIDATE_DIR }}/anjuan-*-src.zip
-            ${{ env.CANDIDATE_DIR }}/anjuan-*-src.zip.sha256
-            ${{ env.CANDIDATE_DIR }}/build-manifest.json
-            ${{ env.CANDIDATE_DIR }}/release-candidate-manifest.json
+          path: ${{ env.CANDIDATE_DIR }}

@@ -18,12 +18,17 @@ r.use(records);
 
 for (const format of ['', 'html', 'csv']) {
   r.get('/case-overview' + (format ? '/export.' + format : ''), caseRead, handled((req, res) => {
+    const layout = format === 'html' && req.query.layout !== undefined ? req.query.layout : 'auto';
+    if (format === 'html' && (typeof layout !== 'string' || !['auto', 'desktop', 'mobile'].includes(layout))) {
+      throw identityError(400, 'layout_invalid', '导出排版模式无效');
+    }
     const data = db.transaction(() => caseOverview(db, req.user, req.query))();
     res.set('Cache-Control', 'no-store');
     if (!format) return res.json(data);
-    res.attachment('anjuan-' + data.today + '.' + format);
+    const suffix = format === 'html' && layout === 'mobile' ? '-mobile' : '';
+    res.attachment('anjuan-' + data.today + suffix + '.' + format);
     res.type(format === 'html' ? 'text/html' : 'text/csv');
-    res.send(format === 'html' ? overviewHtml(data) : overviewCsv(data));
+    res.send(format === 'html' ? overviewHtml(data, { layout }) : overviewCsv(data));
   }));
 }
 const CONTACT_FIELDS = ['role', 'name', 'phone', 'id_no', 'org', 'note'];

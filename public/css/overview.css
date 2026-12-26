@@ -3,7 +3,7 @@
   margin:0; background:#f2f5f8;
   font:14px/1.55 "LXGW Neo XiHei Plus","霞鹜新晰黑＋","PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
 }
-.offline #overview {max-width:1460px; margin:auto; padding:clamp(16px,2.8vw,36px)}
+.offline #overview {max-width:1460px; margin:auto; padding:clamp(14px,2.8vw,36px)}
 #overview {
   --ov-teal:var(--chart-1,#0d8a72);
   --ov-blue:var(--chart-3,#3b76d1);
@@ -31,8 +31,8 @@
 #overview .ov-row {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 
 /* 顶栏 */
-#overview .ov-header {display:flex;gap:14px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
-#overview .ov-title {display:grid;gap:6px;min-width:260px}
+#overview .ov-header {display:flex;gap:14px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-bottom:16px}
+#overview .ov-title {display:grid;gap:6px;min-width:240px}
 #overview .ov-meta-row {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
 #overview .ov-meta-chip {
   padding:2px 9px;border-radius:999px;font-weight:600;color:var(--ov-teal);
@@ -44,6 +44,18 @@
 }
 #overview .ov-meta-sep {opacity:.45}
 #overview .ov-actions {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#overview .ov-view-switch {
+  display:inline-flex;padding:2px;border-radius:9px;
+  background:var(--line);border:1px solid var(--rule);
+}
+#overview .ov-view-switch button {
+  border:none;border-radius:7px;background:transparent;color:var(--muted);
+  padding:5px 11px;min-height:30px;font-size:12.5px;font-weight:600;
+}
+#overview .ov-view-switch button[aria-pressed=true] {
+  background:var(--surface-solid);color:var(--ov-teal);
+  box-shadow:0 1px 2px rgba(15,32,45,.08);
+}
 #overview .ov-export-scope {
   margin-bottom:12px;padding:8px 12px;border-radius:8px;font-size:13px;
   background:color-mix(in srgb,var(--ov-teal) 9%,transparent);color:var(--ink);
@@ -59,17 +71,25 @@
 #overview button:hover,#overview button[aria-pressed=true] {border-color:var(--ov-teal);color:var(--ov-teal)}
 #overview button.ov-primary {background:var(--ov-teal);border-color:var(--ov-teal);color:#fff;font-weight:600}
 #overview button.ov-primary:hover {filter:brightness(1.06);color:#fff}
+#overview button.ov-mobile-cta {
+  background:color-mix(in srgb,var(--ov-teal) 12%,var(--surface-solid));
+  border-color:color-mix(in srgb,var(--ov-teal) 42%,var(--rule));
+  color:var(--ov-teal);font-weight:600;
+}
 #overview.page {padding-top:20px}
 
-/* 筛选条 */
-#overview .ov-filters {
-  display:grid;gap:8px;grid-template-columns:repeat(6,minmax(0,1fr));
-  margin:0 0 12px;padding:12px;border-radius:12px;
+/* 筛选条（支持手机端折叠） */
+#overview .ov-filter-box {
+  display:grid;gap:8px;margin:0 0 12px;padding:12px;border-radius:12px;
   background:var(--surface-solid);border:1px solid var(--rule);box-shadow:var(--ov-card-sh);
 }
-#overview .ov-filters input {grid-column:span 2;cursor:text}
+#overview .ov-filter-top {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#overview .ov-filter-top input {flex:1 1 220px;min-width:0;cursor:text}
+#overview .ov-filter-toggle {font-weight:600;color:var(--ov-teal)}
+#overview .ov-reset {font-weight:500;color:var(--muted)}
+#overview .ov-filters {display:grid;gap:8px;grid-template-columns:repeat(5,minmax(0,1fr))}
+#overview .ov-filters[hidden] {display:none}
 #overview .ov-filters select {min-width:0;width:100%}
-#overview .ov-filters .ov-reset {font-weight:500;color:var(--muted)}
 #overview .ov-pills {margin-bottom:10px}
 #overview .ov-pills:empty {display:none}
 #overview .ov-pills button {
@@ -79,7 +99,7 @@
 }
 
 /* KPI 卡片网格 */
-#overview .ov-cards {display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px}
+#overview .ov-cards {display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}
 #overview section.ov-kpi {
   position:relative;display:grid;align-content:start;gap:6px;padding:16px 18px 15px;
   background:var(--surface-solid);border:1px solid var(--rule);border-radius:12px;
@@ -113,16 +133,46 @@
 #overview .ov-tone-danger {background:var(--ov-red)}
 #overview .ov-tone-ok,#overview .ov-tone-teal {background:var(--ov-teal)}
 
+/* 办理焦点与风险文字速览卡 */
+#overview section.ov-brief {
+  background:var(--surface-solid);border:1px solid var(--rule);border-radius:12px;
+  padding:15px 18px;margin-bottom:10px;box-shadow:var(--ov-card-sh);
+}
+#overview .ov-brief-head {
+  display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-bottom:10px;
+}
+#overview .ov-brief-body {display:grid;gap:8px}
+#overview button.ov-alert-row {
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;
+  width:100%;padding:10px 12px;border-radius:9px;text-align:left;min-height:0;
+  border:1px solid var(--line);background:var(--line);
+}
+#overview button.ov-alert-danger {
+  background:color-mix(in srgb,var(--ov-red) 6%,var(--surface-solid));
+  border-color:color-mix(in srgb,var(--ov-red) 24%,var(--rule));
+}
+#overview button.ov-alert-amber {
+  background:color-mix(in srgb,var(--ov-amber) 7%,var(--surface-solid));
+  border-color:color-mix(in srgb,var(--ov-amber) 26%,var(--rule));
+}
+#overview button.ov-alert-row:hover {border-color:var(--ov-teal);color:var(--ink)}
+#overview .ov-alert-main {display:grid;gap:2px;min-width:0}
+#overview .ov-alert-main b {font-size:13.5px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+#overview .ov-alert-main small {font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+#overview .ov-alert-go {font-size:12.5px;font-weight:600;color:var(--ov-teal);white-space:nowrap}
+#overview .ov-brief-clear {font-size:13.5px;color:var(--muted);line-height:1.6}
+
 #overview .ov-caption {margin:2px 2px 14px;line-height:1.5}
 
-/* 图表面板网格 */
-#overview .ov-charts {display:grid;gap:14px;grid-template-columns:repeat(6,minmax(0,1fr))}
+/* 核心三图表网格 */
+#overview .ov-charts {display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:14px}
+/* 结构化文字与人员名录三栏网格 */
+#overview .ov-digest {display:grid;gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}
 #overview section.ov-panel,#overview section.ov-ledger {
   background:var(--surface-solid);border:1px solid var(--rule);border-radius:12px;
   padding:18px 20px;min-width:0;box-shadow:var(--ov-card-sh);
 }
-#overview .ov-charts section {grid-column:span 2}
-#overview .ov-charts section:nth-child(n+4) {grid-column:span 3}
 #overview .ov-panel-head {
   display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
   margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line);
@@ -131,7 +181,7 @@
 #overview .ov-leg-item {display:inline-flex;align-items:center;gap:5px}
 #overview .ov-swatch {display:inline-block;width:9px;height:9px;border-radius:3px}
 
-/* 横向条形图 */
+/* 横向条形图（用于分子公司双维度对比） */
 #overview .ov-bars {display:grid;gap:6px;max-height:292px;overflow:auto;padding-right:2px}
 #overview button.ov-bar {
   display:grid;gap:6px;width:100%;padding:8px 10px;border-radius:9px;
@@ -184,7 +234,55 @@
 #overview .ov-trend-bar {transition:opacity .15s}
 #overview .ov-trend-bar:hover {opacity:.82}
 
-/* 台账表格 */
+/* 案件分类与归属结构（文字标签矩阵） */
+#overview .ov-struct-groups {display:grid;gap:14px}
+#overview .ov-struct-group {display:grid;gap:7px}
+#overview .ov-struct-title {font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.03em}
+#overview .ov-chip-grid {display:flex;flex-wrap:wrap;gap:7px}
+#overview .ov-stat-chip {
+  display:inline-flex;align-items:baseline;gap:6px;padding:6px 10px;min-height:32px;
+  border-radius:9px;border:1px solid var(--rule);background:var(--line);
+  font-size:13px;color:var(--ink);line-height:1.3;
+}
+#overview .ov-stat-chip.is-static {cursor:default}
+#overview button.ov-stat-chip:hover {border-color:var(--ov-teal);background:var(--surface-solid);color:var(--ink)}
+#overview button.ov-stat-chip[aria-pressed=true] {
+  border-color:var(--ov-teal);
+  background:color-mix(in srgb,var(--ov-teal) 12%,var(--surface-solid));
+  color:var(--ink);
+}
+#overview .ov-chip-name {font-weight:600;color:var(--ink)}
+#overview .ov-chip-num {font-weight:700;color:var(--ov-teal);font-size:12.5px}
+#overview .ov-chip-sub {font-size:11.5px;color:var(--muted)}
+#overview .ov-chip-money {font-size:11.5px;font-weight:600;color:var(--ov-blue)}
+
+/* 企业法务 / 代理律所名录卡 */
+#overview .ov-roster {display:grid;gap:8px}
+#overview button.ov-roster-row {
+  display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:11px;
+  width:100%;padding:10px 11px;border-radius:10px;text-align:left;min-height:0;
+  border:1px solid var(--line);background:var(--line);
+}
+#overview button.ov-roster-row:hover {border-color:var(--rule);background:var(--surface-solid);color:var(--ink)}
+#overview button.ov-roster-row[aria-pressed=true] {
+  border-color:var(--ov-teal);
+  background:color-mix(in srgb,var(--ov-teal) 10%,var(--surface-solid));
+  color:var(--ink);
+}
+#overview .ov-avatar {
+  display:grid;place-items:center;width:34px;height:34px;border-radius:9px;
+  font-size:14px;font-weight:700;flex:none;
+}
+#overview .ov-avatar-teal {color:var(--ov-teal);background:color-mix(in srgb,var(--ov-teal) 14%,transparent)}
+#overview .ov-avatar-indigo {color:var(--ov-indigo);background:color-mix(in srgb,var(--ov-indigo) 14%,transparent)}
+#overview .ov-roster-info {display:grid;gap:2px;min-width:0}
+#overview .ov-roster-name {font-size:13.5px;font-weight:700;color:var(--ink);overflow-wrap:anywhere}
+#overview .ov-roster-sub {font-size:12px;color:var(--muted)}
+#overview .ov-roster-right {display:grid;gap:2px;text-align:right;white-space:nowrap}
+#overview .ov-roster-right strong {font-size:14px;font-weight:700;color:var(--ink)}
+#overview .ov-roster-right small {font-size:11.5px;color:var(--ov-blue);font-weight:600}
+
+/* 桌面端台账表格 */
 #overview .ov-ledger {margin-top:14px}
 #overview .ov-scroll {overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
 #overview table {width:100%;white-space:nowrap;border-spacing:0;font-size:13.5px;text-align:left}
@@ -204,6 +302,34 @@
 #overview tbody tr:hover td {background:var(--line)}
 #overview tbody tr:hover td:first-child {color:var(--ov-teal)}
 
+/* 手机端卡片台账 */
+#overview .ov-mobile-sort {display:flex;gap:8px;margin-bottom:10px}
+#overview .ov-mobile-sort select {flex:1;min-width:0}
+#overview .ov-card-list {display:grid;gap:10px}
+#overview .ov-case-card {
+  display:grid;gap:8px;padding:14px;border-radius:11px;cursor:pointer;
+  background:var(--surface-solid);border:1px solid var(--rule);
+  box-shadow:0 1px 2px rgba(15,32,45,.04);transition:border-color .14s;
+}
+#overview .ov-case-card:hover,#overview .ov-case-card:focus-visible {border-color:var(--ov-teal)}
+#overview .ov-case-top {display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+#overview .ov-case-name {font-size:15px;font-weight:700;line-height:1.38;color:var(--ink);overflow-wrap:anywhere}
+#overview .ov-case-badges {display:flex;gap:5px;flex:none}
+#overview .ov-case-sub {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+#overview .ov-case-metrics {
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;
+  padding:9px 10px;border-radius:8px;background:var(--line);
+}
+#overview .ov-case-metric {display:grid;gap:2px;min-width:0}
+#overview .ov-case-metric small {font-size:11.5px;color:var(--muted)}
+#overview .ov-case-metric b {font-size:13.5px;font-weight:700;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#overview .ov-case-meta {font-size:12.5px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+#overview .ov-case-foot {
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding-top:8px;border-top:1px solid var(--line);
+}
+#overview .ov-case-more {font-size:12.5px;font-weight:600;color:var(--ov-teal)}
+
 /* 状态与风险徽章 */
 #overview .ov-badge {
   display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;
@@ -212,21 +338,13 @@
 #overview .ov-risk-major,#overview .ov-overdue {
   color:var(--ov-red);background:color-mix(in srgb,var(--ov-red) 14%,transparent);
 }
-#overview .ov-risk-important {
+#overview .ov-risk-important,#overview .ov-due-soon {
   color:var(--ov-amber);background:color-mix(in srgb,var(--ov-amber) 15%,transparent);
 }
-#overview .ov-risk-normal {
-  color:var(--muted);background:var(--ov-track);
-}
-#overview .ov-status-active {
-  color:var(--ov-teal);background:color-mix(in srgb,var(--ov-teal) 14%,transparent);
-}
-#overview .ov-status-closed {
-  color:var(--ov-blue);background:color-mix(in srgb,var(--ov-blue) 13%,transparent);
-}
-#overview .ov-status-shelved {
-  color:var(--ov-amber);background:color-mix(in srgb,var(--ov-amber) 14%,transparent);
-}
+#overview .ov-risk-normal {color:var(--muted);background:var(--ov-track)}
+#overview .ov-status-active {color:var(--ov-teal);background:color-mix(in srgb,var(--ov-teal) 14%,transparent)}
+#overview .ov-status-closed {color:var(--ov-blue);background:color-mix(in srgb,var(--ov-blue) 13%,transparent)}
+#overview .ov-status-shelved {color:var(--ov-amber);background:color-mix(in srgb,var(--ov-amber) 14%,transparent)}
 
 /* 离线案件详情抽屉 */
 #overview .ov-detail {
@@ -244,33 +362,68 @@
   border-radius:50%;margin:0 10px 0 -20px;
 }
 
+/* 手机竖屏专属排版模式（导出手机版或手动切到手机版时生效，大屏下居中模拟 440px 手机画布） */
+body[data-layout="mobile"] {overflow-x:hidden}
+body[data-layout="mobile"] #overview {max-width:440px;width:100%;margin:auto;padding:14px 12px 28px}
+body[data-layout="mobile"] #overview h1 {font-size:21px}
+body[data-layout="mobile"] #overview .ov-header {gap:10px;margin-bottom:12px}
+body[data-layout="mobile"] #overview .ov-actions {width:100%}
+body[data-layout="mobile"] #overview .ov-actions > button {font-size:12.5px;padding:6px 10px;min-height:34px}
+body[data-layout="mobile"] #overview .ov-filter-box {padding:10px}
+body[data-layout="mobile"] #overview .ov-filter-top input {flex:1 1 100%}
+body[data-layout="mobile"] #overview .ov-filter-top button {flex:1 1 0}
+body[data-layout="mobile"] #overview .ov-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-layout="mobile"] #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+body[data-layout="mobile"] #overview section.ov-kpi {padding:13px 12px 12px;gap:5px}
+body[data-layout="mobile"] #overview .ov-kpi-val {font-size:18.5px}
+body[data-layout="mobile"] #overview .ov-kpi-sub {font-size:11.5px}
+body[data-layout="mobile"] #overview section.ov-brief {padding:13px}
+body[data-layout="mobile"] #overview button.ov-alert-row {grid-template-columns:1fr;gap:6px;padding:10px}
+body[data-layout="mobile"] #overview .ov-alert-go {display:none}
+body[data-layout="mobile"] #overview .ov-charts,
+body[data-layout="mobile"] #overview .ov-digest {grid-template-columns:1fr;gap:11px;margin-bottom:11px}
+body[data-layout="mobile"] #overview section.ov-panel,
+body[data-layout="mobile"] #overview section.ov-ledger {padding:14px 13px}
+body[data-layout="mobile"] #overview .ov-bars {max-height:none;overflow:visible;padding-right:0}
+body[data-layout="mobile"] #overview .ov-bar-head {gap:6px}
+body[data-layout="mobile"] #overview .ov-bar-label {font-size:13px}
+body[data-layout="mobile"] #overview .ov-rings {grid-template-columns:1fr 1fr;gap:8px}
+body[data-layout="mobile"] #overview .ov-ring svg {max-width:116px}
+body[data-layout="mobile"] #overview button.ov-ring-item {padding:5px 6px;font-size:11.5px;gap:4px}
+body[data-layout="mobile"] #overview .ov-ring-pct {min-width:24px;font-size:10.5px}
+body[data-layout="mobile"] #overview .ov-case-metric b {font-size:13px}
+body[data-layout="mobile"] #overview .ov-detail {width:100%;padding:0 16px 28px}
+body[data-layout="mobile"] #overview .ov-detail dl {grid-template-columns:auto 1fr}
+
 @media (max-width:1100px) {
-  #overview .ov-filters {grid-template-columns:repeat(4,minmax(0,1fr))}
-  #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
-  #overview .ov-charts {grid-template-columns:repeat(2,minmax(0,1fr))}
-  #overview .ov-charts section:nth-child(n) {grid-column:span 1}
-  #overview .ov-charts section:first-child {grid-column:1/-1}
+  body:not([data-layout="mobile"]) #overview .ov-filters {grid-template-columns:repeat(3,minmax(0,1fr))}
+  body:not([data-layout="mobile"]) #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  body:not([data-layout="mobile"]) #overview .ov-charts,
+  body:not([data-layout="mobile"]) #overview .ov-digest {grid-template-columns:1fr}
 }
 @media (max-width:720px) {
+  .offline:not([data-layout="mobile"]) #overview {max-width:100%;padding:12px 10px 24px}
   #overview .ov-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
-  #overview .ov-charts {display:block}
-  #overview section.ov-panel,#overview section.ov-ledger {padding:14px;margin-bottom:10px}
-  #overview .ov-rings {grid-template-columns:1fr}
+  #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #overview .ov-charts,#overview .ov-digest {grid-template-columns:1fr;gap:11px}
+  #overview section.ov-panel,#overview section.ov-ledger {padding:14px}
   #overview .ov-detail dl {grid-template-columns:auto 1fr}
+}
+@media (max-width:460px) {
+  body[data-layout="mobile"] #overview {max-width:100%;padding:12px 10px 24px}
 }
 @media print {
   @page {size:landscape;margin:10mm}
+  body[data-layout="mobile"] #overview {max-width:100%}
   #overview {
     --ink:#111;--muted:#444;--surface-solid:#fff;--ov-teal:#0d8a72;--ov-blue:#3b76d1;
     --ov-card-sh:none;print-color-adjust:exact;
   }
   body.offline {background:#fff}
-  .topnav,#overview .ov-filters,#overview .ov-actions {display:none}
+  .topnav,#overview .ov-filter-box,#overview .ov-actions {display:none}
   #overview section {break-inside:avoid;padding:10px;box-shadow:none}
   #overview .ov-ledger {break-inside:auto}
-  #overview .ov-charts {grid-template-columns:repeat(6,minmax(0,1fr))}
-  #overview .ov-charts section:nth-child(n) {grid-column:span 2}
-  #overview .ov-charts section:nth-child(n+4) {grid-column:span 3}
+  #overview .ov-charts,#overview .ov-digest {grid-template-columns:repeat(3,minmax(0,1fr))}
   #overview .ov-cards {grid-template-columns:repeat(4,minmax(0,1fr))}
   #overview :is(.ov-scroll,.ov-bars) {max-height:none;overflow:visible}
   #overview table {table-layout:fixed;white-space:normal;overflow-wrap:anywhere;font-size:8pt}

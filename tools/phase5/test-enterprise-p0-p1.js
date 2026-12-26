@@ -268,6 +268,12 @@ async function integration() {
     assert.equal((await server.request('/overview.html', { cookie: user.cookie })).status, 200);
     assert.equal((await server.request('/stats.html', { cookie: user.cookie })).status, 403);
   }
+  const mobileHtml = await server.request('/api/case-overview/export.html?layout=mobile', { cookie: admin.cookie });
+  assert.equal(mobileHtml.status, 200);
+  assert.match(mobileHtml.headers.get('content-disposition'), /-mobile\.html/);
+  assert.match(mobileHtml.text, /<body class="offline" data-layout="mobile">/);
+  assert.doesNotMatch(mobileHtml.text, /https?:\/\/|innerHTML|<img|<link|<script src=/i);
+  await api(admin, '/case-overview/export.html?layout=invalid', 'GET', undefined, 400, 'layout_invalid');
   const anon = await server.request('/overview.html');
   assert.equal(anon.status, 302);
   assert.equal(anon.headers.get('location'), '/login.html');

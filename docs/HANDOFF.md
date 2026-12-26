@@ -1,0 +1,127 @@
+# 案卷（AnJuan）跨会话进度交接单（HANDOFF）
+
+> 本文件用于跨会话、桌面/手机协同或新开发者接手时快速对齐最新状态。每次完成重要里程碑并提交后，请同步刷新第 1、3 节。
+
+---
+
+## 1. 当前基线状态（2026-12-26）
+
+| 项目 | 当前值 |
+| --- | --- |
+| 源码仓库路径 | `D:\CodexData\AnJuan` |
+| 远程 GitHub 仓库 | `https://github.com/bluntvoice/anjuan`（`origin`） |
+| 当前活跃分支 | `feat/enterprise-p0-p1` |
+| 已提交代码基线 | `a51ca74`（**本地提交，尚未推送远程**） |
+| 最新 Windows 安装包 | `D:\CodexData\AnJuan-delivery\enterprise-p0-p1\candidate-a51ca74\candidate\anjuan-2.12.6-x64-setup.exe` |
+| 对应 AGPL 源码归档 | `D:\CodexData\AnJuan-delivery\enterprise-p0-p1\candidate-a51ca74\candidate\anjuan-2.12.6-src.zip` |
+| 本机已安装位置 | `D:\工具\anjuan`（已静默升级至 `a51ca74`，用户数据独立存放不受升级影响） |
+| 自动化门禁状态 | `check-release-readiness.js`、`test-original-ui.js`、`run-dual-runtime-suite.cjs`（Node + Electron **56/56**，零外联）全绿 |
+
+---
+
+## 2. 核心目录与关键文件地图
+
+```text
+D:\CodexData\AnJuan/
+├── AGENTS.md                            # 仓库级工程红线与协作约束（必读）
+├── docs/
+│   ├── PRD.md                           # 案卷产品需求文档（功能规格、边界与路线图）
+│   ├── HANDOFF.md                       # 本交接单
+│   └── WINDOWS-RELEASING.md             # Windows x64 构建、门禁与发布准备手册
+├── ACKNOWLEDGEMENTS.md · LICENSE · LICENSES/
+├── server.js                            # Express 后端入口（企业身份模式挂载 phase2Router）
+├── electron/
+│   ├── main.js                          # Electron 主进程（Windows 无菜单栏、窗口图标绑定）
+│   └── backend-env.js                   # 桌面端后端环境变量安全隔离
+├── build/
+│   ├── anjuan-icon.svg                  # 原创竖式 A4 双叠案卷袋矢量图标源
+│   ├── icon.ico · icon.icns · icon.png  # 7 帧标准多分辨率 Windows 图标与 macOS 图标
+│   ├── windows.json                     # Windows NSIS 打包配置
+│   └── windows-installer.nsh            # 安装守护与安装后 SHChangeNotify 刷新图标缓存
+├── src/
+│   ├── migrations/001..032              # 上游固定迁移（只读不可修改）
+│   ├── local-migrations/001..008        # 企业版与 V8 案件看板本地迁移（已落地不可修改）
+│   ├── middleware/auth.js               # 鉴权与 pageAuth businessPages 白名单
+│   ├── routes/phase2.js                 # 企业模式核心业务路由（含案件看板与统计总览）
+│   ├── lib/provenance/                  # 纯 Node 原文照录、删减风险预警与冲突判定库
+│   ├── lib/fact-chronology.js           # 案件看板后端投影、材料/来源/裁决服务
+│   ├── lib/fact-chronology-export.js    # 案件看板单文件离线 HTML 导出（默认脱敏）
+│   ├── lib/case-overview.js             # 统计总览聚合计算
+│   └── lib/overview-export-html.js      # 统计总览单文件离线 HTML 导出
+├── public/
+│   ├── case.html · cases.html · index.html · calendar.html · overview.html
+│   ├── case-board.html                  # V8 案件看板独立全宽页（时间线/矩阵/经过/待审）
+│   ├── profile.html · users.html · login.html
+│   └── css/
+│       ├── vendor/basecoat.min.css      # 离线 Basecoat MIT 组件层
+│       ├── style.css · modern-ui.css · overview.css · case-board.css
+└── tools/
+    ├── test-provenance.js               # 原文溯源与 4 组变异守卫测试
+    ├── phase2/test-original-ui.js       # 原生前端 DOM 与请求契约测试
+    └── phase5/
+        ├── check-release-readiness.js   # 发布就绪、依赖锁、合规与隐私扫描门禁
+        ├── test-fact-chronology.js      # 案件看板全链路端到端测试
+        ├── run-dual-runtime-suite.cjs   # Node + Electron 全量双运行时回归套件
+        └── build-release-candidate.cjs  # Windows 安装包 + AGPL 源码包构建脚本
+```
+
+---
+
+## 3. 里程碑与当前待办交接
+
+### 已完成并提交至 `a51ca74`
+- 企业版底座：多账号身份与行级数据范围权限、企业归属与诉讼量化指标、律师费与其他案件费用、时间线 CRUD、统计总览及离线导出、备份恢复。
+- 轻量化瘦身：彻底移除内置 DSH 运行时与 66 个专用文件/测试（零残留）。
+- 路线 A 诉讼可视化迁移：纯 Node `src/lib/provenance/`（含变异守卫）+ `008_fact_chronology.sql` + V8 案件看板全链路 + 脱敏/含原文离线 HTML 导出。
+- 图标与桌面体验：原创竖式 A4 封闭双叠案卷袋图标（黑底白线）、7 帧多分辨率 `build/icon.ico`、修复桌面图标显示与 `InstallGuard` 兼容问题、移除 Windows 菜单栏、5 项 UI 精修、统计总览标题精简、开源联合归属声明。
+- 约束与交接文档：`AGENTS.md`、`docs/PRD.md`、`docs/HANDOFF.md`（本轮新建，待合入提交）。
+
+### 正在推进 / 近期交接事项（避免跨会话重复施工）
+> 下列改造已由另一会话并行承接，接手前请先执行 `git status` 与 `git log -n 5` 核实合并进展：
+1. 案件看板时间线融合叠加本案程序事件与法定 DDL；
+2. 全软件「死线」→「DDL」、「企业法务分工」→「人员分工」、「代理律所合作」→「承办律所」，删除「期限跑道按剩余天数收窄——越短越急」等冗长说明文案；
+3. 独立「关于」页面（`/about.html`）置于顶栏「用户中心」旁，呈现作者「六朝声」、开源地址 `https://github.com/bluntvoice/anjuan`、fork 来源及全部开源项目贡献；
+4. 全站视觉统一向「统计总览」极简高定风格对齐，修复案件详情顶部下一 DDL 卡、账号管理页及用户中心的对齐与错位问题。
+
+### 下一阶段待规划
+- 案件看板导出可编辑 Word（`.docx`）大事记与 Excel（`.xlsx`）事实母表；
+- 统计总览导出可编辑 PPTX 汇报稿；
+- 法律关系与母子案 SVG 图谱；
+- 按需轻量外部 LLM 草稿抽取（强制经 `src/lib/provenance/` 校验入待审区）；
+- 验收完毕后清理过时的 `docs/agent-gates.md` 与根目录 `企业法务版进度简报.md`，升级版本号并推送至 `origin`。
+
+---
+
+## 4. 常用命令速查
+
+```powershell
+# 进入仓库
+Set-Location D:\CodexData\AnJuan
+
+# 核心验收门禁（修改代码后必跑）
+node tools/phase5/check-release-readiness.js
+node tools/phase2/test-original-ui.js
+node tools/test-provenance.js
+node tools/phase5/test-fact-chronology.js
+node tools/phase5/run-dual-runtime-suite.cjs
+
+# 构建新的 Windows x64 安装包与对应 AGPL 源码包（须在工作树干净的 HEAD 上运行）
+node tools/phase5/build-release-candidate.cjs --out D:\CodexData\AnJuan-delivery\enterprise-p0-p1\candidate-<commit>
+
+# 静默覆盖升级本机（先关闭运行中的 anjuan.exe）
+Start-Process -FilePath "<setup.exe>" -ArgumentList "/S", "/D=D:\工具\anjuan" -Wait
+```
+
+---
+
+## 5. 开源联合归属速查（用于关于页与对外文档保持一致）
+
+- **作者**：六朝声
+- **案卷开源地址**：`https://github.com/bluntvoice/anjuan`（`AGPL-3.0-only`）
+- **Fork 来源**：案齐 ANQI · `https://github.com/zj-ai-lab/anqi` · 原作者：方律师（`https://me.fdonglawyer.asia/`）· `AGPL-3.0-only`
+- **关键依赖与借鉴贡献**：
+  - 新诉讼可视化 v3.1.0 · `https://github.com/MiaoQichuan/new-litigation-visualization` · 作者：缪奇川律师（Copyright © 2026）· `AGPL-3.0-only`
+  - Basecoat CSS v1.5.2 · `https://github.com/hunvreus/basecoat` · `MIT`
+  - 霞鹜新晰黑＋ · `https://github.com/lxgw/LxgwNeoXiHei` · `IPA 字体许可 1.0`
+  - Noto Sans / Serif CJK SC · `https://github.com/notofonts/noto-cjk` · `SIL OFL 1.1`
+  - Node.js / Express / better-sqlite3 / Electron / unpdf 等开源生态

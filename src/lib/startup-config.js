@@ -87,13 +87,7 @@ export function resolveStartupConfig(env = process.env, { identityMode = false }
   }
   if (identityMode && !isLoopbackHost(host)) throw new Error('案卷首版仅支持回环监听');
 
-  // ANJIAN_SECRET（AI 助理「界面填 key」的加密主密钥来源之一）此前只在用户
-  // 第一次保存 key 时才会被 src/lib/secret-box.js 的 resolveMasterKey() 校
-  // 验——配置写短了/写弱了，要等到那一刻才以一个 500 的形式暴露出来，比
-  // ANJIAN_USER/ANJIAN_PASS_HASH/ANJIAN_INTERNAL_KEY 这几个同样重要的凭据
-  // 晚了一大截（它们都在这里、进程启动时就 fail-fast）。这里只在配置了该
-  // 变量时才校验——不配置时走 secret.key 文件兜底，是完全合法的部署形态，
-  // 不应该被这条检查拦下。
+  // 企业微信凭据使用的主密钥在启动时校验，未配置时仍由 secret.key 兜底。
   if (configured(env.ANJIAN_SECRET)) {
     try {
       assertPassphraseStrength(env.ANJIAN_SECRET);

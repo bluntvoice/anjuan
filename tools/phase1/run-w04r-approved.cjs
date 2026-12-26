@@ -21,10 +21,10 @@ const save=()=>fs.writeFileSync(path.join(root,'w04r-results.json'),JSON.stringi
   const own=fs.mkdtempSync(path.join(root,'w04r-atomic-'));
   const env={};for(const key of ['SystemRoot','WINDIR','ComSpec','PATH','PATHEXT','PROCESSOR_ARCHITECTURE','NUMBER_OF_PROCESSORS'])if(process.env[key])env[key]=process.env[key];
   Object.assign(env,{NODE_ENV:'test',HOST:'127.0.0.1',PORT:'0',TEMP:own,TMP:own,TMPDIR:own,USERPROFILE:own,APPDATA:own,LOCALAPPDATA:own,
-   DB_PATH:path.join(own,'baseline.db'),ANJIAN_FILES_ROOT:path.join(own,'files'),ANJIAN_AGENT_SESSION_ROOT:path.join(own,'sessions'),
+   DB_PATH:path.join(own,'baseline.db'),ANJIAN_FILES_ROOT:path.join(own,'files'),
    R2_RESOURCE_RESULTS:path.join(own,'resources.jsonl'),R2_NETWORK_RESULTS:path.join(own,'network.jsonl'),R2_CLEANUP_ARCHIVE:path.join(own,'cleanup-archive'),
    NODE_OPTIONS:`--import=${pathToFileURL(path.join(manifest.repository,'tools/phase1/r2-loopback-only.js')).href}`});
-  fs.mkdirSync(env.ANJIAN_FILES_ROOT);fs.mkdirSync(env.ANJIAN_AGENT_SESSION_ROOT);
+  fs.mkdirSync(env.ANJIAN_FILES_ROOT);
   const fd=fs.openSync(path.join(own,'output.log'),'wx');
   const row={script,sourceSha256:hash(path.join(manifest.repository,script)),evidence:own,startedAt:new Date().toISOString()};record.rows.push(row);save();
   const child=spawn(process.execPath,[path.join(manifest.repository,script)],{cwd:manifest.repository,env,windowsHide:true,stdio:['ignore',fd,fd]});

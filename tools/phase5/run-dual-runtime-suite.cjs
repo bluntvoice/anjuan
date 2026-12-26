@@ -18,6 +18,8 @@ const args = parseArgs({
 }).values;
 
 const suite = [
+  'tools/test-provenance.js',
+  'tools/phase5/test-fact-chronology.js',
   'tools/test-password-hash.js',
   'tools/test-startup-config.js',
   'tools/test-window-policy.js',

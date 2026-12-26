@@ -7,7 +7,7 @@
 //   未配置 → 引导窗口（选数据目录 / 设密码 / 可选填 API key）→ 写 config.json → 启动
 //   已配置 → 注入 env → fork server.js → 健康检查 → 主窗口
 const electron = require('electron');
-const { app, BrowserWindow, ipcMain, dialog, shell } = electron;
+const { app, BrowserWindow, Menu, ipcMain, dialog, shell } = electron;
 const path = require('node:path');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -211,9 +211,9 @@ function createMainWindow(port) {
     height: 900,
     minWidth: 390,
     title: '案卷',
-    ...(process.platform === 'darwin' && {
-      titleBarStyle: 'hiddenInset',
-    }),
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' }
+      : { autoHideMenuBar: true, icon: path.join(APP_ROOT, 'public', 'assets', 'anjian-icon.png') }),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -221,6 +221,7 @@ function createMainWindow(port) {
       ...(preview && { sandbox: true, devTools: false, webviewTag: false }),
     },
   });
+  if (process.platform !== 'darwin') mainWindow.removeMenu();
 
   workspaceOrigin = `http://127.0.0.1:${port}`;
   if (preview) previewSession.installContents(mainWindow.webContents);
@@ -291,6 +292,10 @@ function createOnboardingWindow() {
     title: '案卷 · 初始设置',
     minimizable: false,
     maximizable: false,
+    ...(process.platform !== 'darwin' && {
+      autoHideMenuBar: true,
+      icon: path.join(APP_ROOT, 'public', 'assets', 'anjian-icon.png'),
+    }),
     webPreferences: {
       contextIsolation: true,
       nodeIntegration: false,
@@ -298,6 +303,7 @@ function createOnboardingWindow() {
       ...(preview && { sandbox: true, devTools: false, webviewTag: false }),
     },
   });
+  if (process.platform !== 'darwin') onboardingWin.removeMenu();
   const trustedURL = pathToFileURL(path.join(__dirname, 'onboarding.html')).href;
   if (preview) previewSession.installContents(onboardingWin.webContents);
   else {
@@ -430,6 +436,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
+    if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
     if (preview) previewSession.installSession(electron.session.defaultSession);
     return openInitialWindow();
   }).catch(() => preview ? stopPreview() : app.quit());

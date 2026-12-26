@@ -98,7 +98,7 @@ export function apiAuth(req,res,next) {
   trackAuthConnection(req,res,found,()=>Boolean(identity.session(token)));
   next();
 }
-const businessPages = new Set(['/', '/index.html', '/cases.html', '/case.html', '/calendar.html', '/overview.html', '/profile.html', '/users.html']);
+const businessPages = new Set(['/', '/index.html', '/cases.html', '/case.html', '/case-board.html', '/calendar.html', '/overview.html', '/profile.html', '/users.html']);
 
 export function pageAuth(req,res,next) {
   if(unsafeNoAuthAllowed()) return next();

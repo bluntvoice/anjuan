@@ -20,8 +20,6 @@
     "LEGAL-NOTICE.md",
     "package.json",
     "package-lock.json",
-    "!src/agent/runtime/**",
-    "!src/agent/assets/**",
     "!**/.env*",
     "!**/*.{db,db-wal,db-shm,sqlite,sqlite3,key,pem,pfx,log}",
     "!**/approval.json",

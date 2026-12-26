@@ -12,14 +12,13 @@ process.env.ANJIAN_SECRET = 'secret-test-not-real-0123456789-abcdef';
 const { db, audit } = await import('../src/db.js');
 const { createSettingsRouter } = await import('../src/routes/settings.js');
 const { settingsEvents } = await import('../src/lib/settings-events.js');
-const supervisor = { stops: 0, async stopAll() { this.stops += 1; } };
 const changes = [];
 const onChange = (keys) => changes.push([...keys]);
 settingsEvents.on('changed', onChange);
 const app = express();
 app.use(express.json());
 app.use((req, _res, next) => { req.actor = 'settings-test'; next(); });
-app.use('/api', createSettingsRouter(supervisor));
+app.use('/api', createSettingsRouter());
 const server = http.createServer(app);
 await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
@@ -56,12 +55,13 @@ try {
   assert.equal((await put({ im_wecom_secret_encrypted: 'v1:client-forged' })).status, 200);
   assert.equal(db.prepare("SELECT value FROM settings WHERE key='im_wecom_secret_encrypted'").get().value, '');
 
-  const beforeStops = supervisor.stops;
   await put({ im_wecom_enabled: 'true', im_wecom_bot_id: 'bot_test_0001', im_wecom_remind_mode: 'preview' });
-  assert.equal(supervisor.stops, beforeStops, 'IM settings never stop the AI worker');
   assert.ok(changes.some((keys) => keys.includes('im_wecom_enabled')));
-  await put({ agent_model: 'test-model' });
-  assert.ok(supervisor.stops > beforeStops, 'agent runtime setting still stops workers');
+  db.prepare("INSERT INTO settings(key,value) VALUES ('agent_api_key_encrypted','legacy')").run();
+  const legacy = await put({ agent_model: 'test-model', name: '测试' });
+  assert.equal(legacy.data.name, '测试');
+  assert.equal(Object.keys(legacy.data).some((key) => key.startsWith('agent_')), false);
+  assert.equal(db.prepare("SELECT value FROM settings WHERE key='agent_model'").get(), undefined);
   const auditRows = db.prepare("SELECT detail FROM audit_log WHERE action='update'").all();
   assert.ok(auditRows.every((row) => !row.detail.includes('secret-test-not-real')));
 
@@ -76,7 +76,7 @@ try {
   assert.throws(() => resolveStartupConfig({ NODE_ENV: 'test', HOST: '127.0.0.1', ANJIAN_UNSAFE_NO_AUTH: '1', ANJIAN_WECOM_WS_URL: 'ws://example.com' }), /wss/);
   assert.equal(resolveStartupConfig({ NODE_ENV: 'test', HOST: '127.0.0.1', ANJIAN_UNSAFE_NO_AUTH: '1', ANJIAN_WECOM_WS_URL: 'ws://127.0.0.1:1234' }).wecom.wsUrl, 'ws://127.0.0.1:1234');
   assert.equal(resolveStartupConfig({ NODE_ENV: 'test', HOST: '127.0.0.1', ANJIAN_UNSAFE_NO_AUTH: '1', ANJIAN_WECOM_WS_URL: 'wss://example.com' }).wecom.wsUrl, 'wss://example.com');
-  console.log('IM settings HTTP secret, validation, env, events and worker-isolation matrix passed');
+  console.log('IM settings HTTP secret, validation, env, events and legacy settings isolation matrix passed');
 } finally {
   settingsEvents.off('changed', onChange);
   await new Promise((resolve) => server.close(resolve));

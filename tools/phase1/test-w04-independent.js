@@ -77,10 +77,9 @@ try {
   });
   process.env.DB_PATH = path.join(scratch, 'component.db');
   const { db } = await import('../../src/db.js'); resources.database(db);
-  const { loadAgentConfig } = await import('../../src/agent/config.js');
-  assert.deepEqual(loadAgentConfig(), { enabled: false }, 'default configuration rejects agent capability without creating any worker');
+  assert.equal(fs.existsSync(new URL('../../src/agent/', import.meta.url)), false);
   assertSQLite(db);
-  console.log('W04_NONLINK ' + JSON.stringify({ status: 'passed', rows, defaultAgentConfig: { enabled: false }, sqlite: 'ok',
+  console.log('W04_NONLINK ' + JSON.stringify({ status: 'passed', rows, agentRuntimeAbsent: true, sqlite: 'ok',
     limitation: 'independent selected non-link component assertions; original R2-20/R2-58 scripts and HTTP successors not executed' }));
 
   const backend = await startIdentityServer();
@@ -116,7 +115,7 @@ try {
   }
   assert.deepEqual(snapshot(), before, 'closed file/agent/settings calls must not write business state');
   assert.equal(productionDb.prepare("SELECT count(*) AS n FROM audit_log WHERE action LIKE 'agent%'").get().n, 0);
-  assert.deepEqual(fs.readdirSync(path.join(backend.root, 'agent-sessions')), []);
+  assert.equal(fs.existsSync(path.join(backend.root, 'agent-sessions')), false);
   const auditText = JSON.stringify(productionDb.prepare('SELECT * FROM audit_log').all());
   for (const secret of [password, backend.internalKey, backend.key, login.cookie, login.cookie.split('=')[1]]) assert(!auditText.includes(secret));
   assertSQLite(productionDb);

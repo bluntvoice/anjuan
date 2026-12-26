@@ -8,11 +8,6 @@
 
 const path = require('node:path');
 
-// startBackend() 喂给 fork(server.js) 子进程的完整 env——桌面版三条"必须落在
-// 用户 dataDir 下"的路径（DB_PATH、ANJIAN_FILES_ROOT、ANJIAN_AGENT_SESSION_ROOT）
-// 全部在这里拼接，同一处遗漏会同时影响数据库、案件夹和 AI 助理 session
-// transcript 三者中的任意一个都可能写回已签名的 app 资源树本体而不是用户数据
-// 目录（这正是本仓库审查记录里 F1 阻断的病灶之一）。
 function buildBackendEnv({ baseEnv, config, port }) {
   const env = {
     ...baseEnv,
@@ -21,12 +16,11 @@ function buildBackendEnv({ baseEnv, config, port }) {
     HOST: '127.0.0.1', // 桌面版后端固定只听本机；Dockerfile 另行显式设为 0.0.0.0
     DB_PATH: path.join(config.dataDir, 'anjian.db'),
     ANJIAN_FILES_ROOT: path.join(config.dataDir, '案件夹'),
-    ANJIAN_AGENT_SESSION_ROOT: path.join(config.dataDir, 'agent-sessions'),
   };
   // Legacy credentials are used only by the main-process migration IPC.
   // The desktop backend must never inherit an auth bypass or enable integrations.
   for (const key of Object.keys(env)) {
-    if (/^(ANJIAN_(USER$|PASS_HASH$|STATIC_TOKEN$|INTERNAL_KEY|UNSAFE_NO_AUTH$)|DEEPSEEK_|LEGALRAG_|NODE_OPTIONS$)/.test(key)) delete env[key];
+    if (/^(ANJIAN_(USER$|PASS_HASH$|STATIC_TOKEN$|INTERNAL_KEY|AGENT_|UNSAFE_NO_AUTH$)|DEEPSEEK_|LEGALRAG_|NODE_OPTIONS$)/.test(key)) delete env[key];
   }
   return env;
 }

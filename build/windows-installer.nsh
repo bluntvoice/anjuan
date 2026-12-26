@@ -57,6 +57,8 @@
 
 !macro customInstall
   !insertmacro AnjuanRunGuard record
+  ; Notify Windows Explorer to refresh desktop/start-menu shortcut icon cache after install/upgrade.
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend
 
 !macro customRemoveFiles
@@ -64,4 +66,5 @@
   !insertmacro AnjuanRunGuard remove
   Delete "$INSTDIR\${UNINSTALL_FILENAME}"
   RMDir "$INSTDIR"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 !macroend

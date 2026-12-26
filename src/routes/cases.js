@@ -111,7 +111,7 @@ function workspacePayload() {
   };
 }
 
-export function createCasesRouter(supervisor, { phase2 = false } = {}) {
+export function createCasesRouter(_unused, { phase2 = false } = {}) {
   const r = Router();
   const read = phase2 ? [caseRead] : [];
   const readHandler = work => phase2 ? handled(work) : work;
@@ -256,7 +256,7 @@ r.post('/cases', ...write((req, res) => {
   }
 }));
 
-if (!phase2) r.put('/cases/:id/workspace', async (req, res) => {
+if (!phase2) r.put('/cases/:id/workspace', (req, res) => {
   const c = db.prepare('SELECT * FROM cases WHERE id = ?').get(req.params.id);
   if (!c) return res.status(404).json({ error: '案件不存在' });
   if (!FILES_ROOT) return res.status(503).json({ error: '未配置文件根（ANJIAN_FILES_ROOT）' });
@@ -287,15 +287,6 @@ if (!phase2) r.put('/cases/:id/workspace', async (req, res) => {
   }
 
   const previous = caseDirectoryName(c);
-  if (previous !== folderPath && supervisor && typeof supervisor.stop === 'function') {
-    try { await supervisor.stop(c.id, 'case-workspace-rebound'); } catch { /* stop() 自带强杀兜底 */ }
-  }
-  // stop() 是异步的；等待期间另一个请求可能已抢先绑定同一目录。更新前重新
-  // 核验一次，让 Node 单进程内最后的 owner-check + 同步 SQLite update 连续完成。
-  const racedOwner = workspaceOwner(folderPath, c.id);
-  if (racedOwner) {
-    return res.status(409).json({ error: `案件夹「${folderPath}」已绑定到「${racedOwner.name}」` });
-  }
   try {
     // 身份上下文与业务写同事务（024）：改绑案件夹进 change_log 时能看出是哪个 actor 做的。
     withChangeContext({ actor: req.actor }, () => {

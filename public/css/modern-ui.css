@@ -989,3 +989,56 @@ main.identity {
     --surface-bar: #FFFFFF;
   }
 }
+
+/* 案件筛选与批选状态 */
+.case-card-wrap .case-card .cname { padding-left: 0; }
+.case-card-wrap:has(.case-select-wrap:not([hidden])) .case-card .cname { padding-left: 1.5rem; }
+.case-card-wrap .case-select-wrap[hidden] { display: none; }
+#case-filters .formrow:has(#f-subsidiary) {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+}
+#case-filters .formrow:has(#f-subsidiary) > label.f { min-width: 0; width: 100%; }
+#case-filters :is(input[type="search"]:not(#f-q), select) {
+  background-color: var(--surface-solid);
+  border: 1px solid var(--border);
+  box-shadow: none;
+}
+#case-filters .formrow:has(#f-subsidiary) :is(input, select) { width: 100%; min-width: 0; }
+#case-filters :is(input[type="search"]:not(#f-q), select):focus {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 15%, transparent);
+}
+@media (max-width: 1120px) {
+  #case-filters .formrow:has(#f-subsidiary) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  #case-filters .formrow:has(#f-subsidiary) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  #case-filters .formrow:has(#f-subsidiary) { grid-template-columns: 1fr; }
+}
+
+.cal-bottom > .cal-legend .lg::before {
+  width: 8px; height: 8px; flex: 0 0 8px; border-radius: 999px;
+  background: var(--gray-dot); box-shadow: none;
+}
+.cal-bottom > .cal-legend .lg-crit::before { background: var(--red-dot); }
+.cal-bottom > .cal-legend .lg-warn::before { background: var(--amber-dot); }
+.cal-bottom > .cal-legend .lg-event::before { background: var(--blue-dot); }
+.cal-bottom > .cal-legend .lg-task::before { background: var(--chart-2); }
+
+.theme-card { padding-inline: 8px; min-width: min(100%, 186px); }
+.theme-card .desc { font-size: 11.5px; letter-spacing: -0.01em; white-space: nowrap; }
+#profile-about-more p { margin: 0 0 12px; }
+#profile-about-more li { margin-block: 8px; overflow-wrap: anywhere; }
+#profile-about-more a { color: var(--green); text-decoration: underline; text-underline-offset: 3px; }
+#up-files::file-selector-button {
+  min-height: var(--control-h); padding: 0 10px; margin-right: 10px;
+  color: var(--ink); background: var(--surface-solid); border: 1px solid var(--border);
+  border-radius: var(--r-btn); font: 550 12.5px/1 var(--sans); cursor: pointer;
+  transition: background-color 140ms, border-color 140ms, transform 110ms;
+}
+#up-files::file-selector-button:hover { background: var(--hover); border-color: var(--border-h); }
+#up-files::file-selector-button:active { transform: translateY(1px); }

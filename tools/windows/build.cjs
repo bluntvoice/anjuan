@@ -72,18 +72,15 @@ function write(name, data) {
 fs.mkdirSync(out);
 const artifacts = path.join(out, 'artifacts');
 const unpacked = path.join(artifacts, 'win-unpacked');
-const png = fs.readFileSync(path.join(root, 'build/icon.iconset/icon_256x256.png'));
-if (png.readUInt32BE(16) !== 256 || png.readUInt32BE(20) !== 256) throw new Error('Unexpected Windows icon input');
-const ico = Buffer.alloc(22);
-ico.writeUInt16LE(1, 2);
-ico.writeUInt16LE(1, 4);
-ico.writeUInt16LE(1, 10);
-ico.writeUInt16LE(32, 12);
-ico.writeUInt32LE(png.length, 14);
-ico.writeUInt32LE(ico.length, 18);
+const multiIco = fs.readFileSync(path.join(root, 'build/icon.ico'));
+if (multiIco.length < 22 || multiIco.readUInt16LE(0) !== 0 || multiIco.readUInt16LE(2) !== 1 || multiIco.readUInt16LE(4) < 4) {
+  throw new Error('Unexpected Windows multi-resolution icon input: build/icon.ico');
+}
 const iconPath = path.join(out, 'app.ico');
-fs.writeFileSync(iconPath, Buffer.concat([ico, png]), { flag: 'wx' });
+fs.writeFileSync(iconPath, multiIco, { flag: 'wx' });
 config.win.icon = iconPath;
+config.nsis.installerIcon = iconPath;
+config.nsis.uninstallerIcon = iconPath;
 const settings = path.join(out, 'builder.json');
 write('builder.json', config);
 

@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { db, audit } from '../db.js';
 import { assertCaseWriteActor, requireVersion } from '../lib/phase2-access.js';
 
-// 联系人：人工 API 与 agent session 绑定写入口复用本文件同一套校验/落库函数。
 // audit 不落号码明文，只记 role+姓名。
 const r = Router();
 

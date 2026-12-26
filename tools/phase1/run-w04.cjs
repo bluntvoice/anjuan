@@ -12,10 +12,10 @@ const suite = fs.mkdtempSync(path.join(root, 'w04-' + selection + '-'));
 const env = { ...process.env };
 for (const key of Object.keys(env)) if (/^(ANJIAN_|ANJUAN_|ANQI_|LEGALRAG_|DEEPSEEK_|DB_PATH$|HOST$|PORT$|NODE_OPTIONS$|ELECTRON_RUN_AS_NODE$|R2_)/i.test(key) || /(?:TOKEN|PASSWORD|SECRET|API_KEY|PROXY)$/i.test(key)) delete env[key];
 Object.assign(env, { NODE_ENV: 'test', HOST: '127.0.0.1', PORT: '0', TEMP: suite, TMP: suite, TMPDIR: suite,
-  DB_PATH: path.join(suite, 'baseline.db'), ANJIAN_FILES_ROOT: path.join(suite, 'files'), ANJIAN_AGENT_SESSION_ROOT: path.join(suite, 'sessions'),
+  DB_PATH: path.join(suite, 'baseline.db'), ANJIAN_FILES_ROOT: path.join(suite, 'files'),
   R2_RESOURCE_RESULTS: path.join(suite, 'resources.jsonl'), R2_NETWORK_RESULTS: path.join(suite, 'network.jsonl'),
   R2_CLEANUP_ARCHIVE: path.join(suite, 'cleanup-archive'), NODE_OPTIONS: `--import=${pathToFileURL(path.join(__dirname, 'r2-loopback-only.js')).href}` });
-fs.mkdirSync(env.ANJIAN_FILES_ROOT); fs.mkdirSync(env.ANJIAN_AGENT_SESSION_ROOT);
+fs.mkdirSync(env.ANJIAN_FILES_ROOT);
 const fd = fs.openSync(path.join(suite, 'output.log'), 'wx');
 const result = { selection, script: scripts[selection], suite, node: process.version, startedAt: new Date().toISOString() };
 const child = spawn(process.execPath, [path.join(repo, scripts[selection])], { cwd: repo, env, windowsHide: true, stdio: ['ignore', fd, fd] });

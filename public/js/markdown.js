@@ -1,4 +1,4 @@
-// 案件助理回复的安全 Markdown 子集。
+// 安全 Markdown 子集。
 //
 // 这里刻意不用 innerHTML，也不把模型输出交给浏览器当 HTML 解析：parseMarkdown()
 // 先得到一个很小的 AST，renderMarkdownInto() 再用 createElement/textContent 组装
@@ -368,7 +368,7 @@ function renderBlock(block) {
   }
   if (block.type === 'table') {
     const wrap = document.createElement('div');
-    wrap.className = 'agent-markdown-table-wrap';
+    wrap.className = 'markdown-table-wrap';
     const table = document.createElement('table');
     const thead = document.createElement('thead');
     const headRow = document.createElement('tr');
@@ -398,6 +398,6 @@ function renderBlock(block) {
 }
 
 export function renderMarkdownInto(container, value) {
-  container.classList.add('agent-markdown');
+  container.classList.add('markdown');
   container.replaceChildren(...parseMarkdown(value).map(renderBlock));
 }

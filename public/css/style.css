@@ -1828,14 +1828,6 @@ body.cal-dragging { user-select: none; cursor: grabbing; }
 .settings-row input:disabled { opacity: .55; cursor: not-allowed; }
 .set-ctl:has(input:disabled) .num { color: var(--meta); }
 
-/* AI 助理设置面（profile 页）：只读 Base URL（deepseek-official 官方域自动
-   带出、不可编辑）+ 禁用态 API Key（由环境变量提供时界面输入框整体锁死）+
-   拉取模型失败时的行内错误文案，三处都复用 --meta/--red 主题 token，不新增
-   跨皮肤硬编码色。 */
-#agent-base-url:read-only,
-#agent-api-key:disabled { background: var(--surface-2); color: var(--meta); cursor: not-allowed; }
-#agent-fields select:disabled { opacity: .55; cursor: not-allowed; }
-#agent-models-status.is-error { color: var(--red); }
 .set-ctl .num {
   flex: none; width: 52px; text-align: right; white-space: nowrap;
   font: 650 16px/1 var(--f-num); color: var(--green);
@@ -2583,162 +2575,6 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 .voucher-input { display: none; }
 .voucher-tail { margin-left: auto; color: var(--meta); font-size: 11px; }
 
-/* ── A-26c 案件助理面板（js/agent-drawer.js 运行时注入，counts.agent=true 才挂载）──
-   入口是 case-context-tools 里的普通 .btn.small（无新样式）；面板本身固定在
-   右侧，宽度复用双栏工作台右栏同一刻度 --w-right，窄屏 min() 自动收到 100vw。
-   两种形态由 JS 按 matchMedia(≥1100px) 决定（本段规则自身不带媒体查询）：
-   - 停靠（宽视口）：body 挂 .agent-docked，主体 padding-right 让位 + 快录条
-     right 收窄，无遮罩，左侧工作台与面板可同时操作；
-   - 悬浮（窄视口）：沿用遮罩层，点遮罩/Escape 关闭。 */
-.agent-drawer-backdrop { position: fixed; inset: 0; z-index: 76; background: var(--scrim); }
-body.agent-docked { padding-right: min(var(--w-right), 100vw); }
-body.agent-docked .quickbar { right: min(var(--w-right), 100vw); }
-/* 停靠挤压后，案件双栏在中等视口提前塌单栏（自身断点 1180px + 面板 404px） */
-@media (max-width: 1584px) {
-  body.agent-docked .case-layout { grid-template-columns: 1fr; }
-}
-.agent-drawer {
-  position: fixed; top: var(--h-top); right: 0; bottom: 0; z-index: 77;
-  width: min(var(--w-right), 100vw); max-width: 100vw;
-  display: flex; flex-direction: column;
-  background: var(--surface-pop); border-left: 1px solid var(--border);
-  box-shadow: var(--sh-pop);
-  backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf);
-}
-.agent-drawer-head {
-  display: flex; align-items: center; gap: 10px;
-  min-height: 48px; padding: 6px 12px 6px 16px;
-  border-bottom: 1px solid var(--border);
-}
-.agent-drawer-title { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; font: 650 14.5px/1.3 var(--sans); color: var(--ink); }
-/* 标题栏「项目」选择器：总入口 / 在办案件；长案件名省略号 */
-.agent-project-select { min-height: 28px; min-width: 0; max-width: 220px; padding: 3px 24px 3px 8px; font-size: 12px; font-weight: 500; text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
-.agent-approval-tier { min-height: 28px; padding: 3px 24px 3px 8px; font-size: 12px; font-weight: 500; }
-.agent-classifier-note { margin-top: 6px; color: var(--muted); font-size: 12px; }
-.agent-drawer-head .iconbtn { margin-left: auto; }
-.agent-drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px; }
-.agent-log { display: flex; flex-direction: column; gap: 8px; }
-.agent-empty { padding: 28px 4px; text-align: center; color: var(--meta); font-size: 13px; }
-.agent-msg {
-  max-width: 92%; padding: 8px 12px; border-radius: var(--r-btn);
-  font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere;
-}
-.agent-msg-user { align-self: flex-end; display: flex; flex-direction: column; gap: 7px; background: var(--green-bg); border: 1px solid var(--green-line); color: var(--ink); white-space: pre-wrap; }
-.agent-msg-attachments { display: grid; grid-template-columns: repeat(2, minmax(0, 112px)); gap: 6px; }
-.agent-msg-attachment-link { display: block; line-height: 0; border-radius: 7px; overflow: hidden; background: var(--surface-2); }
-.agent-msg-attachment {
-  display: block; width: 112px; height: 88px; max-width: 100%; object-fit: cover;
-  border: 1px solid var(--green-line); border-radius: 7px;
-}
-.agent-msg-assistant { align-self: flex-start; background: var(--surface-solid); border: 1px solid var(--border); color: var(--ink); }
-.agent-msg-assistant.is-streaming::after { content: '▍'; margin-left: 2px; opacity: .55; }
-.agent-msg-system {
-  align-self: center; max-width: 100%; padding: 2px 6px; background: none; border: none;
-  color: var(--meta); font-size: 12px; text-align: center; white-space: pre-wrap;
-}
-.agent-msg-tool {
-  align-self: flex-start; max-width: 100%;
-  background: var(--chip-bg); border: 1px dashed var(--chip-bd); color: var(--muted);
-  font-family: var(--f-case); font-size: 12px;
-}
-/* 「本轮记录」：AI 直写的待办/事件/联系人等紧凑清单，压在对话日志上方 */
-.agent-round-records { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-.agent-round-title { color: var(--meta); font-size: 12px; font-weight: 600; }
-.agent-round-record { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 6px 8px; border: 1px solid var(--green-line); border-radius: var(--r-btn); background: var(--green-bg); font-size: 12px; }
-.agent-round-record a { color: var(--green); }
-.agent-round-record.is-revoked { text-decoration: line-through; opacity: .65; }
-.agent-markdown { white-space: normal; }
-.agent-markdown > :first-child { margin-top: 0; }
-.agent-markdown > :last-child { margin-bottom: 0; }
-.agent-markdown p { margin: 0 0 8px; }
-.agent-markdown h1, .agent-markdown h2, .agent-markdown h3,
-.agent-markdown h4, .agent-markdown h5, .agent-markdown h6 {
-  margin: 13px 0 6px; color: var(--ink); font-family: var(--sans); line-height: 1.35;
-}
-.agent-markdown h1 { font-size: 16px; }
-.agent-markdown h2 { font-size: 15px; }
-.agent-markdown h3, .agent-markdown h4, .agent-markdown h5, .agent-markdown h6 { font-size: 14px; }
-.agent-markdown ul, .agent-markdown ol { margin: 5px 0 9px; padding-left: 22px; }
-.agent-markdown li + li { margin-top: 3px; }
-.agent-markdown .task-list-item { list-style: none; margin-left: -20px; }
-.agent-markdown .task-list-item input { margin: 0 6px 0 0; vertical-align: -1px; cursor: default; }
-.agent-markdown blockquote {
-  margin: 7px 0; padding: 5px 10px; border-left: 1px solid var(--green-line);
-  background: var(--surface-2); color: var(--ink-2);
-}
-.agent-markdown blockquote > :last-child { margin-bottom: 0; }
-.agent-markdown code {
-  padding: 1px 4px; border: 1px solid var(--line); border-radius: 4px;
-  background: var(--surface-2); font: 500 12px/1.45 var(--mono);
-}
-.agent-markdown pre {
-  max-width: 100%; margin: 7px 0 9px; padding: 9px 10px; overflow: auto;
-  border: 1px solid var(--line); border-radius: var(--r-btn); background: var(--surface-2);
-}
-.agent-markdown pre code { padding: 0; border: 0; background: none; white-space: pre; }
-.agent-markdown a { color: var(--green); text-decoration: underline; text-underline-offset: 2px; }
-.agent-markdown hr { margin: 10px 0; border: 0; border-top: 1px solid var(--line); }
-.agent-markdown-table-wrap { max-width: 100%; margin: 7px 0 9px; overflow-x: auto; }
-.agent-markdown table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-.agent-markdown th, .agent-markdown td { padding: 5px 7px; border: 1px solid var(--line); vertical-align: top; }
-.agent-markdown th { background: var(--surface-2); font-weight: 650; }
-.agent-card {
-  align-self: stretch; display: flex; flex-direction: column; gap: 8px;
-  padding: 12px; border-radius: var(--r-panel);
-  border: 1px solid var(--amber-line); background: var(--amber-bg);
-  font-size: 13px; color: var(--ink);
-}
-.agent-card-proposal { border-color: var(--blue-line); background: var(--blue-bg); }
-.agent-card-title { font-weight: 650; }
-.agent-approval-reason {
-  max-height: 240px; margin: 0; padding: 9px 10px; overflow: auto;
-  border: 1px solid var(--amber-line); border-radius: var(--r-btn);
-  background: var(--surface-solid); color: var(--ink);
-  font: 500 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere;
-}
-.agent-card-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.agent-question-item { display: flex; flex-direction: column; gap: 4px; }
-.agent-question-text { font-size: 13px; color: var(--ink); }
-.agent-question-item textarea { width: 100%; font-size: 13px; }
-.agent-drawer-foot { border-top: 1px solid var(--border); padding: 10px 12px; }
-.agent-prompt-form { display: flex; flex-direction: column; gap: 8px; }
-.agent-image-drafts { display: flex; align-items: center; gap: 8px; overflow-x: auto; }
-.agent-image-drafts[hidden] { display: none; }
-.agent-image-draft { position: relative; flex: 0 0 auto; width: 62px; height: 62px; }
-.agent-image-draft img {
-  display: block; width: 62px; height: 62px; object-fit: cover;
-  border: 1px solid var(--border); border-radius: 8px; background: var(--surface-2);
-}
-.agent-image-draft-remove {
-  position: absolute; top: -5px; right: -5px; width: 20px; height: 20px; padding: 0;
-  border: 1px solid var(--border); border-radius: 50%; background: var(--surface-solid);
-  color: var(--ink); font: 600 14px/17px var(--sans); cursor: pointer; box-shadow: var(--sh-1);
-}
-.agent-image-draft-remove:disabled { cursor: default; opacity: .55; }
-.agent-command-composer { position: relative; }
-.agent-prompt-form textarea { width: 100%; resize: vertical; min-height: 52px; font: 400 13.5px/1.4 var(--sans); }
-.agent-command-menu {
-  position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 2;
-  max-height: min(280px, 42vh); padding: 5px; overflow-y: auto;
-  border: 1px solid var(--border); border-radius: var(--r-panel);
-  background: var(--surface-pop); box-shadow: var(--sh-pop);
-  backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf);
-}
-.agent-command-menu[hidden] { display: none; }
-.agent-command-option {
-  width: 100%; display: flex; align-items: flex-start; justify-content: space-between;
-  gap: 12px; padding: 8px 9px; border: 0; border-radius: var(--r-btn);
-  background: transparent; color: var(--ink); text-align: left; cursor: pointer;
-}
-.agent-command-option:hover, .agent-command-option.is-selected { background: var(--green-bg); }
-.agent-command-option-main { min-width: 0; display: flex; align-items: baseline; gap: 7px; }
-.agent-command-name { flex: 0 0 auto; color: var(--green); font: 650 12.5px/1.35 var(--mono); }
-.agent-command-hint { min-width: 0; color: var(--meta); font: 500 11.5px/1.35 var(--mono); overflow-wrap: anywhere; }
-.agent-command-description { min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.35; text-align: right; }
-.agent-drawer-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.agent-attach-btn { margin-right: auto; }
-.agent-global-entry-slot { display: inline-flex; align-items: center; }
-
 /* ── A-27 响应式（≥1280 桌面 / 768–1279 平板 / <768 移动） ── */
 @media (max-width: 1279px) {
   :root { --w-right: 340px; }
@@ -2826,9 +2662,6 @@ body.agent-docked .quickbar { right: min(var(--w-right), 100vw); }
 @media (max-width: 767px) {
   :root { --gap: 12px; }
   body { font-size: 14px; }
-  /* AI 抽屉标题栏：项目选择器独占一行 */
-  .agent-project-select { flex: 1 1 100%; max-width: 100%; min-height: 36px; }
-
   /* 顶栏 → 汉堡下拉 */
   .topnav { gap: 8px; }
   .topnav .links { display: none; }

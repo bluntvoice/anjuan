@@ -11,6 +11,9 @@ import { upsertContactRecord } from './contacts.js';
 import { createFactRecord, updateFactRecord } from './legalrag.js';
 import { caseOverview, overviewCsv } from '../lib/case-overview.js';
 import { overviewHtml } from '../lib/overview-export-html.js';
+import * as board from '../lib/fact-chronology.js';
+import { chronologyHtml, chronologyCsp } from '../lib/fact-chronology-export.js';
+import { mustCase, openCaseFile } from './files.js';
 import records from './phase2-records.js';
 
 const r = Router();
@@ -32,7 +35,7 @@ for (const format of ['', 'html', 'csv']) {
   }));
 }
 const CONTACT_FIELDS = ['role', 'name', 'phone', 'id_no', 'org', 'note'];
-const FACT_FIELDS = ['content', 'occurred_on', 'source', 'note'];
+const FACT_FIELDS = ['content', 'occurred_on', 'source', 'note', 'fact_type', 'fact_state', 'fact_kind', 'thread_title'];
 const FEE_FIELDS = ['agreed_amount', 'payable_percent', 'status', 'note'];
 const EXPENSE_FIELDS = ['kind', 'name', 'amount', 'status', 'note'];
 
@@ -60,10 +63,76 @@ r.post('/cases/:id/facts', caseWritePermission, writeCaseRoute((req, actor, id) 
 }));
 r.patch('/cases/:id/facts/:recordId', caseWritePermission, writeCaseRoute((req, actor, id) => {
   const payload = caseFields(req.body, [...FACT_FIELDS, 'version'], ['version']);
-  return updateFactRecord({
+  const row = updateFactRecord({
     caseId: id, factId: caseId(req.params.recordId), payload, actor, phase2: true,
   });
+  if ('content' in payload) board.recheckSources(id, { factId: row.id }, actor);
+  return row;
 }));
+
+const MATERIAL_FIELDS = ['code', 'name', 'kind', 'evno', 'stage', 'confirm_status', 'medium', 'rel_path', 'raw_text', 'background', 'note'];
+const SOURCE_FIELDS = ['material_id', 'quote', 'extra_quotes', 'location', 'raw_date', 'date_start', 'date_end',
+  'date_precision', 'amount', 'amount_fen', 'is_statement', 'is_suspicious', 'suspicious_reason'];
+const DECISION_FIELDS = ['adopted_source_id', 'conflict_resolution', 'review_status', 'dispute_status', 'is_key', 'adverse_note', 'decision_note', 'version'];
+
+for (const suffix of ['', '/export.html']) {
+  r.get('/cases/:id/chronology' + suffix, caseRead, handled((req, res) => {
+    const id = existingCase(req.params.id, req.user);
+    const include = req.query.include_source ?? '0';
+    if (!['0', '1'].includes(include)) throw identityError(400, 'include_source_invalid', 'include_source 只能为 0 或 1');
+    const data = db.transaction(() => board.buildCaseChronology(db, id))();
+    if (!suffix) return res.json(data);
+    res.set('Content-Security-Policy', chronologyCsp);
+    res.attachment('case-' + id + (include === '1' ? '-with-source' : '-redacted') + '.html');
+    res.type('text/html').send(chronologyHtml(data, { includeSource: include === '1' }));
+  }));
+}
+
+r.get('/cases/:id/materials', caseRead, handled((req, res) => {
+  res.json(board.listMaterials(db, existingCase(req.params.id, req.user)));
+}));
+
+async function prepareMaterial(req, res, next) {
+  try {
+    existingCase(req.params.id, req.user);
+    const allowed = req.method === 'PATCH' ? [...MATERIAL_FIELDS, 'version'] : MATERIAL_FIELDS;
+    const input = caseFields(req.body, allowed, ['version', 'stage', 'background']);
+    if (input.rel_path) {
+      if (input.raw_text !== undefined) throw identityError(400, 'material_invalid', '案件夹文件和粘贴原文请二选一');
+      const target = mustCase(req, res, true);
+      if (!target) return;
+      const file = openCaseFile(target.context, input.rel_path, true);
+      Object.assign(input, await board.readMaterialFile(file));
+    }
+    next();
+  } catch (error) {
+    if (error.status >= 400 && error.status < 500) return res.status(error.status).json({ error: error.message, code: error.code });
+    return res.status(400).json({ error: '无法读取本案材料，请检查路径、格式和文件权限', code: 'material_file_invalid' });
+  }
+}
+
+r.post('/cases/:id/materials', caseWritePermission, prepareMaterial, writeCaseRoute((req, actor, id) =>
+  board.createMaterial(id, req.body, actor)));
+r.patch('/cases/:id/materials/:materialId', caseWritePermission, prepareMaterial, writeCaseRoute((req, actor, id) =>
+  board.updateMaterial(id, caseId(req.params.materialId), req.body, actor)));
+r.delete('/cases/:id/materials/:materialId', caseWritePermission, writeCaseRoute((req, actor, id) =>
+  board.deleteMaterial(id, caseId(req.params.materialId), caseFields(req.body ?? {}, ['version'], ['version']), actor)));
+
+const sourcePath = '/cases/:id/facts/:factId/sources';
+function sourceInput(req) {
+  return caseFields(req.body, req.method === 'POST' ? SOURCE_FIELDS : [...SOURCE_FIELDS, 'version'],
+    ['material_id', 'version', 'amount_fen', 'is_statement', 'is_suspicious', 'extra_quotes']);
+}
+r.post(sourcePath, caseWritePermission, writeCaseRoute((req, actor, id) =>
+  board.createFactSource(id, caseId(req.params.factId), sourceInput(req), actor)));
+r.patch(sourcePath + '/:sourceId', caseWritePermission, writeCaseRoute((req, actor, id) =>
+  board.updateFactSource(id, caseId(req.params.factId), caseId(req.params.sourceId), sourceInput(req), actor)));
+r.delete(sourcePath + '/:sourceId', caseWritePermission, writeCaseRoute((req, actor, id) =>
+  board.deleteFactSource(id, caseId(req.params.factId), caseId(req.params.sourceId),
+    caseFields(req.body ?? {}, ['version'], ['version']), actor)));
+r.put('/cases/:id/facts/:factId/decision', caseWritePermission, writeCaseRoute((req, actor, id) =>
+  board.saveFactDecision(id, caseId(req.params.factId),
+    caseFields(req.body, DECISION_FIELDS, ['version', 'adopted_source_id', 'is_key']), actor)));
 
 r.get('/cases/:id/fees', caseRead, handled((req, res) => {
   res.json(listCaseFees(existingCase(req.params.id, req.user)));
@@ -107,6 +176,9 @@ r.get('/cases/:id/audit', caseRead, handled((req, res) => {
     LEFT JOIN tasks t ON a.entity='task' AND t.id=a.entity_id
     LEFT JOIN contacts c ON a.entity='contact' AND c.id=a.entity_id
     LEFT JOIN facts f ON a.entity='fact' AND f.id=a.entity_id
+    LEFT JOIN case_materials cm ON a.entity='case-material' AND cm.id=a.entity_id
+    LEFT JOIN fact_sources fs ON a.entity='fact-source' AND fs.id=a.entity_id
+    LEFT JOIN fact_decisions fd ON a.entity='fact-decision' AND fd.id=a.entity_id
     LEFT JOIN fee_items fee ON a.entity IN ('fee','simple-fee') AND fee.id=a.entity_id
     LEFT JOIN case_expenses expense ON a.entity='case-expense' AND expense.id=a.entity_id
     LEFT JOIN attachments att
@@ -116,7 +188,7 @@ r.get('/cases/:id/audit', caseRead, handled((req, res) => {
       WHEN 'file' THEN 'attachment' WHEN 'simple-fee' THEN 'fee' ELSE a.entity END
     WHERE (@before IS NULL OR a.id < @before) AND a.id > COALESCE(r.last_id,0) AND (
       (a.entity='case' AND a.entity_id=@caseId)
-      OR @caseId IN (e.case_id,d.case_id,t.case_id,c.case_id,f.case_id,fee.case_id,expense.case_id,att.case_id,w.case_id)
+      OR @caseId IN (e.case_id,d.case_id,t.case_id,c.case_id,f.case_id,cm.case_id,fs.case_id,fd.case_id,fee.case_id,expense.case_id,att.case_id,w.case_id)
     ) ORDER BY a.id DESC LIMIT @limit`).all({ before, caseId: id, limit: limit + 1 });
   res.json({ items: rows.slice(0, limit), next_before: rows.length > limit ? rows[limit - 1].id : null });
 }));

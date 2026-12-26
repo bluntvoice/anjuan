@@ -85,6 +85,15 @@ function factError(message, status = 400, code = 'fact_invalid') {
   return error;
 }
 
+const boardFields = ['fact_type', 'fact_state', 'fact_kind', 'thread_title'];
+function boardValue(field, value) {
+  if (typeof value !== 'string') throw factError('看板字段必须为文本');
+  const text = value.trim();
+  if (field === 'fact_state' && !['occ', 'agr', 'est'].includes(text)) throw factError('事实状态无效');
+  if (field === 'fact_kind' && !['point', 'range'].includes(text)) throw factError('事实时间类型无效');
+  return field === 'fact_type' && !text ? 'other' : text;
+}
+
 function factPayload(payload) {
   const b = payload && typeof payload === 'object' && !Array.isArray(payload) ? payload : {};
   const content = String(b.content || '').trim();
@@ -106,9 +115,10 @@ export function createFactRecord({ caseId, payload, actor = 'web', createdBy = '
   const clean = factPayload(payload);
   const normalizedCreatedBy = ['manual', 'ai', 'import'].includes(createdBy) ? createdBy : 'manual';
   const info = db.prepare(
-    `INSERT INTO facts (case_id,content,occurred_on,source,note,created_by)
-     VALUES (?,?,?,?,?,?)`
-  ).run(c.id, clean.content, clean.occurred_on, clean.source, clean.note, normalizedCreatedBy);
+    `INSERT INTO facts (case_id,content,occurred_on,source,note,created_by,fact_type,fact_state,fact_kind,thread_title)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`
+  ).run(c.id, clean.content, clean.occurred_on, clean.source, clean.note, normalizedCreatedBy,
+    ...boardFields.map((field, i) => boardValue(field, payload[field] ?? ['other', 'occ', 'point', ''][i])));
   audit(actor, 'create', 'fact', info.lastInsertRowid, `${c.name} ${clean.content.slice(0, 80)}`);
   return db.prepare('SELECT * FROM facts WHERE id=?').get(info.lastInsertRowid);
 }
@@ -117,7 +127,7 @@ function respondFactError(res, error) {
   return res.status(error.status || 400).json({ error: error.message, code: error.code || 'fact_invalid' });
 }
 
-// 正式案件事实：与 LegalRAG 候选裁决表分离，人工和 agent 写入均可读、可改、可撤。
+// 正式案件事实：与 LegalRAG 候选裁决表分离，历史和新增记录均可读、可改、可撤。
 r.get('/cases/:id/facts', (req, res) => {
   const c = mustCase(req.params.id, res);
   if (!c) return;
@@ -142,9 +152,9 @@ export function updateFactRecord({ caseId, factId, payload, actor, phase2 = fals
   if (phase2) requireVersion(b.version, row);
   const sets = [];
   const args = [];
-  for (const field of ['content', 'occurred_on', 'source', 'note']) {
+  for (const field of ['content', 'occurred_on', 'source', 'note', ...boardFields]) {
     if (!(field in b)) continue;
-    const value = String(b[field] ?? '').trim();
+    const value = boardFields.includes(field) ? boardValue(field, b[field]) : String(b[field] ?? '').trim();
     if (field === 'content' && !value) throw factError('content 必填');
     if (field === 'occurred_on' && value && !isDate(value)) {
       throw factError('occurred_on 须为 YYYY-MM-DD');

@@ -61,8 +61,6 @@ for (const requiredFile of ['LICENSE', 'LICENSES/**', 'ACKNOWLEDGEMENTS.md', 'LE
   assert(winBuild.files.includes(requiredFile), 'build/windows.json missing required file entry: ' + requiredFile);
 }
 for (const requiredExclusion of [
-  '!src/agent/runtime/**',
-  '!src/agent/assets/**',
   '!**/.env*',
   '!**/*.{db,db-wal,db-shm,sqlite,sqlite3,key,pem,pfx,log}',
   '!**/approval.json',

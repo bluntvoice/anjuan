@@ -59,7 +59,6 @@ export function createEventRecord({ caseId, payload, actor = 'web', createdBy = 
   const location = String(b.location || '').trim().slice(0, 120);
   const normalizedCreatedBy = ['manual', 'llm', 'import'].includes(createdBy) ? createdBy : 'manual';
   // 身份上下文与业务写同事务（024）：事件、引擎派生出的期限/待办一起记到同一个 actor 名下。
-  // 本函数被 HTTP 路由与 agent 直写共用，包在这里两边都覆盖，不必各自记得包一次。
   return withChangeContext({ actor }, () => {
     const info = db.prepare(
       `INSERT INTO events (case_id, type, occurred_on, occurred_time, location, service_method, instrument, note, created_by)

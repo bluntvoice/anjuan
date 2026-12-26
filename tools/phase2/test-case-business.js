@@ -570,7 +570,7 @@ try {
     await expect('origin guard still rejects off-origin write', '/api/cases', { method: 'POST', cookie: admin.cookie,
       body: { name: '拒绝目标' }, headers: { Origin: 'http://example.invalid' } }, 403, 'request_origin_invalid');
     assert.deepEqual(snapshot(), beforeClosed);
-    assert.deepEqual(fs.readdirSync(path.join(server.root, 'agent-sessions')), []);
+    assert.equal(fs.existsSync(path.join(server.root, 'agent-sessions')), false);
 
     await expect('logout revokes session', '/api/logout', { method: 'POST', cookie: viewer.cookie }, 200);
     await read('revoked viewer cannot read file', download(pa, file.rel_path), viewer, 401);
@@ -624,7 +624,7 @@ try {
     assert.equal((await read('file after restart', download(pa, file.rel_path), relogin)).bytes.toString(), 'synthetic evidence');
     await expect('stored Agent enable remains closed on restart', pa + '/agent/start',
       { method: 'POST', cookie: relogin.cookie, body: {} }, 403, 'phase1_business_closed');
-    assert.deepEqual(fs.readdirSync(path.join(server.root, 'agent-sessions')), []);
+    assert.equal(fs.existsSync(path.join(server.root, 'agent-sessions')), false);
     result.backend_exit_codes.push(await stopNormally(server));
     integrity(db);
   } finally { db.close(); }

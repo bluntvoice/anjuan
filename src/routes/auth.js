@@ -17,7 +17,8 @@ export function handled(work) {
     try { work(req, res); }
     catch (error) {
       if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
-        return res.status(error.status).json({ error: error.message, code: error.code });
+        return res.status(error.status).json({ error: error.message, code: error.code,
+          ...(error.code === 'provenance_blocked' ? { errors: error.errors } : {}) });
       }
       next(error);
     }

@@ -109,7 +109,7 @@ export function renderOverview(data, model, live) {
     node('span', 'ov-meta-sep', '·'),
     node('span', '', '金额单位：元 / 万元'),
   );
-  title.append(node('h1', '', '企业法务统计总览'), metaRow);
+  title.append(node('h1', '', '统计总览'), metaRow);
 
   const actions = node('div', 'ov-actions');
   const scopePill = node('span', 'ov-dark-pill', data.scope_label);

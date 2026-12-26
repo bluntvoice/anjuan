@@ -27,6 +27,8 @@ if (!/^[1-9][0-9]*$/u.test(id || '') || !Number.isSafeInteger(Number(id))) {
   throw new Error('案件编号不正确');
 }
 
+document.getElementById('case-board-link').href = '/case-board.html?id=' + id;
+
 const remindersTarget = document.getElementById('case-reminders');
 remindersTarget.parentElement.addEventListener('toggle', () => {
   if (remindersTarget.parentElement.open && !remindersTarget.firstChild) {

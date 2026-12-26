@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import Database from 'better-sqlite3';
 import { runMigrations } from '../src/db.js';
-import { encryptSecret, resolveMasterKey } from '../src/lib/secret-box.js';
 import { settingsEvents } from '../src/lib/settings-events.js';
 import { createImHub } from '../src/lib/im/hub.js';
 import { createWecomTransport } from '../src/lib/im/wecom-transport.js';
@@ -13,7 +12,6 @@ async function waitFor(predicate, timeoutMs = 1500) {
   while (Date.now() < deadline) { if (predicate()) return true; await sleep(10); }
   return predicate();
 }
-const supervisor = { onEvent: () => () => {}, isLive: () => true, prompt: async () => ({ turnId: 1 }) };
 const db = new Database(':memory:');
 db.pragma('foreign_keys = ON');
 runMigrations(db);
@@ -21,7 +19,7 @@ const mock = await createWecomMockServer();
 const env = { ANJIAN_WECOM_BOT_ID: 'bot_test_0001', ANJIAN_WECOM_BOT_SECRET: 'secret-test-not-real', ANJIAN_WECOM_WS_URL: mock.url };
 db.prepare("INSERT INTO settings(key,value) VALUES ('im_wecom_enabled','true'),('im_wecom_remind_mode','preview')").run();
 let factoryCalls = 0;
-const hub = createImHub({ db, supervisor, env, transportFactory: (options) => { factoryCalls += 1; return createWecomTransport(options); } });
+const hub = createImHub({ db, env, transportFactory: (options) => { factoryCalls += 1; return createWecomTransport(options); } });
 await hub.start();
 assert.ok(await waitFor(() => hub.status().connection.state === 'ready'));
 assert.equal(factoryCalls, 1);
@@ -30,7 +28,7 @@ assert.equal(hub.status().credentials.bot_id, 'bot_test_0001');
 
 const notReadyDb = new Database(':memory:');
 runMigrations(notReadyDb);
-const notReady = createImHub({ db: notReadyDb, supervisor, env: {}, transportFactory: () => { throw new Error('no external connection'); } });
+const notReady = createImHub({ db: notReadyDb, env: {}, transportFactory: () => { throw new Error('no external connection'); } });
 await notReady.start();
 assert.equal(notReady.bindStart().error, 'im_not_ready');
 await notReady.stop();
@@ -41,7 +39,7 @@ const expiredDb = new Database(':memory:');
 runMigrations(expiredDb);
 expiredDb.prepare("INSERT INTO settings(key,value) VALUES ('im_wecom_enabled','true')").run();
 let expiredNow = new Date('2099-01-01T00:00:00Z');
-const expiredHub = createImHub({ db: expiredDb, supervisor, env, now: () => expiredNow, transportFactory: (options) => createWecomTransport(options) });
+const expiredHub = createImHub({ db: expiredDb, env, now: () => expiredNow, transportFactory: (options) => createWecomTransport(options) });
 await expiredHub.start();
 assert.ok(await waitFor(() => expiredHub.status().connection.state === 'ready'));
 const expiredChallenge = expiredHub.bindStart('web-test');
@@ -83,10 +81,10 @@ assert.equal(hub.status().counters.ignored, ignoredBefore + 2);
 assert.equal(db.prepare("SELECT COUNT(*) AS n FROM im_inbound WHERE msgid='other-user'").get().n, 1);
 assert.equal(db.prepare("SELECT outcome FROM im_inbound WHERE msgid='other-user'").get().outcome, 'ignored');
 
-// unsupported media is answered without touching the supervisor
+// unsupported media receives upload guidance
 mock.pushMessage({ msgid: 'image-only', chattype: 'single', userid: 'zhangsan_test', msgtype: 'image' });
 assert.ok(await waitFor(() => db.prepare("SELECT outcome FROM im_inbound WHERE msgid='image-only'").get()?.outcome === 'unsupported'));
-assert.ok(mock.receivedBy('aibot_respond_msg').some((frame) => JSON.stringify(frame).includes('暂时只支持文字和语音')));
+assert.ok(mock.receivedBy('aibot_respond_msg').some((frame) => JSON.stringify(frame).includes('图片和文件请在案齐网页里上传')));
 const dump = JSON.stringify(db.prepare('SELECT * FROM im_inbound').all());
 assert.ok(!dump.includes('不处理') && !dump.includes('zhangsan_test'));
 const old = new Date(Date.now() - 8 * 24 * 3600_000).toISOString();
@@ -116,7 +114,7 @@ env.ANJIAN_WECOM_BOT_SECRET = 'secret-test-not-real';
 const disabledDb = new Database(':memory:');
 runMigrations(disabledDb);
 let disabledCalls = 0;
-const disabled = createImHub({ db: disabledDb, supervisor, env: {}, transportFactory: () => { disabledCalls += 1; throw new Error('external call'); } });
+const disabled = createImHub({ db: disabledDb, env: {}, transportFactory: () => { disabledCalls += 1; throw new Error('external call'); } });
 await disabled.start();
 assert.equal(disabled.status().connection.state, 'disabled');
 assert.equal(disabledCalls, 0);

@@ -13,7 +13,7 @@ export function overviewHtml(data, { layout = 'auto' } = {}) {
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>案卷 · 企业法务统计总览</title><style>${css}</style></head>
+<title>案卷 · 统计总览</title><style>${css}</style></head>
 <body class="offline"${layoutAttr}><main id="overview"></main>
 <script type="application/json" id="anjuan-report-data">${json}</script>
 <script>

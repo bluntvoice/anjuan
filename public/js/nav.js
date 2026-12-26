@@ -40,7 +40,7 @@ function navLink(href, label, path, ic) {
 export async function mountNav() {
   const { user } = await api('/auth/me');
   let path = location.pathname === '/index.html' ? '/' : location.pathname;
-  if (path === '/case.html') path = '/cases.html';
+  if (path === '/case.html' || path === '/case-board.html') path = '/cases.html';
   if (path === '/users.html') path = '/profile.html';
 
   const hamburger = el('button', { class: 'hamburger', 'aria-label': '菜单', 'aria-expanded': 'false' }, iconEl('menu'));

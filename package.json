@@ -15,11 +15,10 @@
     "check": "npm run rebuild:node && bash tools/check.sh",
     "qa:finance": "bash tools/run-finance-ui-qa.sh",
     "rebuild:node": "npm rebuild better-sqlite3",
-    "agent:update-runtime": "node tools/update-dsh-runtime.mjs",
     "electron:rebuild": "electron-rebuild -f -w better-sqlite3",
     "icon:build": "bash tools/build-icon.sh",
     "electron:dev": "npm run electron:rebuild && electron .",
-    "dist": "node build/build-ocr-helper.mjs && npm run electron:rebuild && node build/ensure-cross-arch-optional-deps.mjs && electron-builder --mac"
+    "dist": "node build/build-ocr-helper.mjs && npm run electron:rebuild && electron-builder --mac"
   },
   "build": {
     "appId": "asia.fdonglawyer.anjian",
@@ -32,8 +31,6 @@
       "server.js",
       "src/**",
       "!archive/**",
-      "!src/agent/runtime/**",
-      "!src/agent/assets/**",
       "public/**",
       "rules/**",
       "tools/**",
@@ -51,20 +48,10 @@
     ],
     "extraResources": [
       {
-        "from": "src/agent",
-        "to": "agent-runtime",
-        "filter": [
-          "runtime{,/**/*}",
-          "assets{,/**/*}",
-          "!assets/node_modules{,/**/*}"
-        ]
-      },
-      {
         "from": "build/bin/anqi-ocr",
         "to": "bin/anqi-ocr"
       }
     ],
-    "afterPack": "build/afterpack-agent-runtime-link.cjs",
     "afterSign": "build/adhoc-sign.cjs",
     "copyright": "Copyright © 2026 方律",
     "mac": {

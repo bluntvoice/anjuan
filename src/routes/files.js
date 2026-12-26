@@ -63,7 +63,7 @@ function checkCanonicalPath(context, relative, absolute) {
   }
 }
 
-function openCaseFile(context, relative, phase2) {
+export function openCaseFile(context, relative, phase2) {
   if (phase2 && !allowedRelativePath(relative)) throw new SecurePathError('invalid_path', '文件路径不正确');
   const opened = openSecureFile(context, relative);
   if (!phase2) return opened;
@@ -128,7 +128,7 @@ function verifyAttachmentFile(context, opened) {
 }
 
 // 返回案件行和经过真实路径、目录类型及符号链接检查的案件夹上下文。
-function mustCase(req, res, phase2 = false) {
+export function mustCase(req, res, phase2 = false) {
   const c = db.prepare('SELECT * FROM cases WHERE id = ?').get(req.params.id);
   if (!c) { res.status(404).json({ error: '案件不存在' }); return null; }
   try {

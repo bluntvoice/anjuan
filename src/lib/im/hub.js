@@ -3,21 +3,19 @@ import { db as defaultDb, audit } from '../../db.js';
 import { decryptSecret, resolveMasterKey } from '../secret-box.js';
 import { settingsEvents } from '../settings-events.js';
 import { createWecomTransport } from './wecom-transport.js';
-import { createAgentBridge } from './agent-bridge.js';
 
 const iso = (now) => new Date(typeof now === 'function' ? now() : now).toISOString();
 const readRows = (db) => Object.fromEntries(db.prepare('SELECT key,value FROM settings').all().map((r) => [r.key, String(r.value ?? '')]));
 const maskUserid = (value) => { const s = String(value || ''); return s ? `${s.slice(0, 2)}***${s.slice(-1)}` : ''; };
 const challengeNormalize = (text) => String(text || '').normalize('NFKC').trim().replace(/\s+/g, ' ').toUpperCase();
 
-export function createImHub({ db = defaultDb, supervisor, env = process.env, transportFactory = createWecomTransport, now = () => new Date() } = {}) {
+export function createImHub({ db = defaultDb, env = process.env, transportFactory = createWecomTransport, now = () => new Date() } = {}) {
   let transport = null;
-  let bridge = null;
   let settings = {};
   let challenge = null;
   let pruneTimer = null;
   let unsubscribeSettings;
-  const counters = { ignored: 0, prompted: 0, answered: 0, unsupported: 0, failed: 0 };
+  const counters = { ignored: 0, answered: 0, unsupported: 0, failed: 0 };
   const state = { state: 'disabled', since: iso(now), lastError: '' };
   const cache = { hasCredentials: false, isBound: false, ownerUserid: '', reminderMode: 'preview', botId: '', source: 'none' };
   const nowMs = () => new Date(typeof now === 'function' ? now() : now).getTime();
@@ -102,7 +100,7 @@ export function createImHub({ db = defaultDb, supervisor, env = process.env, tra
       refreshCache();
       challenge = null;
       recordAudit('im:wecom', 'im-bind', 'im-binding', 0, 'provider=wecom');
-      await reply(message, '绑定成功。之后提醒会发到这里；你也可以直接跟我说要记的事，比如：今天去 XX 看守所会见了张三');
+      await reply(message, '绑定成功。之后案件提醒会发到这里。');
       return true;
     }
     return false;
@@ -116,13 +114,13 @@ export function createImHub({ db = defaultDb, supervisor, env = process.env, tra
     const current = binding();
     if (!current || message.chattype !== 'single' || message.userid !== current.userid) { counters.ignored += 1; return; }
     if (!['text', 'voice', 'mixed', 'image', 'file', 'video'].includes(message.msgtype)) return;
-    if (['image', 'file', 'video'].includes(message.msgtype) || !message.text) {
-      counters.unsupported += 1; await reply(message, '暂时只支持文字和语音。图片和文件请在案齐网页里上传。');
+    if (['image', 'file', 'video'].includes(message.msgtype) || (message.msgtype === 'mixed' && !message.text)) {
+      counters.unsupported += 1; await reply(message, '企业微信仅支持案件提醒推送。图片和文件请在案齐网页里上传。');
       db.prepare('UPDATE im_inbound SET outcome=? WHERE provider=? AND msgid=?').run('unsupported', 'wecom', message.msgid); return;
     }
-    if (!bridge) bridge = createAgentBridge({ db, supervisor, hub: api, getTransport: () => transport });
-    const outcome = await bridge.handle(message);
-    counters[outcome] = (counters[outcome] || 0) + 1;
+    const result = await reply(message, '当前版本未内置 AI 助理，企业微信仅支持案件提醒推送。');
+    const outcome = result.status === 'sent' ? 'answered' : 'failed';
+    counters[outcome] += 1;
     db.prepare('UPDATE im_inbound SET outcome=? WHERE provider=? AND msgid=?').run(outcome, 'wecom', message.msgid);
   }
   const api = {

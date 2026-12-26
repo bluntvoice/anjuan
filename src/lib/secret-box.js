@@ -1,4 +1,4 @@
-// 静态加密：agent_api_key（用户在设置页填的模型 provider key）落库前用它加密、
+// 静态加密：企业微信机器人密钥落库前用它加密、
 // 取出后解密。AES-256-GCM——认证加密，密文被篡改（含 nonce/tag 任一字节被
 // 改动）时 decipher.final() 会抛错，不会安静地吐出乱码明文。
 //
@@ -84,8 +84,7 @@ export function assertPassphraseStrength(passphrase) {
 
 // 同一个 passphrase 值在同一进程生命周期内缓存派生结果——scrypt 是刻意
 // 加重的计算量（见 SCRYPT_COST_N 注释），resolveMasterKey() 在请求路径上
-// 被相对频繁地调用（GET /api/settings、/api/counts、/api/agent/status 等
-// 都会间接触发），不缓存会让这些本应轻量的只读端点平白多背几十毫秒的同步
+// 会被 GET /api/settings 间接调用，不缓存会让只读端点多背几十毫秒的同步
 // CPU 阻塞。缓存键是 passphrase 的精确值本身（纯函数，同输入必同输出），
 // 不是"进程启动时读一次"这种更容易过期的缓存策略——env 在测试里被反复
 // 改写时（同一进程内切换不同的 ANJIAN_SECRET 值）依然会各自算出正确的 key，
@@ -114,10 +113,8 @@ function assertKeyLength(buf, filePath) {
 // 首次生成必须对"其它并发进程"呈现原子——不能先 existsSync() 判断再
 // writeFileSync()：两步之间存在竞态窗口，多个进程/请求并发触发首次生成时
 // （探针实测 6 个并发进程会拿到 2 把不同的 key），后写入的进程会用自己生成
-// 的随机字节覆盖掉先写入的那份；一旦先写入者已经用它加密过 agent_api_key，
-// 覆盖后 getStoredApiKey() 会因为 GCM 校验失败而安静地 return null——不抛
-// 错、不落审计，用户只会看到"未配置"，看不出真实原因是 secret.key 被别的
-// 进程重新生成过。
+// 的随机字节覆盖掉先写入的那份；一旦先写入者已经用它加密过机器人密钥，
+// 覆盖后的主密钥就无法解开已有密文。
 //
 // 直接对最终路径 `writeFileSync(..., {flag:'wx'})` 看似原子（open() 的
 // O_CREAT|O_EXCL），但 open() 创建空文件与随后写入 32 字节内容是两个独立

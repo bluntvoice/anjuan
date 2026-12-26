@@ -10,6 +10,7 @@ const runRoot = resolveRunRoot();
 const suiteRoot = fs.mkdtempSync(path.join(runRoot, 'phase1-suite-'));
 const repository = path.resolve(__dirname, '../..');
 const tests = [
+  'tools/test-provenance.js',
   'tools/test-password-hash.js',
   'tools/test-startup-config.js',
   'tools/test-window-policy.js',
@@ -40,9 +41,8 @@ for (const script of tests) {
     TEMP: own, TMP: own, TMPDIR: own,
     DB_PATH: path.join(own, 'baseline.db'),
     ANJIAN_FILES_ROOT: path.join(own, 'files'),
-    ANJIAN_AGENT_SESSION_ROOT: path.join(own, 'agent-sessions'),
   });
-  fs.mkdirSync(env.ANJIAN_FILES_ROOT); fs.mkdirSync(env.ANJIAN_AGENT_SESSION_ROOT);
+  fs.mkdirSync(env.ANJIAN_FILES_ROOT);
   const startedAt = new Date().toISOString();
   const result = spawnSync(process.execPath, [path.join(repository, script)], {
     cwd: repository, env, windowsHide: true, encoding: 'utf8', timeout: 180000, maxBuffer: 8 * 1024 * 1024,

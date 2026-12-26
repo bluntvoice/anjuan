@@ -1,45 +1,9 @@
-// 打包清单守卫（P3→R2）：electron-builder 的 build.files 是一份手写的 include/
-// exclude glob 列表——早先改造把它从"整棵 src/agent/** 排除"收窄成"只排
-// runtime/assets 两棵子树"，这份收窄本身完全靠人工保证：往后任何一次给
-// build.files 加一条更宽的 exclude glob（哪怕本意只是想多排掉 assets 下的某个
-// 子目录），都可能不小心把 server.js 真正 `import` 需要的某个 src/** 文件也一起
-// 排除掉——那种 bug 只有在打包产物里跑 `node server.js` 时才会以
-// ERR_MODULE_NOT_FOUND 现身，日常 `npm run check` 的其余步骤全部跑在源码树上，
-// 完全测不到。
-//
 // 这里用静态导入图 + minimatch 做一次几秒钟的机械核验，不真正打包：从
 // server.js 出发，只走相对路径的 ESM 静态 import/export-from/动态 import()
 // （bare specifier 一律当 npm 包跳过，不递归进 node_modules），收集所有落在
 // src/** 下、真正会被 require 到的文件；再用与 electron-builder 相同的
 // "按顺序逐条 pattern 累积 include/exclude"语义重放 package.json 的
 // build.files，断言这些文件全部仍在打包范围内。
-//
-// R2（AI 助理 beta）追加两条独立核验：
-//
-// ① runtime/assets 这两棵子树虽然被 build.files 排除出 app 本体（不进 asar/
-// 不进 Contents/Resources/app），但并非"不参与打包"——build.extraResources 把
-// src/agent 整棵复制到 Contents/Resources/agent-runtime/，src/agent/supervisor.js
-// 的 resolveAgentSubdir() 打包模式下正是按这个固定的 "agent-runtime/<name>"
-// 相对路径去 process.resourcesPath 下找。这两处（electron-builder 配置与
-// supervisor.js 的路径解析）各自独立手写，一旦有人改了任意一侧的目录名/层级
-// 而没同步改另一侧，打包版会静默回退到"打包目录不存在→当成 dev 环境→用
-// __dirname 相对路径"分支——不存在文件也不报错，只是 AI 助理在打包版里永远
-// 走不到 spawn（cordis 配置/技能目录缺失），且没有任何一步会失败到能在
-// `npm run check` 里现身。
-//
-// ② electron-builder 的 extraResources 复制对 node_modules 有一条硬编码特例
-// （app-builder-lib 的 util/filter.js createFilter()）：条目相对 from 的路径一旦
-// 字面恰好等于 "node_modules"（即 node_modules 直接是 from 的顶层子目录），
-// 会被无条件返回 false、整棵子树连同内容一起跳过——这是给"files"主拷贝步骤
-// 预留的特例（假设 node_modules 由专门的依赖解析逻辑处理），extraResources 走
-// 的是同一份通用 copyDir/walk，完全没有绕过这条规则的办法。这里曾经真的把
-// from 直接设成 "src/agent/runtime"（node_modules 是它的直接子目录），实测
-// 结果是 dist 产物的 agent-runtime/runtime/ 只剩 package.json/package-lock.json，
-// 247MB 的 node_modules 整棵消失、没有任何报错或警告——只有真正跑一次
-// electron-builder 打包才会现形，日常 `npm run check` 全绿。现在 extraResources
-// 改成 from 指向 src/agent（node_modules 相对它是 "runtime/node_modules"，不再
-// 字面等于 "node_modules"），下面对每个 extraResources 条目机械核验它的 from
-// 目录下不存在字面顶层子目录 "node_modules"，防止未来又被改回这个坑。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -53,18 +17,10 @@ const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'ut
 const buildFiles = pkg.build?.files;
 assert.ok(Array.isArray(buildFiles) && buildFiles.length > 0, 'package.json 的 build.files 必须是非空数组');
 
-// extraResources 与 supervisor.js 的 resolveAgentSubdir() 之间的机械核验（见上方
-// R2 ① 注释）：必须存在一条 from:"src/agent" to:"agent-runtime" 的条目——
-// supervisor.js 按 "agent-runtime/runtime"、"agent-runtime/assets" 去
-// process.resourcesPath 下找，这里的 "to" 必须与之精确对应；这是唯一一处两边
-// 共享的约定，任何一侧改名都会在这里现形，而不是留到打包产物里静默失效。
 const extraResources = pkg.build?.extraResources;
-assert.ok(Array.isArray(extraResources) && extraResources.length > 0, 'package.json 的 build.extraResources 必须是非空数组（runtime/assets 随包分发）');
-const agentEntry = extraResources.find((e) => e && e.from === 'src/agent');
-assert.ok(agentEntry, 'build.extraResources 缺少 from:"src/agent" 条目——src/agent/supervisor.js 的 resolveAgentSubdir() 打包模式下会找不到 runtime/assets');
-assert.equal(agentEntry.to, 'agent-runtime', `build.extraResources 里 from:"src/agent" 的 to 必须是 "agent-runtime"（与 supervisor.js 的 process.resourcesPath 拼接约定一致），实际是 "${agentEntry.to}"`);
+assert.ok(Array.isArray(extraResources) && extraResources.length > 0, 'package.json 的 build.extraResources 必须是非空数组');
 
-// R2 ② 注释所述的 node_modules 硬编码坑：对每个 extraResources 条目，"from" 目录
+// 对每个 extraResources 条目，"from" 目录
 // 本身不得是一个 npm 包根——是的话，一次 npm install/ci 就会在它的直接子目录下
 // 长出字面名为 "node_modules" 的目录，electron-builder 会把它整棵静默跳过。
 //
@@ -178,6 +134,8 @@ const srcFilesReached = [...visited]
   .filter((rel) => rel.startsWith('src/'));
 
 assert.ok(srcFilesReached.length > 10, `导入图遍历结果异常地少（${srcFilesReached.length} 个 src/** 文件）——探针本身可能没有正确递归，请检查`);
+
+assert.deepEqual(srcFilesReached.filter((rel) => rel.startsWith('src/agent/')), [], '服务端不应再依赖内置助理');
 
 const excludedButReachable = srcFilesReached.filter((rel) => !includedByBuildFiles(rel, buildFiles));
 

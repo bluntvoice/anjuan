@@ -13,7 +13,7 @@ let state = 'ready';
 let bound = false;
 let testCalls = 0;
 const hub = {
-  status: () => ({ enabled: true, credentials: { configured: true, source: 'stored', bot_id: 'bot_test_0001' }, connection: { state, since: '2099-01-01T00:00:00.000Z', last_error: null }, binding: { bound, userid_masked: bound ? 'zh***t' : '', bound_at: bound ? '2099-01-01T00:00:00.000Z' : null }, challenge: { active: false, expires_at: null }, remind_mode: 'preview', counters: { ignored: 0, prompted: 0, answered: 0, unsupported: 0, failed: 0 } }),
+  status: () => ({ enabled: true, credentials: { configured: true, source: 'stored', bot_id: 'bot_test_0001' }, connection: { state, since: '2099-01-01T00:00:00.000Z', last_error: null }, binding: { bound, userid_masked: bound ? 'zh***t' : '', bound_at: bound ? '2099-01-01T00:00:00.000Z' : null }, challenge: { active: false, expires_at: null }, remind_mode: 'preview', counters: { ignored: 0, answered: 0, unsupported: 0, failed: 0 } }),
   bindStart: () => ({ code: '绑定 ABCD2345', expires_at: '2099-01-01T00:10:00.000Z' }),
   unbind: () => { bound = false; db.prepare("INSERT INTO audit_log(actor,action,entity,entity_id,detail) VALUES ('http-test','im-unbind','im-binding',0,'provider=wecom')").run(); return { ok: true }; },
   reconnect: () => ['kicked', 'auth_failed', 'error'].includes(state) && (state = 'ready', true),

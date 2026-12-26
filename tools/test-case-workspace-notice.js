@@ -1,4 +1,4 @@
-// T2-Visible-Fallback-Notice · 前端渲染回归（静态结构审查，先例 tools/smoke-agent-frontend.js）：
+// T2-Visible-Fallback-Notice · 前端渲染回归（静态结构审查）：
 //   a) loadFiles 必须消费 API 的 workspace_notice 字段，且只在非空时渲染；
 //   b) 提示文本只经 textContent（整个 case.js 禁 innerHTML），防存储型 XSS；
 //   c) 提示节点插在 #file-list 之前（文件列表上方），空值时移除、不占位；

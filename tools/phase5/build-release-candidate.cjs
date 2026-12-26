@@ -93,8 +93,7 @@ for (const rel of requiredLicenses) {
 
 const packagedFiles = walkFiles(unpackedApp).map(file => path.relative(unpackedApp, file).split(path.sep).join('/'));
 const forbiddenPackaged = packagedFiles.filter(rel => (
-  rel.startsWith('src/agent/runtime/')
-  || rel.startsWith('src/agent/assets/')
+  rel.startsWith('src/agent/')
   || /(^|\/)\.env($|\.)/iu.test(rel)
   || /\.(db|db-wal|db-shm|sqlite|sqlite3|key|pem|pfx|log)$/iu.test(rel)
   || /(^|\/)(approval\.json|preview-seal\.json)$/iu.test(rel)

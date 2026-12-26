@@ -20,22 +20,63 @@ export function renderOverview(data, model, live) {
     el.addEventListener('click', action);
     return el;
   };
+  const comma = s => {
+    const [whole, frac] = String(s).split('.');
+    const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return frac === undefined ? grouped : grouped + '.' + frac;
+  };
+  const exactYuan = fen => fen == null || fen === '' ? '' : comma(model.yuan(fen));
+  const exactMoney = fen => '¥' + comma(model.yuan(fen ?? 0));
+  const compactMoney = fen => {
+    const n = BigInt(fen ?? 0);
+    if (n >= 10000000000n) {
+      const scaled = (n + 50000000n) / 100000000n;
+      const digits = String(scaled).padStart(3, '0');
+      return '¥' + comma(digits.slice(0, -2) + '.' + digits.slice(-2)) + ' 亿';
+    }
+    if (n >= 1000000n) {
+      const scaled = (n + 5000n) / 10000n;
+      const digits = String(scaled).padStart(3, '0');
+      return '¥' + comma(digits.slice(0, -2) + '.' + digits.slice(-2)) + ' 万';
+    }
+    return exactMoney(n);
+  };
+  const pct = (part, total) => total ? Math.round(part * 100 / total) : 0;
+  const ratioPct = (partFen, totalFen) => {
+    const t = BigInt(totalFen ?? 0);
+    if (t <= 0n) return null;
+    const p = BigInt(partFen ?? 0);
+    return Math.min(100, Number((p * 1000n + t / 2n) / t) / 10);
+  };
   let filters = {}, order = 'next_due', direction = 1;
   const controls = new Map();
-  const toolbar = node('header', 'ov-row');
+  const toolbar = node('header', 'ov-header');
   const title = node('div', 'ov-title');
-  title.append(node('h1', '', '统计总览'), node('small', '', [data.scope_label, data.today,
-    live ? '实时台账' : '离线快照', '金额单位 · 元'].join('　/　')));
-  toolbar.append(title);
+  const metaRow = node('div', 'ov-meta-row');
+  metaRow.append(
+    node('span', 'ov-meta-chip', data.scope_label),
+    node('span', 'ov-meta-sep', '·'),
+    node('span', '', '统计日 ' + data.today),
+    node('span', 'ov-meta-sep', '·'),
+    node('span', 'ov-meta-mode', live ? '实时台账' : '离线快照'),
+    node('span', 'ov-meta-sep', '·'),
+    node('span', '', '金额单位：元 / 万元'),
+  );
+  title.append(node('h1', '', '企业法务统计总览'), metaRow);
+  const actions = node('div', 'ov-actions');
   if (live) {
-    toolbar.append(button('导出交互式离线网页 (HTML)', () => live.download('html', filters), 'ov-primary'),
-      button('导出 Excel 台账 (CSV)', () => live.download('csv', filters)));
+    actions.append(
+      button('导出交互式离线网页 (HTML)', () => live.download('html', filters), 'ov-primary'),
+      button('导出 Excel 台账 (CSV)', () => live.download('csv', filters)),
+    );
   }
-  toolbar.append(button('打印 / 另存 PDF', () => window.print()));
-  const bar = node('div', 'ov-row ov-filters');
+  actions.append(button('打印 / 另存 PDF', () => window.print()));
+  toolbar.append(title, actions);
+
+  const bar = node('div', 'ov-filters');
   const search = node('input');
   search.type = 'search';
-  search.placeholder = '案件、案号、当事人、审批号…';
+  search.placeholder = '搜索案件名称、案号、当事人、审批号…';
   search.setAttribute('aria-label', '关键词');
   search.oninput = () => change('q', search.value || undefined);
   bar.append(search);
@@ -50,18 +91,21 @@ export function renderOverview(data, model, live) {
     controls.set(key, { select, values });
     bar.append(select);
   }
-  bar.append(button('重置筛选', () => { filters = {}; search.value = ''; draw(); }));
+  bar.append(button('重置筛选', () => { filters = {}; search.value = ''; draw(); }, 'ov-reset'));
   const pills = node('div', 'ov-row ov-pills');
   const cards = node('div', 'ov-cards');
   const charts = node('div', 'ov-charts');
   const ledger = node('section', 'ov-ledger');
   root.append(toolbar);
   const labelFor = (key, v) => (dimensions[key] || '关键词') + ' · ' + (display(key, v) || '未填写');
-  if (!live && Object.keys(data.filters).length) root.append(node('p', '', '导出范围　' +
-    Object.entries(data.filters).map(([k, v]) => labelFor(k, v)).join(' / ')));
+  if (!live && Object.keys(data.filters).length) {
+    root.append(node('p', 'ov-export-scope', '导出筛选范围：' +
+      Object.entries(data.filters).map(([k, v]) => labelFor(k, v)).join(' / ')));
+  }
   root.append(bar, pills, cards, node('p', 'ov-caption',
-    '期限达标率按已完成、已错过及逾期未完成的约束性期限计算，排除放弃项。未填收案日按建档日统计。律师费仅含已登记应付条款。'),
+    '口径说明：期限达标率按已完成、已错过及逾期未完成的约束性期限计算（排除放弃项）；未填收案日按建档日归入年度趋势；律师费仅统计已登记应付条款；鼠标悬停万元金额可查看精确至分数值。'),
   charts, ledger);
+
   function change(key, value) {
     if (value === undefined) delete filters[key];
     else filters[key] = value;
@@ -69,74 +113,161 @@ export function renderOverview(data, model, live) {
     draw();
   }
   const toggle = (key, value) => change(key, filters[key] === value ? undefined : value);
-  function panel(name) {
-    const box = node('section');
-    box.append(node('h2', '', name));
+
+  function panel(name, legends = []) {
+    const box = node('section', 'ov-panel');
+    const head = node('div', 'ov-panel-head');
+    head.append(node('h2', '', name));
+    if (legends.length) {
+      const leg = node('div', 'ov-legend-inline');
+      for (const [text, color] of legends) {
+        const item = node('span', 'ov-leg-item');
+        if (color) {
+          const swatch = node('i', 'ov-swatch');
+          swatch.style.background = color;
+          item.append(swatch);
+        }
+        item.append(document.createTextNode(text));
+        leg.append(item);
+      }
+      head.append(leg);
+    }
+    box.append(head);
     charts.append(box);
     return box;
   }
-  function bars(name, list, key, amounts = false) {
-    const box = panel(name);
+
+  function bars(name, list, key, opts = {}) {
+    const { amounts = false, color = 'var(--ov-teal)', totalCases = 0 } = opts;
+    const legends = amounts
+      ? [['案件数', 'var(--ov-teal)'], ['标的额', 'var(--ov-blue)']]
+      : (list.length ? [['共 ' + list.length + ' 项 · 点击筛选', '']] : []);
+    const box = panel(name, legends);
     const wrap = node('div', 'ov-bars');
     const max = Math.max(1, ...list.map(g => g.total));
     const peak = Math.max(1, ...list.map(g => Number(g.claim_fen)));
     for (const g of list) {
+      const active = filters[key] === g.value;
       const row = button('', () => toggle(key, g.value), 'ov-bar');
-      row.setAttribute('aria-pressed', String(filters[key] === g.value));
-      const chart = svg('svg', { viewBox: '0 0 200 20', preserveAspectRatio: 'none', 'aria-hidden': true });
-      chart.append(svg('rect', { x: 0, y: 3, width: 200 * g.total / max, height: amounts ? 6 : 14, rx: 2, fill: 'var(--ov-teal)' }));
-      if (amounts) chart.append(svg('rect', { x: 0, y: 12, width: 200 * Number(g.claim_fen) / peak, height: 5, rx: 2, fill: 'var(--ov-blue)' }));
-      row.append(node('span', '', g.label), chart, node('b', '', g.total + ' 件' + (amounts ? ' / ¥' + model.yuan(g.claim_fen) : '')));
+      row.setAttribute('aria-pressed', String(active));
+      const share = pct(g.total, totalCases);
+      row.title = g.label + '：' + g.total + ' 件（占 ' + share + '%）' +
+        (amounts ? '，标的 ' + exactMoney(g.claim_fen) : '');
+      const head = node('div', 'ov-bar-head');
+      head.append(node('span', 'ov-bar-label', g.label));
+      const stat = node('span', 'ov-bar-stat');
+      stat.append(node('b', '', g.total + ' 件'));
+      if (totalCases) stat.append(node('small', '', ' ' + share + '%'));
+      if (amounts) stat.append(node('span', 'ov-bar-money', compactMoney(g.claim_fen)));
+      head.append(stat);
+      const h = amounts ? 22 : 10;
+      const chart = svg('svg', { viewBox: '0 0 600 ' + h, preserveAspectRatio: 'none', class: amounts ? 'ov-bar-svg-dual' : 'ov-bar-svg', 'aria-hidden': true });
+      const wCount = Math.max(8, 600 * g.total / max);
+      if (amounts) {
+        chart.append(
+          svg('rect', { x: 0, y: 1, width: 600, height: 8, rx: 4, fill: 'var(--ov-track)' }),
+          svg('rect', { x: 0, y: 1, width: wCount, height: 8, rx: 4, fill: 'var(--ov-teal)' }),
+          svg('rect', { x: 0, y: 13, width: 600, height: 7, rx: 3.5, fill: 'var(--ov-track)' }),
+        );
+        if (BigInt(g.claim_fen) > 0n) {
+          chart.append(svg('rect', { x: 0, y: 13, width: Math.max(8, 600 * Number(g.claim_fen) / peak), height: 7, rx: 3.5, fill: 'var(--ov-blue)' }));
+        }
+      } else {
+        chart.append(
+          svg('rect', { x: 0, y: 1, width: 600, height: 8, rx: 4, fill: 'var(--ov-track)' }),
+          svg('rect', { x: 0, y: 1, width: wCount, height: 8, rx: 4, fill: color }),
+        );
+      }
+      row.append(head, chart);
       wrap.append(row);
     }
-    if (!list.length) wrap.append(node('small', '', '暂无匹配案件'));
+    if (!list.length) wrap.append(node('p', 'ov-empty', '暂无匹配案件'));
     box.append(wrap);
   }
+
   function ring(box, name, list, key, colors) {
     const group = node('div', 'ov-ring');
-    const chart = svg('svg', { viewBox: '0 0 120 120', 'aria-label': name });
+    const chart = svg('svg', { viewBox: '0 0 132 132', 'aria-label': name });
     const total = list.reduce((n, g) => n + g.count, 0);
-    const track = { cx: 60, cy: 60, r: 47, fill: 'none', 'stroke-width': 15 };
-    chart.append(svg('circle', { ...track, stroke: 'var(--rule)' }),
-      svg('text', { x: 60, y: 57, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 19 }, total),
-      svg('text', { x: 60, y: 76, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 11 }, name));
+    const nonZero = list.filter(g => g.count > 0).length;
+    const gap = nonZero > 1 ? 1.4 : 0;
+    const track = { cx: 66, cy: 66, r: 50, fill: 'none', 'stroke-width': 15 };
+    chart.append(
+      svg('circle', { ...track, stroke: 'var(--ov-track)' }),
+      svg('text', { x: 66, y: 62, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 24, 'font-weight': 700 }, total),
+      svg('text', { x: 66, y: 82, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 11.5 }, name),
+    );
     group.append(chart);
     let offset = 0;
+    const legendList = node('div', 'ov-ring-legend');
     list.forEach((g, i) => {
       const select = () => toggle(key, g.key);
+      const share = pct(g.count, total);
       if (g.count) {
-        const share = 100 * g.count / total;
-        const arc = svg('circle', { ...track, pathLength: 100, stroke: colors[i], 'stroke-dasharray': share + ' 100',
-          'stroke-dashoffset': -offset, transform: 'rotate(-90 60 60)', cursor: 'pointer' });
-        arc.append(svg('title', {}, g.label + ' ' + g.count + ' 件'));
+        const raw = 100 * g.count / total;
+        const dash = Math.max(0.8, raw - gap);
+        const arc = svg('circle', {
+          ...track, pathLength: 100, stroke: colors[i],
+          'stroke-dasharray': dash + ' ' + (100 - dash),
+          'stroke-dashoffset': -(offset + gap / 2),
+          transform: 'rotate(-90 66 66)', class: 'ov-arc',
+        });
+        arc.append(svg('title', {}, g.label + '：' + g.count + ' 件（' + share + '%）'));
         arc.addEventListener('click', select);
         chart.append(arc);
-        offset += share;
+        offset += raw;
       }
-      const legend = button(g.label + '　' + g.count, select);
-      legend.style.borderLeft = '5px solid ' + colors[i];
+      const legend = button('', select, 'ov-ring-item' + (!g.count ? ' is-zero' : ''));
       legend.setAttribute('aria-pressed', String(filters[key] === g.key));
-      group.append(legend);
+      const dot = node('i', 'ov-dot');
+      dot.style.background = colors[i];
+      legend.append(dot, node('span', 'ov-ring-label', g.label),
+        node('b', 'ov-ring-count', String(g.count)),
+        node('small', 'ov-ring-pct', share + '%'));
+      legendList.append(legend);
     });
+    group.append(legendList);
     box.append(group);
   }
+
   function trend(list, year) {
-    const box = panel(year + ' 年　新收与结案');
-    const chart = svg('svg', { viewBox: '0 0 480 184', class: 'ov-trend' });
-    const peak = Math.max(1, ...list.flatMap(g => [g.opened, g.closed]));
+    const box = panel(year + ' 年 · 新收与结案趋势', [['新收', 'var(--ov-teal)'], ['结案', 'var(--ov-blue)']]);
+    const chart = svg('svg', { viewBox: '0 0 500 202', class: 'ov-trend' });
+    const rawMax = Math.max(1, ...list.flatMap(g => [g.opened, g.closed]));
+    const peak = rawMax <= 4 ? Math.max(2, rawMax) : Math.ceil(rawMax / 2) * 2;
+    const top = 22, bottom = 172, left = 30, right = 490;
+    const height = bottom - top;
+    const ticks = peak <= 3 ? Array.from({ length: peak + 1 }, (_, i) => i) : [0, Math.round(peak / 2), peak];
+    for (const t of ticks) {
+      const y = bottom - (t * height / peak);
+      chart.append(
+        svg('line', { x1: left, y1: y, x2: right, y2: y, stroke: t === 0 ? 'var(--rule)' : 'var(--ov-grid)', 'stroke-width': 1, ...(t === 0 ? {} : { 'stroke-dasharray': '3 3' }) }),
+        svg('text', { x: left - 6, y: y + 4, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 11 }, t),
+      );
+    }
+    const step = (right - left) / 12;
     list.forEach((g, i) => {
-      const x = 20 + 40 * i;
-      chart.append(svg('text', { x, y: 178, 'text-anchor': 'middle', fill: 'currentColor' }, i + 1 + '月'));
-      for (const [key, dx, color] of [['opened', -14, 'var(--ov-teal)'], ['closed', 1, 'var(--ov-blue)']]) {
-        const h = g[key] * 130 / peak;
-        const rect = svg('rect', { x: x + dx, y: 154 - h, width: 13, height: h || 1, rx: 2, fill: color });
-        rect.append(svg('title', {}, g.month + (dx < 0 ? ' 新收 ' : ' 结案 ') + g[key]));
+      const cx = left + step * (i + 0.5);
+      chart.append(svg('text', { x: cx, y: 192, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 11.5 }, i + 1 + '月'));
+      const pair = [
+        ['opened', -12, 'var(--ov-teal)', '新收'],
+        ['closed', 2, 'var(--ov-blue)', '结案'],
+      ];
+      for (const [field, dx, color, label] of pair) {
+        const val = g[field];
+        if (!val) continue;
+        const h = Math.max(4, val * height / peak);
+        const rect = svg('rect', { x: cx + dx, y: bottom - h, width: 11, height: h, rx: 3, fill: color, class: 'ov-trend-bar' });
+        const tip = g.month + ' ' + label + ' ' + val + ' 件' +
+          (field === 'opened' && BigInt(g.claim_fen) > 0n ? '（标的 ' + compactMoney(g.claim_fen) + '）' : '');
+        rect.append(svg('title', {}, tip));
         chart.append(rect);
-        if (h) chart.append(svg('text', { x: x + dx + 6, y: 149 - h, 'text-anchor': 'middle', fill: 'currentColor' }, g[key]));
+        chart.append(svg('text', { x: cx + dx + 5.5, y: bottom - h - 5, 'text-anchor': 'middle', fill: 'currentColor', 'font-size': 11, 'font-weight': 600 }, val));
       }
     });
-    box.append(chart, node('small', '', '绿色 · 新收　　蓝色 · 结案'));
+    box.append(chart);
   }
+
   function detail(c) {
     const dialog = node('dialog', 'ov-detail');
     const close = button('关闭', () => dialog.close());
@@ -144,7 +275,11 @@ export function renderOverview(data, model, live) {
     header.append(node('h2', 'ov-title', c.name), close);
     const grid = node('dl');
     for (const [key, label] of Object.entries(columns)) {
-      if (key !== 'name') grid.append(node('dt', '', label), node('dd', '', display(key, c[key]) || '—'));
+      if (key === 'name') continue;
+      const val = key.endsWith('_fen')
+        ? (c[key] == null ? '—' : exactMoney(c[key]))
+        : (display(key, c[key]) || '—');
+      grid.append(node('dt', '', label), node('dd', '', val));
     }
     const tools = node('div', 'ov-row');
     const list = node('ol');
@@ -179,15 +314,16 @@ export function renderOverview(data, model, live) {
     root.append(dialog);
     dialog.showModal();
   }
+
   function table(rows) {
     const keys = ['name', 'case_no', 'risk_level', 'status', 'next_due', 'claim_amount_fen', 'exposure_amount_fen',
       'subsidiary', 'department', 'case_type', 'stage', 'inhouse_lead', 'law_firm', 'accepted_at', 'closed_on',
       'award_amount_fen', 'settled_amount_fen', 'lawyer_fee_payable_fen', 'expense_total_fen'];
     const wrap = node('div', 'ov-scroll');
-    const table = node('table'), head = node('thead'), tr = node('tr'), body = node('tbody');
+    const tbl = node('table'), head = node('thead'), tr = node('tr'), body = node('tbody');
     for (const key of keys) {
-      const th = node('th');
-      th.append(button(columns[key] + (order === key ? direction === 1 ? ' ▲' : ' ▼' : ''), () => {
+      const th = node('th', key.endsWith('_fen') ? 'ov-num' : '');
+      th.append(button(columns[key] + (order === key ? (direction === 1 ? ' ▲' : ' ▼') : ''), () => {
         direction = order === key ? -direction : 1;
         order = key;
         const left = wrap.scrollLeft;
@@ -202,7 +338,8 @@ export function renderOverview(data, model, live) {
       const x = a[order], y = b[order];
       const blank = v => v === null || v === '';
       if (blank(x) || blank(y)) return Number(blank(x)) - Number(blank(y));
-      const cmp = order.endsWith('_fen') ? Number(BigInt(x) - BigInt(y))
+      const cmp = order.endsWith('_fen')
+        ? (BigInt(x) < BigInt(y) ? -1 : BigInt(x) > BigInt(y) ? 1 : 0)
         : display(order, x).localeCompare(display(order, y), 'zh', { numeric: true });
       return cmp * direction;
     });
@@ -212,16 +349,51 @@ export function renderOverview(data, model, live) {
       row.onclick = () => live ? live.open(c.id) : detail(c);
       row.onkeydown = e => { if (e.key === 'Enter') row.click(); };
       for (const key of keys) {
-        const warn = key === 'risk_level' && c[key] === 'major' || key === 'next_due' && c[key] && c[key] < data.today;
-        row.append(node('td', warn ? 'ov-warn' : '', display(key, c[key]) || '—'));
+        const isNum = key.endsWith('_fen');
+        const td = node('td', isNum ? 'ov-num' : '');
+        if (key === 'risk_level') {
+          td.append(node('span', 'ov-badge ov-risk-' + c.risk_level, display(key, c[key])));
+        } else if (key === 'status') {
+          td.append(node('span', 'ov-badge ov-status-' + c.status, display(key, c[key])));
+        } else if (key === 'next_due' && c[key] && c[key] < data.today) {
+          td.append(node('span', 'ov-badge ov-overdue', c[key] + ' 逾期'));
+        } else if (isNum) {
+          td.textContent = c[key] == null ? '—' : exactYuan(c[key]);
+        } else {
+          td.textContent = display(key, c[key]) || '—';
+        }
+        row.append(td);
       }
       body.append(row);
     }
-    table.append(head, body);
-    wrap.append(table);
-    ledger.replaceChildren(node('h2', '', '案件台账　' + rows.length + ' 件'), wrap);
-    if (!rows.length) ledger.append(node('p', '', '没有符合条件的案件，请调整筛选条件。'));
+    tbl.append(head, body);
+    wrap.append(tbl);
+    const ledgerHead = node('div', 'ov-panel-head');
+    ledgerHead.append(
+      node('h2', '', '案件台账 · ' + rows.length + ' 件'),
+      node('small', '', live ? '点击任意案件行进入详情页' : '点击任意案件行查看详情与办案时间线'),
+    );
+    ledger.replaceChildren(ledgerHead, wrap);
+    if (!rows.length) ledger.append(node('p', 'ov-empty', '没有符合条件的案件，请调整筛选条件。'));
   }
+
+  function makeCard({ label, value, caption, titleText, tone = '', meter = null, meterTone = '' }) {
+    const card = node('section', 'ov-kpi' + (tone ? ' ov-kpi-' + tone : ''));
+    card.append(node('span', 'ov-kpi-label', label));
+    const strong = node('strong', 'ov-kpi-val', String(value));
+    if (titleText) strong.title = titleText;
+    card.append(strong);
+    if (meter != null) {
+      const barWrap = node('div', 'ov-meter');
+      const fill = node('i', 'ov-meter-fill' + (meterTone ? ' ov-tone-' + meterTone : ''));
+      fill.style.width = Math.max(0, Math.min(100, meter)) + '%';
+      barWrap.append(fill);
+      card.append(barWrap);
+    }
+    card.append(node('small', 'ov-kpi-sub', caption));
+    return card;
+  }
+
   function draw() {
     for (const [key, { select, values }] of controls) select.selectedIndex = values.indexOf(filters[key]) + 1;
     pills.replaceChildren(...Object.entries(filters).map(([key, value]) =>
@@ -229,35 +401,70 @@ export function renderOverview(data, model, live) {
     const rows = data.cases.filter(c => matches(c, filters));
     const year = filters.year || data.year;
     const { summary: s, charts: g } = aggregate(rows, year);
-    cards.replaceChildren();
-    const money = v => '¥' + model.yuan(v);
-    for (const [label, value, caption] of [
-      ['案件总数', s.total_cases, '在办 ' + s.active_cases + '　搁置 ' + s.shelved_cases + '　已结 ' + s.closed_cases],
-      ['重大风险', s.major_risk_cases, '重要 ' + s.important_risk_cases + ' 件'],
-      ['诉讼标的额', money(s.total_claim_fen), '在办 ' + money(s.active_claim_fen)],
-      ['风险敞口', money(s.total_exposure_fen), '裁判或调解 ' + money(s.total_award_fen)],
-      ['已回款或赔付', money(s.total_settled_fen), '按登记金额合计'],
-      ['应付律师费', money(s.lawyer_fee_payable_fen), '已付 ' + money(s.lawyer_fee_paid_fen) + '　未付 ' + money(s.lawyer_fee_unpaid_fen)],
-      ['案件费用', money(s.expense_total_fen), '已付 ' + money(s.expense_paid_fen) + '　未付 ' + money(s.expense_unpaid_fen)],
-      ['期限达标率', s.deadline_compliance_rate == null ? '—' : s.deadline_compliance_rate + '%',
-        '按期 ' + s.deadlines_on_time + '　超期 ' + s.deadlines_overdue],
-    ]) {
-      const card = node('section');
-      card.append(node('span', '', label), node('strong', label === '重大风险' && value ? 'ov-warn' : '', value), node('small', '', caption));
-      cards.append(card);
-    }
+    const feePaidPct = ratioPct(s.lawyer_fee_paid_fen, s.lawyer_fee_payable_fen);
+    const expPaidPct = ratioPct(s.expense_paid_fen, s.expense_total_fen);
+    const settledRatio = ratioPct(s.total_settled_fen, s.total_award_fen);
+    const compRate = s.deadline_compliance_rate;
+    const compTone = compRate == null ? '' : compRate >= 90 ? 'ok' : compRate >= 70 ? 'amber' : 'danger';
+
+    cards.replaceChildren(
+      makeCard({
+        label: '案件总数', value: s.total_cases + ' 件', tone: 'teal',
+        caption: '在办 ' + s.active_cases + '　·　已结 ' + s.closed_cases + '　·　搁置 ' + s.shelved_cases,
+      }),
+      makeCard({
+        label: '重大风险', value: s.major_risk_cases + ' 件',
+        tone: s.major_risk_cases ? 'danger' : '',
+        caption: '重要风险 ' + s.important_risk_cases + ' 件　·　一般 ' + (s.total_cases - s.major_risk_cases - s.important_risk_cases) + ' 件',
+      }),
+      makeCard({
+        label: '诉讼标的额', value: compactMoney(s.total_claim_fen), tone: 'blue',
+        titleText: '精确金额：' + exactMoney(s.total_claim_fen) + '（在办 ' + exactMoney(s.active_claim_fen) + '）',
+        caption: '在办标的 ' + compactMoney(s.active_claim_fen),
+      }),
+      makeCard({
+        label: '风险敞口', value: compactMoney(s.total_exposure_fen),
+        tone: BigInt(s.total_exposure_fen) > 0n ? 'amber' : '',
+        titleText: '精确敞口：' + exactMoney(s.total_exposure_fen) + '（裁判/调解 ' + exactMoney(s.total_award_fen) + '）',
+        caption: '裁判 / 调解额 ' + compactMoney(s.total_award_fen),
+      }),
+      makeCard({
+        label: '已回款或赔付', value: compactMoney(s.total_settled_fen), tone: 'ok',
+        titleText: '精确金额：' + exactMoney(s.total_settled_fen),
+        caption: settledRatio != null ? '占裁判 / 调解额 ' + settledRatio + '%' : '按登记金额合计',
+      }),
+      makeCard({
+        label: '应付律师费', value: compactMoney(s.lawyer_fee_payable_fen),
+        titleText: '应付 ' + exactMoney(s.lawyer_fee_payable_fen) + ' / 已付 ' + exactMoney(s.lawyer_fee_paid_fen) + ' / 未付 ' + exactMoney(s.lawyer_fee_unpaid_fen),
+        meter: feePaidPct, meterTone: 'teal',
+        caption: '已付 ' + compactMoney(s.lawyer_fee_paid_fen) + ' · 未付 ' + compactMoney(s.lawyer_fee_unpaid_fen),
+      }),
+      makeCard({
+        label: '案件费用', value: compactMoney(s.expense_total_fen),
+        titleText: '合计 ' + exactMoney(s.expense_total_fen) + ' / 已付 ' + exactMoney(s.expense_paid_fen) + ' / 未付 ' + exactMoney(s.expense_unpaid_fen),
+        meter: expPaidPct, meterTone: 'blue',
+        caption: '已付 ' + compactMoney(s.expense_paid_fen) + ' · 未付 ' + compactMoney(s.expense_unpaid_fen),
+      }),
+      makeCard({
+        label: '期限达标率', value: compRate == null ? '—' : compRate + '%',
+        tone: compTone, meter: compRate, meterTone: compTone || 'teal',
+        caption: '按期 ' + s.deadlines_on_time + '　·　超期 ' + s.deadlines_overdue + '（共 ' + s.deadlines_due_total + ' 项）',
+      }),
+    );
+
     charts.replaceChildren();
-    bars('分子公司　案件数 / 标的额', g.by_subsidiary, 'subsidiary', true);
-    charts.firstChild.append(node('small', '', '绿色 · 案件数　　蓝色 · 标的额　　各按本列最大值比较'));
-    const rings = panel('案件状态与风险等级');
-    rings.className = 'ov-rings';
-    ring(rings, '案件状态', g.by_status, 'status', ['var(--ov-teal)', '#d69a3b', 'var(--ov-blue)']);
-    ring(rings, '风险等级', g.by_risk, 'risk_level', ['#cf5051', '#d69a3b', 'var(--ov-teal)']);
+    bars('分子公司 · 案件数与标的额', g.by_subsidiary, 'subsidiary', { amounts: true, totalCases: s.total_cases });
+    const rings = panel('案件状态与风险等级', [['点击扇区或图例筛选', '']]);
+    rings.classList.add('ov-rings-panel');
+    const ringsBody = node('div', 'ov-rings');
+    ring(ringsBody, '案件状态', g.by_status, 'status', ['var(--ov-teal)', 'var(--ov-amber)', 'var(--ov-blue)']);
+    ring(ringsBody, '风险等级', g.by_risk, 'risk_level', ['var(--ov-red)', 'var(--ov-amber)', 'var(--ov-teal)']);
+    rings.append(ringsBody);
     trend(g.monthly_trend, year);
-    bars('所属部门', g.by_department, 'department');
-    bars('案件类型', g.by_type, 'case_type');
-    bars('企业法务工作量', g.by_inhouse_lead, 'inhouse_lead');
-    bars('代理律所工作量', g.by_law_firm, 'law_firm');
+    bars('所属部门分布', g.by_department, 'department', { color: 'var(--ov-teal)', totalCases: s.total_cases });
+    bars('案件类型分布', g.by_type, 'case_type', { color: 'var(--ov-blue)', totalCases: s.total_cases });
+    bars('企业法务工作量', g.by_inhouse_lead, 'inhouse_lead', { color: 'var(--ov-cyan)', totalCases: s.total_cases });
+    bars('代理律所工作量', g.by_law_firm, 'law_firm', { color: 'var(--ov-indigo)', totalCases: s.total_cases });
     table(rows);
   }
   draw();

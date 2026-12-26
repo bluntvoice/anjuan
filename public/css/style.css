@@ -31,10 +31,9 @@
 
 /* ── A-0 原料：字体栈 + 骨架尺度（皮肤禁改） ── */
 :root {
-  /* v5.5 起自托管思源家族打头（css/fonts.css，可变字重全档 100-900，所有设备渲染一致）；
-     系统字体只作切片加载间隙与极端离线时的回退。回退链上字重 >700 有 ¥ 玻璃字风险（v5.4 教训）。 */
-  --sans: "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "MiSans", "Noto Sans CJK SC", "Helvetica Neue", "Segoe UI", "Microsoft YaHei", sans-serif;
-  --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Noto Sans SC", "PingFang SC", monospace;
+  /* 自托管霞鹜新晰黑＋打头（css/fonts.css，与 In Line 保持一致）；思源黑体切片与系统字体作回退。 */
+  --sans: "LXGW Neo XiHei Plus", "霞鹜新晰黑＋", "Noto Sans SC", -apple-system, BlinkMacSystemFont, "PingFang SC", "MiSans", "Noto Sans CJK SC", "Helvetica Neue", "Segoe UI", "Microsoft YaHei", sans-serif;
+  --mono: "SF Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "LXGW Neo XiHei Plus", "霞鹜新晰黑＋", "Noto Sans SC", "PingFang SC", monospace;
   --serif: "Noto Serif SC", "Songti SC", "STSong", "Noto Serif CJK SC", "Times New Roman", "SimSun", serif;
 
   --h-top: 48px;      /* 顶栏高 */

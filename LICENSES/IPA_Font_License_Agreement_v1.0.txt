@@ -1,0 +1,61 @@
+IPA Font License Agreement v1.0
+
+The Licensor provides the Licensed Program (as defined in Article 1 below)
+under the terms of this license agreement ("Agreement"). Any use,
+reproduction or distribution of the Licensed Program, or any exercise of
+rights under this Agreement by a Recipient (as defined in Article 1 below)
+constitutes the Recipient's acceptance of this Agreement.
+
+Article 1 (Definitions)
+1. "Digital Font Program" shall mean a computer program containing, or used
+   to render or display fonts.
+2. "Licensed Program" shall mean a Digital Font Program licensed by the
+   Licensor under this Agreement.
+3. "Derived Program" shall mean a Digital Font Program created as a result
+   of a modification, addition, deletion, replacement or any other
+   adaptation to or of a part or all of the Licensed Program, and includes
+   a case where a Digital Font Program newly created by retrieving font
+   information from a part or all of the Licensed Program or Embedded Fonts
+   from a Digital Document File with or without modification of the
+   retrieved font information.
+4. "Digital Content" shall mean products provided to end users in the form
+   of digital data, including video content, motion and/or still pictures,
+   TV programs or other broadcasting content and products consisting of
+   character text, pictures, photographic images, graphic symbols and/or
+   the like.
+5. "Digital Document File" shall mean a PDF file or other Digital Content
+   created by various software programs in which a part or all of the
+   Licensed Program becomes embedded or contained in the file for the
+   display of the font.
+6. "Computer" shall include a server in this Agreement.
+7. "Embedded Fonts" shall mean a Digital Font Program embedded in a Digital
+   Document File.
+8. "Licensor" shall mean Information-technology Promotion Agency, Japan.
+9. "Recipient" shall mean an individual or a legal entity who uses,
+   reproduces or distributes the Licensed Program or exercises any other
+   rights under this Agreement.
+
+Article 2 (Grant of License)
+The Licensor grants to the Recipient a non-exclusive and royalty-free
+license to use, reproduce and distribute the Licensed Program and to create,
+use, reproduce and distribute a Derived Program, subject to the terms and
+conditions set forth in this Agreement.
+
+Article 3 (Conditions of Use)
+1. The Recipient may use the Licensed Program for any purpose, including
+   commercial use, subject to this Agreement.
+2. When distributing the Licensed Program unmodified, the Recipient must
+   attach a copy of this Agreement and the accompanying documentation.
+3. When creating and distributing a Derived Program, the Recipient must:
+   (a) give the Derived Program a different font name from the Licensed
+       Program;
+   (b) attach a copy of this Agreement and indicate the modifications made;
+   (c) provide a mechanism to restore the Licensed Program if requested, or
+       make the Derived Program available under this Agreement.
+
+Article 4 (No Warranty & Limitation of Liability)
+The Licensed Program is provided "AS IS" without warranty of any kind,
+either express or implied. In no event shall the Licensor be liable for any
+damages arising out of the use or inability to use the Licensed Program.
+
+Official full text: https://opensource.org/licenses/IPA/

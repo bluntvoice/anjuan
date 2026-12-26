@@ -1,86 +1,272 @@
 .offline {
-  --ink:#162b38; --muted:#516779; --surface-solid:#fff; --rule:#d6e1e6; --line:#e8eef2;
-  margin:0; background:#f1f5f7; font:14px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;
+  --ink:#142530; --muted:#566a78; --surface-solid:#ffffff; --rule:#d8e2e8; --line:#ebf0f4;
+  margin:0; background:#f2f5f8;
+  font:14px/1.55 "LXGW Neo XiHei Plus","霞鹜新晰黑＋","PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
 }
-.offline #overview {max-width:1440px; margin:auto; padding:clamp(14px,3vw,44px)}
-#overview {--ov-teal:var(--chart-1,#087963); --ov-blue:var(--chart-3,#528bd1); color:var(--ink); font-variant-numeric:tabular-nums}
+.offline #overview {max-width:1460px; margin:auto; padding:clamp(16px,2.8vw,36px)}
+#overview {
+  --ov-teal:var(--chart-1,#0d8a72);
+  --ov-blue:var(--chart-3,#3b76d1);
+  --ov-cyan:var(--chart-2,#1f91a8);
+  --ov-indigo:#5a6fd6;
+  --ov-amber:var(--amber,#d48a29);
+  --ov-red:var(--red,#cf474b);
+  --ov-track:rgba(125,148,162,.16);
+  --ov-grid:rgba(125,148,162,.24);
+  --ov-card-sh:0 1px 2px rgba(15,32,45,.04), 0 6px 18px -12px rgba(15,32,45,.08);
+  color:var(--ink); font-variant-numeric:tabular-nums;
+}
+[data-skin="jade"] #overview {
+  --ov-track:rgba(190,240,214,.10);
+  --ov-grid:rgba(190,240,214,.14);
+  --ov-indigo:#7d95f0;
+  --ov-card-sh:0 2px 12px rgba(0,0,0,.28);
+}
 #overview * {box-sizing:border-box}
-#overview h1,#overview h2,#overview h3,#overview dd {margin:0}
-#overview h1 {font-size:28px;letter-spacing:.04em}
-#overview h2 {font-size:16px;margin-bottom:14px}
-#overview h3 {font-size:15px}
-#overview small,#overview .ov-caption,#overview dt {font-size:13px;color:var(--muted)}
+#overview h1,#overview h2,#overview h3,#overview dd,#overview p {margin:0}
+#overview h1 {font-size:26px;font-weight:700;letter-spacing:.02em;line-height:1.25}
+#overview h2 {font-size:15.5px;font-weight:700;letter-spacing:.01em}
+#overview h3 {font-size:14.5px;font-weight:600}
+#overview small,#overview .ov-caption,#overview dt {font-size:12.5px;color:var(--muted)}
 #overview .ov-row {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#overview .ov-title {flex:1 1 280px}
+
+/* 顶栏 */
+#overview .ov-header {display:flex;gap:14px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap;margin-bottom:18px}
+#overview .ov-title {display:grid;gap:6px;min-width:260px}
+#overview .ov-meta-row {display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+#overview .ov-meta-chip {
+  padding:2px 9px;border-radius:999px;font-weight:600;color:var(--ov-teal);
+  background:color-mix(in srgb,var(--ov-teal) 12%,transparent);
+}
+#overview .ov-meta-mode {
+  padding:2px 8px;border-radius:999px;
+  background:color-mix(in srgb,var(--ov-blue) 11%,transparent);color:var(--ov-blue);font-weight:500;
+}
+#overview .ov-meta-sep {opacity:.45}
+#overview .ov-actions {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#overview .ov-export-scope {
+  margin-bottom:12px;padding:8px 12px;border-radius:8px;font-size:13px;
+  background:color-mix(in srgb,var(--ov-teal) 9%,transparent);color:var(--ink);
+}
+
+/* 控件 */
 #overview :is(button,input,select) {
-  background:var(--surface-solid);color:var(--ink);border:1px solid var(--rule);border-radius:6px;
-  font:inherit; padding:7px 11px;min-height:36px;max-width:100%;cursor:pointer
+  background:var(--surface-solid);color:var(--ink);border:1px solid var(--rule);border-radius:8px;
+  font:inherit;padding:7px 11px;min-height:36px;max-width:100%;cursor:pointer;
+  transition:border-color .14s,background-color .14s,color .14s,box-shadow .14s;
 }
 #overview :focus-visible {outline:2px solid var(--ov-blue);outline-offset:1px}
 #overview button:hover,#overview button[aria-pressed=true] {border-color:var(--ov-teal);color:var(--ov-teal)}
-#overview button.ov-primary {background:#086854;color:white}
+#overview button.ov-primary {background:var(--ov-teal);border-color:var(--ov-teal);color:#fff;font-weight:600}
+#overview button.ov-primary:hover {filter:brightness(1.06);color:#fff}
 #overview.page {padding-top:20px}
-#overview .ov-filters {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:22px 0 12px}
+
+/* 筛选条 */
+#overview .ov-filters {
+  display:grid;gap:8px;grid-template-columns:repeat(6,minmax(0,1fr));
+  margin:0 0 12px;padding:12px;border-radius:12px;
+  background:var(--surface-solid);border:1px solid var(--rule);box-shadow:var(--ov-card-sh);
+}
 #overview .ov-filters input {grid-column:span 2;cursor:text}
 #overview .ov-filters select {min-width:0;width:100%}
-#overview .ov-pills button {font-size:13px;border-radius:22px;color:var(--ov-teal);margin-bottom:10px}
-#overview :is(.ov-cards,.ov-charts) {display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
-#overview .ov-charts {grid-template-columns:repeat(6,minmax(0,1fr))}
-#overview section {background:var(--surface-solid);border:1px solid var(--rule);border-radius:10px;padding:18px;min-width:0}
+#overview .ov-filters .ov-reset {font-weight:500;color:var(--muted)}
+#overview .ov-pills {margin-bottom:10px}
+#overview .ov-pills:empty {display:none}
+#overview .ov-pills button {
+  font-size:12.5px;border-radius:999px;padding:4px 12px;min-height:30px;
+  background:color-mix(in srgb,var(--ov-teal) 10%,transparent);border-color:color-mix(in srgb,var(--ov-teal) 32%,transparent);
+  color:var(--ov-teal);font-weight:500;
+}
+
+/* KPI 卡片网格 */
+#overview .ov-cards {display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:10px}
+#overview section.ov-kpi {
+  position:relative;display:grid;align-content:start;gap:6px;padding:16px 18px 15px;
+  background:var(--surface-solid);border:1px solid var(--rule);border-radius:12px;
+  box-shadow:var(--ov-card-sh);overflow:hidden;min-width:0;
+}
+#overview section.ov-kpi::before {
+  content:"";position:absolute;inset:0 0 auto 0;height:3px;background:var(--ov-accent,transparent);
+}
+#overview .ov-kpi-teal {--ov-accent:var(--ov-teal)}
+#overview .ov-kpi-blue {--ov-accent:var(--ov-blue)}
+#overview .ov-kpi-ok {--ov-accent:var(--ov-teal)}
+#overview .ov-kpi-amber {--ov-accent:var(--ov-amber)}
+#overview .ov-kpi-danger {
+  --ov-accent:var(--ov-red);
+  background:color-mix(in srgb,var(--ov-red) 5%,var(--surface-solid));
+  border-color:color-mix(in srgb,var(--ov-red) 28%,var(--rule));
+}
+#overview .ov-kpi-label {font-size:12.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+#overview .ov-kpi-val {
+  font-size:clamp(20px,1.7vw,25px);font-weight:700;line-height:1.25;letter-spacing:-.015em;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+#overview .ov-kpi-danger .ov-kpi-val {color:var(--ov-red)}
+#overview .ov-kpi-amber .ov-kpi-val {color:var(--ov-amber)}
+#overview .ov-kpi-ok .ov-kpi-val {color:var(--ov-teal)}
+#overview .ov-kpi-sub {font-size:12px;color:var(--muted);line-height:1.4}
+#overview .ov-meter {height:5px;border-radius:999px;background:var(--ov-track);overflow:hidden;margin:2px 0}
+#overview .ov-meter-fill {display:block;height:100%;border-radius:999px;background:var(--ov-teal)}
+#overview .ov-tone-blue {background:var(--ov-blue)}
+#overview .ov-tone-amber {background:var(--ov-amber)}
+#overview .ov-tone-danger {background:var(--ov-red)}
+#overview .ov-tone-ok,#overview .ov-tone-teal {background:var(--ov-teal)}
+
+#overview .ov-caption {margin:2px 2px 14px;line-height:1.5}
+
+/* 图表面板网格 */
+#overview .ov-charts {display:grid;gap:14px;grid-template-columns:repeat(6,minmax(0,1fr))}
+#overview section.ov-panel,#overview section.ov-ledger {
+  background:var(--surface-solid);border:1px solid var(--rule);border-radius:12px;
+  padding:18px 20px;min-width:0;box-shadow:var(--ov-card-sh);
+}
 #overview .ov-charts section {grid-column:span 2}
 #overview .ov-charts section:nth-child(n+4) {grid-column:span 3}
-#overview .ov-cards section {display:grid;align-content:start;gap:5px;overflow-wrap:anywhere}
-#overview .ov-cards strong {font:600 clamp(18px,1.65vw,26px)/1.4 var(--mono,Consolas,monospace);letter-spacing:-.045em}
-#overview .ov-warn {color:var(--red,#bc3e42);font-weight:700}
-#overview .ov-bars {max-height:275px;overflow:auto}
-#overview button.ov-bar {display:grid;align-items:center;grid-template-columns:minmax(24%,1fr) 1.5fr auto;
-  width:100%;gap:10px;border-color:transparent;padding:7px 3px;text-align:left;overflow-wrap:anywhere}
-#overview .ov-bar:hover,#overview .ov-bar[aria-pressed=true] {background:var(--line)}
-#overview .ov-bar b {font-size:13px;font-weight:500;text-align:right}
-#overview .ov-bar svg {width:100%;height:22px}
-#overview .ov-rings {display:grid;grid-template-columns:1fr 1fr;gap:8px}
-#overview .ov-rings h2 {grid-column:1/-1}
-#overview .ov-ring {display:grid;gap:5px;justify-items:center;align-content:start}
-#overview .ov-ring svg {width:100%;max-width:150px}
-#overview .ov-ring button {width:100%;font-size:13px;padding:4px}
-#overview .ov-trend {width:100%;font-size:12px;margin:18px auto}
+#overview .ov-panel-head {
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  margin-bottom:14px;padding-bottom:10px;border-bottom:1px solid var(--line);
+}
+#overview .ov-legend-inline {display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--muted)}
+#overview .ov-leg-item {display:inline-flex;align-items:center;gap:5px}
+#overview .ov-swatch {display:inline-block;width:9px;height:9px;border-radius:3px}
+
+/* 横向条形图 */
+#overview .ov-bars {display:grid;gap:6px;max-height:292px;overflow:auto;padding-right:2px}
+#overview button.ov-bar {
+  display:grid;gap:6px;width:100%;padding:8px 10px;border-radius:9px;
+  border:1px solid transparent;background:transparent;text-align:left;min-height:0;
+}
+#overview button.ov-bar:hover {background:var(--line);border-color:var(--rule);color:var(--ink)}
+#overview button.ov-bar[aria-pressed=true] {
+  background:color-mix(in srgb,var(--ov-teal) 10%,transparent);
+  border-color:var(--ov-teal);color:var(--ink);
+}
+#overview .ov-bar-head {display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
+#overview .ov-bar-label {font-size:13.5px;font-weight:500;color:var(--ink);min-width:0;overflow-wrap:anywhere}
+#overview .ov-bar-stat {display:inline-flex;align-items:baseline;gap:6px;flex:none;white-space:nowrap}
+#overview .ov-bar-stat b {font-size:13px;font-weight:700;color:var(--ink)}
+#overview .ov-bar-money {
+  font-size:12px;font-weight:600;color:var(--ov-blue);
+  padding:1px 7px;border-radius:999px;background:color-mix(in srgb,var(--ov-blue) 11%,transparent);
+}
+#overview .ov-bar svg {display:block;width:100%}
+#overview .ov-bar svg.ov-bar-svg {height:10px}
+#overview .ov-bar svg.ov-bar-svg-dual {height:22px}
+#overview .ov-empty {padding:20px 8px;text-align:center;color:var(--muted);font-size:13px}
+
+/* 双环形图 */
+#overview .ov-rings {display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+#overview .ov-ring {display:grid;gap:10px;justify-items:center;align-content:start}
+#overview .ov-ring svg {width:100%;max-width:142px}
+#overview .ov-arc {cursor:pointer;transition:opacity .15s,stroke-width .15s}
+#overview .ov-arc:hover {opacity:.82;stroke-width:17}
+#overview .ov-ring-legend {display:grid;gap:5px;width:100%}
+#overview button.ov-ring-item {
+  display:grid;grid-template-columns:auto 1fr auto auto;align-items:center;gap:6px;
+  width:100%;padding:5px 8px;min-height:30px;border-radius:7px;font-size:12.5px;
+  border-color:transparent;background:var(--line);text-align:left;
+}
+#overview button.ov-ring-item.is-zero {opacity:.52}
+#overview button.ov-ring-item:hover {border-color:var(--rule);color:var(--ink)}
+#overview button.ov-ring-item[aria-pressed=true] {
+  border-color:var(--ov-teal);
+  background:color-mix(in srgb,var(--ov-teal) 12%,transparent);
+  color:var(--ink);
+}
+#overview .ov-dot {display:inline-block;width:8px;height:8px;border-radius:50%}
+#overview .ov-ring-label {color:var(--ink);font-weight:500}
+#overview .ov-ring-count {font-weight:700;color:var(--ink)}
+#overview .ov-ring-pct {font-size:11.5px;min-width:30px;text-align:right}
+
+/* 月度趋势图 */
+#overview .ov-trend {display:block;width:100%;height:auto;margin-top:4px}
+#overview .ov-trend-bar {transition:opacity .15s}
+#overview .ov-trend-bar:hover {opacity:.82}
+
+/* 台账表格 */
 #overview .ov-ledger {margin-top:14px}
-#overview .ov-scroll {overflow:auto;max-height:70vh}
-#overview table {width:100%;white-space:nowrap;border-spacing:0;font-size:14px;text-align:left}
-#overview th {position:sticky;top:0;z-index:2;background:var(--surface-solid)}
-#overview th button {width:100%;text-align:left;border:none;color:var(--muted);border-radius:0}
-#overview td {padding:12px;border-bottom:1px solid var(--line)}
-#overview tr {cursor:pointer}
-#overview td:first-child {position:sticky;left:0;background:var(--surface-solid);min-width:180px;max-width:300px;white-space:normal;overflow-wrap:anywhere;font-weight:600}
-#overview tbody tr:hover td {background:var(--line);color:var(--ov-teal)}
-#overview .ov-detail {margin:0 0 0 auto;width:min(760px,100%);height:100dvh;max-height:none;max-width:none;border:0;
-  color:inherit;background:var(--surface-solid);padding:0 24px 32px;overflow-wrap:anywhere}
+#overview .ov-scroll {overflow:auto;max-height:70vh;border:1px solid var(--line);border-radius:8px}
+#overview table {width:100%;white-space:nowrap;border-spacing:0;font-size:13.5px;text-align:left}
+#overview th {position:sticky;top:0;z-index:2;background:var(--surface-solid);border-bottom:1px solid var(--rule)}
+#overview th button {
+  width:100%;text-align:left;border:none;border-radius:0;padding:10px 12px;min-height:36px;
+  font-size:12.5px;font-weight:600;color:var(--muted);background:transparent;
+}
+#overview th.ov-num button {text-align:right}
+#overview td {padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:middle}
+#overview td.ov-num {text-align:right;font-variant-numeric:tabular-nums;font-weight:500}
+#overview tbody tr {cursor:pointer;transition:background-color .12s}
+#overview td:first-child {
+  position:sticky;left:0;z-index:1;background:var(--surface-solid);
+  min-width:200px;max-width:300px;white-space:normal;overflow-wrap:anywhere;font-weight:600;
+}
+#overview tbody tr:hover td {background:var(--line)}
+#overview tbody tr:hover td:first-child {color:var(--ov-teal)}
+
+/* 状态与风险徽章 */
+#overview .ov-badge {
+  display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;
+  font-size:12px;font-weight:600;line-height:1.4;white-space:nowrap;
+}
+#overview .ov-risk-major,#overview .ov-overdue {
+  color:var(--ov-red);background:color-mix(in srgb,var(--ov-red) 14%,transparent);
+}
+#overview .ov-risk-important {
+  color:var(--ov-amber);background:color-mix(in srgb,var(--ov-amber) 15%,transparent);
+}
+#overview .ov-risk-normal {
+  color:var(--muted);background:var(--ov-track);
+}
+#overview .ov-status-active {
+  color:var(--ov-teal);background:color-mix(in srgb,var(--ov-teal) 14%,transparent);
+}
+#overview .ov-status-closed {
+  color:var(--ov-blue);background:color-mix(in srgb,var(--ov-blue) 13%,transparent);
+}
+#overview .ov-status-shelved {
+  color:var(--ov-amber);background:color-mix(in srgb,var(--ov-amber) 14%,transparent);
+}
+
+/* 离线案件详情抽屉 */
+#overview .ov-detail {
+  margin:0 0 0 auto;width:min(760px,100%);height:100dvh;max-height:none;max-width:none;border:0;
+  color:inherit;background:var(--surface-solid);padding:0 24px 32px;overflow-wrap:anywhere;
+}
 #overview .ov-detail::backdrop {background:#0d233988}
 #overview .ov-detail header {position:sticky;top:0;background:var(--surface-solid);padding:18px 0;border-bottom:1px solid var(--rule)}
-#overview .ov-detail dl {display:grid;grid-template-columns:auto 1fr auto 1fr;gap:12px;padding-block:14px}
+#overview .ov-detail dl {display:grid;grid-template-columns:auto 1fr auto 1fr;gap:10px 14px;padding-block:14px}
 #overview .ov-detail :is(dd,li) {white-space:pre-wrap}
 #overview .ov-detail ol {padding-left:15px}
 #overview .ov-detail li {padding:4px 14px 18px;border-left:2px solid var(--rule);list-style:none}
-#overview .ov-detail li::before {content:"";display:inline-block;background:var(--ov-teal);width:10px;height:10px;border-radius:50%;margin:0 10px 0 -20px}
-@media (max-width:1050px) {
+#overview .ov-detail li::before {
+  content:"";display:inline-block;background:var(--ov-teal);width:10px;height:10px;
+  border-radius:50%;margin:0 10px 0 -20px;
+}
+
+@media (max-width:1100px) {
   #overview .ov-filters {grid-template-columns:repeat(4,minmax(0,1fr))}
-  #overview :is(.ov-cards,.ov-charts) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #overview .ov-cards {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #overview .ov-charts {grid-template-columns:repeat(2,minmax(0,1fr))}
   #overview .ov-charts section:nth-child(n) {grid-column:span 1}
   #overview .ov-charts section:first-child {grid-column:1/-1}
 }
 @media (max-width:720px) {
   #overview .ov-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
   #overview .ov-charts {display:block}
-  #overview section {padding:12px;margin-bottom:8px}
+  #overview section.ov-panel,#overview section.ov-ledger {padding:14px;margin-bottom:10px}
+  #overview .ov-rings {grid-template-columns:1fr}
   #overview .ov-detail dl {grid-template-columns:auto 1fr}
-  #overview .ov-bar b {max-width:110px}
 }
 @media print {
   @page {size:landscape;margin:10mm}
-  #overview {--ink:#111;--muted:#333;--surface-solid:white;--ov-teal:#087963;print-color-adjust:exact}
-  body.offline {background:white}
-  .topnav,#overview .ov-filters,#overview header button {display:none}
-  #overview section {break-inside:avoid;padding:8px}
+  #overview {
+    --ink:#111;--muted:#444;--surface-solid:#fff;--ov-teal:#0d8a72;--ov-blue:#3b76d1;
+    --ov-card-sh:none;print-color-adjust:exact;
+  }
+  body.offline {background:#fff}
+  .topnav,#overview .ov-filters,#overview .ov-actions {display:none}
+  #overview section {break-inside:avoid;padding:10px;box-shadow:none}
   #overview .ov-ledger {break-inside:auto}
   #overview .ov-charts {grid-template-columns:repeat(6,minmax(0,1fr))}
   #overview .ov-charts section:nth-child(n) {grid-column:span 2}
@@ -88,6 +274,6 @@
   #overview .ov-cards {grid-template-columns:repeat(4,minmax(0,1fr))}
   #overview :is(.ov-scroll,.ov-bars) {max-height:none;overflow:visible}
   #overview table {table-layout:fixed;white-space:normal;overflow-wrap:anywhere;font-size:8pt}
-  #overview :is(td,th,th button,td:first-child) {position:static;min-width:0;padding:2px}
+  #overview :is(td,th,th button,td:first-child) {position:static;min-width:0;padding:3px}
   #overview tr {break-inside:avoid}
 }

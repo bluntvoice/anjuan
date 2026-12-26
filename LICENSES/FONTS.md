@@ -1,8 +1,16 @@
 # Bundled font attribution
 
-The files under `public/assets/fonts/` are self-hosted WOFF2 subsets served by
-`public/css/fonts.css`. They were obtained through the Google Fonts CSS API and
-remain licensed separately from the application source code.
+The files under `public/assets/fonts/` are self-hosted font assets served by
+`public/css/fonts.css` (and `electron/onboarding.html`). They remain licensed
+separately from the application source code.
+
+## LXGW Neo XiHei Plus (霞鹜新晰黑＋)
+
+- Family: LXGW Neo XiHei Plus (`霞鹜新晰黑＋`)
+- Bundled file: `public/assets/fonts/LXGWNeoXiHeiPlus.ttf` (unmodified v1.302; SHA-256 `C2AFB28EF471E88145CB2F2EF7123593D194127F904B3C6E9924D0AA656E1B55`)
+- Upstream: <https://github.com/lxgw/LxgwNeoXiHei>
+- Copyright notice: Copyright(c) 2021-2026 LXGW; Information-technology Promotion Agency, Japan (IPA), 2003-2019.
+- License: IPA Font License Agreement v1.0; see [IPA_Font_License_Agreement_v1.0.txt](IPA_Font_License_Agreement_v1.0.txt) and <https://opensource.org/licenses/IPA/>
 
 ## Noto Sans SC
 

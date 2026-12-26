@@ -1,3 +1,12 @@
+/* 自托管主界面字体：霞鹜新晰黑＋（LXGW Neo XiHei Plus v1.302，IPA Font License v1.0，与 In Line 保持一致）。
+   声明单一字重 400，确保 Chromium/Electron 在粗体场景自动合成字重；思源黑体/思源宋体切片保留作回退与衬线数字。 */
+@font-face {
+  font-family: 'LXGW Neo XiHei Plus';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/assets/fonts/LXGWNeoXiHeiPlus.ttf) format('truetype');
+}
 /* 自托管思源家族（Google Fonts 切片版，OFL 协议）：
    Noto Sans SC = 思源黑体（可变字重 100-900），Noto Serif SC = 思源宋体（200-900）。
    unicode-range 切片 = 浏览器只下载页面实际用到的字块（每片 ~10-120KB），非整包。

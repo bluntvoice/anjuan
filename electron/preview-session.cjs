@@ -21,7 +21,7 @@ function lock(object, name) {
 
 function createSessionGuard(appRoot) {
   const local = ['electron/onboarding.html', 'electron/onboarding.js', 'public/js/password-policy.js',
-    'public/assets/anjian-icon.png'].map(file => pathToFileURL(path.join(appRoot, file)).href);
+    'public/assets/anjian-icon.png', 'public/assets/fonts/LXGWNeoXiHeiPlus.ttf'].map(file => pathToFileURL(path.join(appRoot, file)).href);
   const sessions = new WeakSet();
   const contents = new WeakSet();
   let port = null;

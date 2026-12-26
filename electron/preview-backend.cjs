@@ -2,7 +2,7 @@
 
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { check, validateSealedDirectory } = require('./preview-mode.cjs');
+const { APPROVED_ELECTRON, check, validateSealedDirectory } = require('./preview-mode.cjs');
 const { buildPreviewBackendEnv } = require('./backend-env');
 const { installNodeGuard } = require('./preview-node.cjs');
 
@@ -10,7 +10,7 @@ async function start() {
   const env = process.env;
   const nonce = env.ANJIAN_PREVIEW_NONCE;
   check(process.connected && process.platform === 'win32' && process.arch === 'x64'
-    && process.versions.electron === '43.8.1' && process.argv.length === 2
+    && process.versions.electron === APPROVED_ELECTRON && process.argv.length === 2
     && !process.execArgv.length && /^[0-9a-f]{32}$/.test(nonce), 'untrusted backend entry');
   const appRoot = path.resolve(__dirname, '..');
   const preview = validateSealedDirectory(appRoot, env.ANJIAN_PREVIEW_ROOT, env.ANJIAN_PREVIEW_RUN_ID,

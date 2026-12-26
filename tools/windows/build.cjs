@@ -87,11 +87,30 @@ config.win.icon = iconPath;
 const settings = path.join(out, 'builder.json');
 write('builder.json', config);
 
-function build(stage, flags, configPath) {
+function prepareDirectNsisDir(nsisVersion) {
+  if (process.env.ELECTRON_BUILDER_NSIS_DIR || !nsisVersion || nsisVersion === '0.0.0') return null;
+  const resolved = execFileSync(process.execPath, [
+    '-e',
+    "const { getMakeNsisPath } = require('app-builder-lib/out/toolsets/windows'); getMakeNsisPath(process.argv[1]).then(r => console.log(r.path));",
+    nsisVersion,
+  ], { cwd: root, encoding: 'utf8', windowsHide: true }).trim();
+  if (!resolved.toLowerCase().endsWith('.cmd')) return null;
+  const bundleRoot = path.dirname(resolved);
+  const windowsDir = path.join(bundleRoot, 'windows');
+  const makensisExe = path.join(windowsDir, 'Bin', 'makensis.exe');
+  if (!fs.existsSync(makensisExe)) return null;
+  const directDir = path.join(out, 'nsis-direct');
+  fs.cpSync(windowsDir, directDir, { recursive: true });
+  const elevateExe = path.join(bundleRoot, 'elevate.exe');
+  if (fs.existsSync(elevateExe)) fs.copyFileSync(elevateExe, path.join(directDir, 'elevate.exe'));
+  return directDir;
+}
+
+function build(stage, flags, configPath, extraEnv = {}) {
   const result = spawnSync(process.execPath, [
     path.join(root, 'node_modules/electron-builder/out/cli/cli.js'), ...flags,
     '--publish', 'never', '--config', configPath,
-  ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false' } });
+  ], { cwd: root, stdio: 'inherit', env: { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: 'false', ...extraEnv } });
   write(stage + '-exit.json', { exitCode: result.status, signal: result.signal, error: result.error?.code ?? null });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
@@ -119,7 +138,11 @@ if (!args.dir) {
   config.nsis.include = include;
   const installerSettings = path.join(out, 'installer-builder.json');
   write('installer-builder.json', config);
-  build('nsis', ['--win', 'nsis', '--x64', '--prepackaged', unpacked], installerSettings);
+  // Avoid cross-spawn@7.1.2 .cmd batch quote-doubling against nsis@1.2.1 makensis.cmd
+  // by invoking the verified NSIS 3.12 makensis.exe PE directly via ELECTRON_BUILDER_NSIS_DIR.
+  const directNsisDir = prepareDirectNsisDir(config.toolsets?.nsis);
+  build('nsis', ['--win', 'nsis', '--x64', '--prepackaged', unpacked], installerSettings,
+    directNsisDir ? { ELECTRON_BUILDER_NSIS_DIR: directNsisDir } : {});
 }
 const app = path.join(unpacked, 'resources', 'app');
 const inputs = ['server.js', 'src', 'public', 'rules', 'electron'].flatMap(name => {

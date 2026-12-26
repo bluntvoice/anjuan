@@ -6,6 +6,7 @@ const { createHash } = require('node:crypto');
 const { shouldRedirectTestUserData, TEST_USERDATA_ACK_SWITCH } = require('./backend-env');
 
 const SWITCH = 'anjian-preview';
+const APPROVED_ELECTRON = '43.10.1';
 const SEAL = 'electron/preview-seal.json';
 const MARKER = '.anjuan-wp0.json';
 const AUTOMATION = 'wp0-automation';
@@ -76,7 +77,7 @@ function readPreviewConfig(preview) {
 function validateSealedDirectory(appRoot, root, runId, { forWindow = false } = {}) {
   check(require(path.join(appRoot, 'package.json')).anjuanPreviewCandidate === true, 'not a preview candidate');
   const seal = readJson(path.join(appRoot, SEAL));
-  check(seal.version === 1 && seal.electron === '43.8.1' && idPattern.test(seal.runId)
+  check(seal.version === 1 && seal.electron === APPROVED_ELECTRON && idPattern.test(seal.runId)
     && seal.runId === runId && seal.root === root, 'preview seal mismatch');
   check(seal.purpose === (forWindow ? USER : AUTOMATION) && seal.gui === forWindow, 'preview purpose or GUI gate mismatch');
   check(Object.keys(seal.files || {}).sort().join('\n') === [...BOOT_FILES].sort().join('\n'), 'incomplete source seal');
@@ -114,7 +115,7 @@ function resolvePreviewLaunch({ appRoot, app, env, argv, forWindow = true, versi
   if (!candidate && !fs.existsSync(path.join(appRoot, SEAL)) && env.ANJIAN_PREVIEW === undefined
     && env.ANJIAN_PREVIEW_RUN_ID === undefined && !hasSwitch(SWITCH)) return null;
   check(candidate && app.isPackaged && process.platform === 'win32' && process.arch === 'x64'
-    && versions.electron === '43.8.1', 'unapproved runtime');
+    && versions.electron === APPROVED_ELECTRON, 'unapproved runtime');
   check(shouldRedirectTestUserData(env, hasSwitch) && env.ANJIAN_PREVIEW === '1' && hasSwitch(SWITCH), 'preview requires both launch gates');
   check(argv.length === 3 && argv.slice(1).sort().join(',') === ['--' + SWITCH, '--' + TEST_USERDATA_ACK_SWITCH].sort().join(','),
     'unexpected arguments (debugging is forbidden)');
@@ -136,5 +137,5 @@ function previewSystemEnv(preview) {
   };
 }
 
-module.exports = { SWITCH, SEAL, MARKER, AUTOMATION, USER, BOOT_FILES, check, checkPath, samePath, sha,
+module.exports = { SWITCH, APPROVED_ELECTRON, SEAL, MARKER, AUTOMATION, USER, BOOT_FILES, check, checkPath, samePath, sha,
   resolvePreviewLaunch, validateSealedDirectory, readPreviewConfig, previewSystemEnv };

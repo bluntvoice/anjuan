@@ -40,7 +40,7 @@ export function withCaseWrite(token, work, requestId) {
     activeActor = user.id;
     try {
       return withChangeContext({ actor: user.id, authenticatedUser: user, requestId }, () => {
-        const result = work(user.id);
+        const result = work(user.id, user);
         if (typeof result?.then === 'function') throw new TypeError('Case write must be synchronous');
         return result;
       });

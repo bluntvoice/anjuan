@@ -42,6 +42,7 @@ const suite = [
   'tools/phase4/test-data-transfer-faults.js',
   'tools/windows/test-desktop-backend.js',
   'tools/phase5/test-e2e-integration.js',
+  'tools/phase5/test-enterprise-case-scope.js',
 ];
 
 const electronExe = path.join(root, 'node_modules/electron/dist', process.platform === 'win32' ? 'electron.exe' : 'electron');

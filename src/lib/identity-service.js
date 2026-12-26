@@ -1,3 +1,5 @@
+import { identityError } from './identity-error.js';
+import { normalizeUserScope, recordCaseFieldOptions, userScopeFields } from './case-scope.js';
 import crypto from 'node:crypto';
 import passwordHash from './password-hash.cjs';
 import { newPasswordError } from '../../public/js/password-policy.js';
@@ -7,7 +9,7 @@ const SESSION_MS = 30 * 86400000;
 const ROLL_MS = 86400000;
 const ROLES = new Set(['admin', 'editor', 'viewer']);
 const DUMMY_HASH = passwordHash.hashPassword(crypto.randomBytes(32).toString('base64'));
-export function identityError(status, code, message) { return Object.assign(new Error(message), { status, code }); }
+export { identityError };
 export function normalizedUsername(input) {
   if (typeof input !== 'string' || !input.isWellFormed()) throw identityError(400, 'username_invalid', '用户名格式不正确');
   const username = input.trim().normalize('NFC');
@@ -21,6 +23,7 @@ export function assertNewPassword(value) {
 export function safeUser(row) {
   if (!row) return null;
   return Object.freeze({ id: row.id, username: row.username, display_name: row.display_name, role_key: row.role_key,
+    data_scope: row.data_scope || 'all', scope_subsidiary: row.scope_subsidiary ?? '', scope_department: row.scope_department ?? '',
     active: Boolean(row.active), version: row.version, session_version: row.session_version });
 }
 const tokenDigest = value => crypto.createHash('sha256').update(value, 'utf8').digest('hex');
@@ -44,9 +47,22 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
     if (admin && actor.role_key !== 'admin') throw identityError(403, 'forbidden', '仅管理员可管理账号');
     return actor;
   }
+  function saveScope(row, scope) {
+    // Standalone identity fixtures may still have only migration 001.
+    if (!Object.hasOwn(row, 'data_scope')) {
+      if (scope.data_scope === 'scoped') throw identityError(400, 'user_scope_invalid', '请先升级案件归属数据表');
+      return;
+    }
+    db.prepare('UPDATE users SET data_scope=?, scope_subsidiary=?, scope_department=? WHERE id=?')
+      .run(scope.data_scope, scope.scope_subsidiary, scope.scope_department, row.id);
+    if (scope.data_scope === 'scoped' && db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='case_field_options'").get()) {
+      recordCaseFieldOptions(db, { subsidiary: scope.scope_subsidiary, department: scope.scope_department });
+    }
+  }
   function insertUser(input, { storedHash = null } = {}) {
     const { username, normalized } = normalizedUsername(input.username);
     if (!ROLES.has(input.role_key)) throw identityError(400, 'role_invalid', '角色不正确');
+    const scope = normalizeUserScope(input, input.role_key);
     if (!storedHash) assertNewPassword(input.password);
     const displayName = input.display_name === undefined ? username : input.display_name;
     if (typeof displayName !== 'string' || !displayName.isWellFormed() || Array.from(displayName).length < 1 || Array.from(displayName).length > 80 || /[\x00-\x1f\x7f]/.test(displayName)) {
@@ -60,7 +76,9 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
       if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') throw identityError(409, 'username_exists', '用户名已存在');
       throw error;
     }
-    return rawUser(id);
+    const row = rawUser(id);
+    saveScope(row, scope);
+    return { ...row, ...scope };
   }
   function bootstrap(input, { legacy = null, requestId } = {}) {
     return tx(() => {
@@ -128,7 +146,7 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
     return tx(() => {
       const actor = assertActor(actorId, true, actorSessionVersion);
       const created = insertUser(input);
-      log(actor, 'identity.user-create', created.id, requestId, { role_key: created.role_key });
+      log(actor, 'identity.user-create', created.id, requestId, { role_key: created.role_key, ...normalizeUserScope(created, created.role_key) });
       return safeUser(created);
     });
   }
@@ -147,18 +165,20 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
       if (!ROLES.has(role) || typeof active !== 'boolean') throw identityError(400, 'user_fields_invalid', '账号状态或角色不正确');
       let nextHash = target.password_hash;
       if (input.password !== undefined) { assertNewPassword(input.password); nextHash = passwordHash.hashPassword(input.password); }
-      if (selfPassword && (input.role_key !== undefined || input.active !== undefined || input.password === undefined)) {
+      if (selfPassword && (input.role_key !== undefined || input.active !== undefined || userScopeFields.some(key => Object.hasOwn(input, key)) || input.password === undefined)) {
         throw identityError(400, 'password_fields_invalid', '本人改密仅接受密码字段');
       }
       if (target.active && target.role_key === 'admin' && (!active || role !== 'admin')
         && !db.prepare("SELECT 1 FROM users WHERE active=1 AND role_key='admin' AND id<>?").get(targetId)) {
         throw identityError(409, 'last_active_admin', '必须保留至少一名启用管理员');
       }
+      const scope = normalizeUserScope(input, role, target);
+      if (role !== target.role_key || userScopeFields.some(key => Object.hasOwn(input, key))) saveScope(target, scope);
       db.prepare(`UPDATE users SET role_key=?,active=?,password_hash=?,version=version+1,session_version=session_version+1,updated_at=? WHERE id=? AND version=?`)
         .run(role, active ? 1 : 0, nextHash, nowIso(), targetId, input.version);
       db.prepare('DELETE FROM user_sessions WHERE user_id=?').run(targetId);
       log(actor, selfPassword ? 'identity.password-change' : input.password !== undefined ? 'identity.password-reset' : 'identity.user-update', targetId, requestId,
-        { role_key: role, active, password_changed: input.password !== undefined });
+        { role_key: role, active, password_changed: input.password !== undefined, ...scope });
       return safeUser(rawUser(targetId));
     });
     onRevoke(targetId, excludeResponse);

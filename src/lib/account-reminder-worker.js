@@ -1,3 +1,4 @@
+import { canAccessCase } from './case-scope.js';
 import { EventEmitter } from 'node:events';
 import { db as defaultDb } from '../db.js';
 import { createReminderWorker } from './reminder-worker.js';
@@ -8,8 +9,11 @@ export function createAccountReminderWorker({ db = defaultDb, now = () => new Da
   let timer;
   let streamsClosed = false;
 
+  const hasScope = db.pragma('table_info(users)').some(column => column.name === 'data_scope');
+  const userFields = hasScope ? 'id,role_key,data_scope,scope_subsidiary,scope_department' : 'id';
+  const caseFields = hasScope ? ',c.subsidiary,c.department' : '';
   const scan = db.transaction((stamp) => {
-    const users = db.prepare('SELECT id FROM users WHERE active=1 ORDER BY id').all();
+    const users = db.prepare(`SELECT ${userFields} FROM users WHERE active=1 ORDER BY id`).all();
     if (!users.length) return [];
     const checkpoint = db.prepare('SELECT checked_at FROM reminder_checkpoint WHERE id=1').get()?.checked_at;
     const oldest = db.prepare("SELECT MIN(fire_at) AS fire_at FROM reminders WHERE status='scheduled' AND origin='auto'").get().fire_at;
@@ -18,7 +22,7 @@ export function createAccountReminderWorker({ db = defaultDb, now = () => new Da
     const since = [stamp, checkpoint, retained].filter(Boolean).sort()[0];
     planner.syncCase(null, { since, stamp, auditChanges: true });
 
-    const due = db.prepare(`SELECT r.* FROM reminders r LEFT JOIN cases c ON c.id=r.case_id
+    const due = db.prepare(`SELECT r.*${caseFields} FROM reminders r LEFT JOIN cases c ON c.id=r.case_id
       WHERE r.fire_at<=? AND r.status='scheduled' AND (r.case_id IS NULL OR c.status='active')
       ORDER BY r.fire_at,r.id`).all(stamp);
     const insert = db.prepare(`INSERT INTO reminder_deliveries
@@ -31,7 +35,9 @@ export function createAccountReminderWorker({ db = defaultDb, now = () => new Da
     for (const row of due) {
       const late = (checkpoint && Date.parse(stamp) - Date.parse(checkpoint) > pollSeconds * 2000
         && row.fire_at < stamp) || Date.parse(stamp) - Date.parse(row.fire_at) > pollSeconds * 2000;
-      for (const { id: userId } of users) {
+      for (const user of users) {
+        if (row.case_id != null && !canAccessCase(user, row)) continue;
+        const userId = user.id;
         const key = JSON.stringify(['account', row.id, row.version, userId, 'inapp']);
         const result = insert.run(row.id, row.version, key, late ? 'late' : 'delivered', late ? 'catchup' : '',
           stamp, stamp, userId, row.fire_at, row.case_id, row.title, row.body);

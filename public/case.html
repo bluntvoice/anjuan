@@ -57,12 +57,17 @@
         <span class="p-meta">九阶段纵览</span>
       </div>
       <div class="panel-body">
+        <div id="case-attribution" class="formgrid"></div>
         <div id="stepper-box"></div>
         <details class="adder case-info-adjunct" data-case-write hidden>
           <summary>编辑案件信息</summary>
           <form id="edit-form">
             <div class="formgrid">
               <label class="f">案件名<input name="name" required placeholder="张三诉李四民间借贷纠纷"></label>
+              <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary"></label>
+              <label class="f">所属部门<input name="department" list="opt-department"></label>
+              <label class="f">企业法务负责人<input name="inhouse_lead" list="opt-inhouse_lead"></label>
+              <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
               <label class="f">案号<input name="case_no" placeholder="（2026）粤0105民初888号"></label>
               <label class="f">案由<input name="cause" placeholder="民间借贷纠纷"></label>
               <label class="f">法院 / 仲裁机构<input name="court" placeholder="深圳市南山区人民法院"></label>
@@ -267,6 +272,10 @@
     </section>
 
   </div>
+  <datalist id="opt-subsidiary"></datalist>
+  <datalist id="opt-department"></datalist>
+  <datalist id="opt-inhouse_lead"></datalist>
+  <datalist id="opt-external_counsel"></datalist>
 </main>
 <script type="module" src="/js/case.js?v=2.7.3-pr22"></script>
 </body>

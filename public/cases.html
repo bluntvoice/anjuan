@@ -36,10 +36,16 @@
             <option value="">全部</option>
           </select>
         </label>
-        <label class="f">类型<select id="f-type"><option value="">全部类型</option><option>未分类</option><option>民事</option><option>刑事</option><option>行政</option><option>非诉</option><option>其他</option></select></label><label class="f">展示<select id="f-group"><option value="type">按类型分组</option><option value="procedure">按程序分组</option><option value="none">不分组</option></select></label><label class="f">搜索
-          <input type="search" id="f-q" size="32" placeholder="案件名 / 案号 / 当事人 / 案由 / 法院" aria-keyshortcuts="/">
+        <label class="f">类型<select id="f-type"><option value="">全部类型</option><option>未分类</option><option>民事</option><option>刑事</option><option>行政</option><option>非诉</option><option>其他</option></select></label><label class="f">展示<select id="f-group"><option value="type">按类型分组</option><option value="procedure">按程序分组</option><option value="subsidiary">按分子公司分组</option><option value="department">按部门分组</option><option value="inhouse_lead">按企业法务分组</option><option value="none">不分组</option></select></label><label class="f">搜索
+          <input type="search" id="f-q" size="32" placeholder="案件名、案号、当事人、案由、法院、公司、部门、法务或律师" aria-keyshortcuts="/">
         </label>
         <button type="button" class="btn small" id="chip-untyped" hidden>未分类 0 件</button>
+      </div>
+      <div class="formrow">
+        <label class="f">分子公司归属<input type="search" id="f-subsidiary" list="opt-subsidiary" placeholder="全部"></label>
+        <label class="f">所属部门<input type="search" id="f-department" list="opt-department" placeholder="全部"></label>
+        <label class="f">企业法务负责人<input type="search" id="f-inhouse_lead" list="opt-inhouse_lead" placeholder="全部"></label>
+        <label class="f">代理律师<input type="search" id="f-external_counsel" list="opt-external_counsel" placeholder="全部"></label>
       </div>
     </div>
   </section>
@@ -52,6 +58,10 @@
         <label class="f">案件名称<input name="name" required placeholder="张三诉李四民间借贷纠纷"></label>
         <label class="f">案件类型<select name="case_type"><option>未分类</option><option>民事</option><option>刑事</option><option>行政</option><option>非诉</option><option>其他</option></select></label><label class="f">程序<select name="procedure" id="nc-procedure"></select></label>
         <label class="f">阶段<select name="stage" id="nc-stage"></select></label>
+        <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary"></label>
+        <label class="f">所属部门<input name="department" list="opt-department"></label>
+        <label class="f">企业法务负责人<input name="inhouse_lead" list="opt-inhouse_lead"></label>
+        <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
         <label class="f">案号<input name="case_no" placeholder="立案前可空"></label>
         <label class="f">案由<input name="cause" placeholder="民间借贷纠纷"></label>
         <label class="f">法院 / 仲裁机构<input name="court" placeholder="深圳市南山区人民法院"></label>
@@ -69,6 +79,10 @@
 
   <!-- 由 cases.js 整块重建：按程序分组，每组 = 一个 .group-title + 一个 .case-grid -->
   <div id="case-list"></div>
+  <datalist id="opt-subsidiary"></datalist>
+  <datalist id="opt-department"></datalist>
+  <datalist id="opt-inhouse_lead"></datalist>
+  <datalist id="opt-external_counsel"></datalist>
 </main>
 <script type="module" src="/js/cases.js?v=2.7.3-pr22b"></script>
 </body>

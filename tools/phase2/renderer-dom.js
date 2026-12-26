@@ -110,6 +110,11 @@ export class Element {
     this.data = '';
     this.append(...children);
   }
+  get parentElement() { return this.parent; }
+  after(node) {
+    const parent = this.parent;
+    parent.children.splice(parent.children.indexOf(this) + 1, 0, parent.adopt(node));
+  }
   before(node) {
     const parent = this.parent;
     parent.children.splice(parent.children.indexOf(this), 0, parent.adopt(node));

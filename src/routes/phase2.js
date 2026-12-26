@@ -5,7 +5,7 @@ import { readCaseCalendar, readCaseToday } from '../lib/case-dashboard.js';
 import { listCaseExpenses, saveCaseExpense } from '../lib/case-expenses.js';
 import { identityError } from '../lib/identity-service.js';
 import { listCaseFees, saveCaseFee } from '../lib/phase2-fees.js';
-import { caseFields, caseId, caseRead, writeCaseRoute, caseWritePermission } from '../middleware/phase2-http.js';
+import { existingCase, caseFields, caseId, caseRead, writeCaseRoute, caseWritePermission } from '../middleware/phase2-http.js';
 import { handled } from './auth.js';
 import { upsertContactRecord } from './contacts.js';
 import { createFactRecord, updateFactRecord } from './legalrag.js';
@@ -16,68 +16,60 @@ const FACT_FIELDS = ['content', 'occurred_on', 'source', 'note'];
 const FEE_FIELDS = ['agreed_amount', 'payable_percent', 'status', 'note'];
 const EXPENSE_FIELDS = ['kind', 'name', 'amount', 'status', 'note'];
 
-function existingCase(rawId) {
-  const id = caseId(rawId);
-  if (!db.prepare('SELECT 1 FROM cases WHERE id=?').get(id)) {
-    throw identityError(404, 'case_not_found', '案件不存在');
-  }
-  return id;
-}
-
 r.get('/cases/:id/contacts', caseRead, handled((req, res) => {
-  res.json(db.prepare('SELECT * FROM contacts WHERE case_id=? ORDER BY id').all(existingCase(req.params.id)));
+  res.json(db.prepare('SELECT * FROM contacts WHERE case_id=? ORDER BY id').all(existingCase(req.params.id, req.user)));
 }));
-r.post('/cases/:id/contacts', caseWritePermission, writeCaseRoute((req, actor) => {
+r.post('/cases/:id/contacts', caseWritePermission, writeCaseRoute((req, actor, id) => {
   const payload = caseFields(req.body, CONTACT_FIELDS);
-  return upsertContactRecord({ caseId: existingCase(req.params.id), payload, actor, phase2: true }).row;
+  return upsertContactRecord({ caseId: id, payload, actor, phase2: true }).row;
 }));
-r.patch('/cases/:id/contacts/:recordId', caseWritePermission, writeCaseRoute((req, actor) => {
+r.patch('/cases/:id/contacts/:recordId', caseWritePermission, writeCaseRoute((req, actor, id) => {
   const payload = caseFields(req.body, [...CONTACT_FIELDS, 'version'], ['version']);
   return upsertContactRecord({
-    caseId: existingCase(req.params.id), payload: { ...payload, id: caseId(req.params.recordId) }, actor, phase2: true,
+    caseId: id, payload: { ...payload, id: caseId(req.params.recordId) }, actor, phase2: true,
   }).row;
 }));
 
 r.get('/cases/:id/facts', caseRead, handled((req, res) => {
   res.json(db.prepare(`SELECT * FROM facts WHERE case_id=?
-    ORDER BY COALESCE(NULLIF(occurred_on,''),'9999-12-31') DESC,id DESC`).all(existingCase(req.params.id)));
+    ORDER BY COALESCE(NULLIF(occurred_on,''),'9999-12-31') DESC,id DESC`).all(existingCase(req.params.id, req.user)));
 }));
-r.post('/cases/:id/facts', caseWritePermission, writeCaseRoute((req, actor) => {
+r.post('/cases/:id/facts', caseWritePermission, writeCaseRoute((req, actor, id) => {
   const payload = caseFields(req.body, FACT_FIELDS);
-  return createFactRecord({ caseId: existingCase(req.params.id), payload, actor, phase2: true });
+  return createFactRecord({ caseId: id, payload, actor, phase2: true });
 }));
-r.patch('/cases/:id/facts/:recordId', caseWritePermission, writeCaseRoute((req, actor) => {
+r.patch('/cases/:id/facts/:recordId', caseWritePermission, writeCaseRoute((req, actor, id) => {
   const payload = caseFields(req.body, [...FACT_FIELDS, 'version'], ['version']);
   return updateFactRecord({
-    caseId: existingCase(req.params.id), factId: caseId(req.params.recordId), payload, actor, phase2: true,
+    caseId: id, factId: caseId(req.params.recordId), payload, actor, phase2: true,
   });
 }));
 
 r.get('/cases/:id/fees', caseRead, handled((req, res) => {
-  res.json(listCaseFees(existingCase(req.params.id)));
+  res.json(listCaseFees(existingCase(req.params.id, req.user)));
 }));
-r.post('/cases/:id/fees', caseWritePermission, writeCaseRoute((req, actor) => {
-  return saveCaseFee(existingCase(req.params.id), null, caseFields(req.body, FEE_FIELDS), actor);
+r.post('/cases/:id/fees', caseWritePermission, writeCaseRoute((req, actor, id) => {
+  return saveCaseFee(id, null, caseFields(req.body, FEE_FIELDS), actor);
 }));
-r.patch('/cases/:id/fees/:recordId', caseWritePermission, writeCaseRoute((req, actor) => {
+r.patch('/cases/:id/fees/:recordId', caseWritePermission, writeCaseRoute((req, actor, id) => {
   const input = caseFields(req.body, [...FEE_FIELDS, 'version'], ['version']);
-  return saveCaseFee(existingCase(req.params.id), caseId(req.params.recordId), input, actor);
+  return saveCaseFee(id, caseId(req.params.recordId), input, actor);
 }));
 
 r.get('/cases/:id/expenses', caseRead, handled((req, res) => {
-  res.json(listCaseExpenses(existingCase(req.params.id)));
+  res.json(listCaseExpenses(existingCase(req.params.id, req.user)));
 }));
-r.post('/cases/:id/expenses', caseWritePermission, writeCaseRoute((req, actor) => {
-  return saveCaseExpense(existingCase(req.params.id), null, caseFields(req.body, EXPENSE_FIELDS), actor);
+r.post('/cases/:id/expenses', caseWritePermission, writeCaseRoute((req, actor, id) => {
+  return saveCaseExpense(id, null, caseFields(req.body, EXPENSE_FIELDS), actor);
 }));
-r.patch('/cases/:id/expenses/:recordId', caseWritePermission, writeCaseRoute((req, actor) => {
+r.patch('/cases/:id/expenses/:recordId', caseWritePermission, writeCaseRoute((req, actor, id) => {
   const input = caseFields(req.body, [...EXPENSE_FIELDS, 'version'], ['version']);
-  return saveCaseExpense(existingCase(req.params.id), caseId(req.params.recordId), input, actor);
+  return saveCaseExpense(id, caseId(req.params.recordId), input, actor);
 }));
 
 r.get('/cases/:id/audit', caseRead, handled((req, res) => {
+  const id = existingCase(req.params.id, req.user);
   if (req.user.role_key !== 'admin') throw identityError(403, 'audit_forbidden', '仅管理员可查看案件审计');
-  const id = existingCase(req.params.id);
   const limit = 100;
   const before = req.query.before === undefined ? null : caseId(req.query.before);
   // Historical audit rows have no case_id. Resolve ownership only through the
@@ -109,13 +101,13 @@ r.get('/cases/:id/audit', caseRead, handled((req, res) => {
   res.json({ items: rows.slice(0, limit), next_before: rows.length > limit ? rows[limit - 1].id : null });
 }));
 
-r.get('/case-dashboard/today', caseRead, handled((_req, res) => res.json(readCaseToday())));
+r.get('/case-dashboard/today', caseRead, handled((req, res) => res.json(readCaseToday(req.user))));
 r.get('/case-dashboard/calendar', caseRead, handled((req, res) => {
   const month = req.query.month ?? todayCN().slice(0, 7);
   if (typeof month !== 'string' || !/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/u.test(month)) {
     throw identityError(400, 'month_invalid', '月份须为 YYYY-MM');
   }
-  res.json(readCaseCalendar(month));
+  res.json(readCaseCalendar(month, req.user));
 }));
 
 export default r;

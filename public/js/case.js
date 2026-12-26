@@ -1,3 +1,4 @@
+import { attributionFields, attributionLabels, fillOptions, lockScope } from './case-attribution.js';
 import {procedureLabel} from './case-types.js';
 import { mountCriminalFields } from './criminal-fields.js';
 // 案件详情。DOM 契约见 case.html —— 改这里必须对着那里改。
@@ -113,6 +114,7 @@ function initSectionNav() {
 }
 
 const meta = await api('/case-options');
+fillOptions(meta.case_field_options);
 const evLabel = Object.fromEntries(meta.event_types.map(t => [t.id, t.label]));
 setLawTexts(meta.law_texts);
 
@@ -157,6 +159,11 @@ async function patchCase(fields, message = '已保存') {
     }
     if (result.templated?.length) message += ' · 新增 ' + result.templated.length + ' 条模板待办';
     if (result.stage_change_log) message += ' · 已记入时间线';
+    if (attributionFields.some(key => Object.hasOwn(fields, key))) {
+      const options = await api('/case-options').catch(() => null);
+      if (options) meta.case_field_options = options.case_field_options;
+      fillOptions(meta.case_field_options, result);
+    }
     toast(message);
     await load().catch(() => {});
     return true;
@@ -506,10 +513,13 @@ function render() {
   sourceInfo.hidden = !c.note;
   document.getElementById('case-source-text').textContent = c.note || '';
 
+  document.getElementById('case-attribution').replaceChildren(...attributionFields.map(key =>
+    el('div', { class: 'f' }, el('span', { class: 'meta' }, attributionLabels[key]), el('span', {}, c[key] || '未填写'))));
   const ef = document.getElementById('edit-form');
-  for (const f of ['name', 'case_type', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
+  for (const f of [...attributionFields, 'name', 'case_type', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
     if (ef.elements[f]) ef.elements[f].value = c[f] || '';
   }
+  lockScope(ef, user);
   const preconditionField = document.getElementById('reconsideration-precondition-field');
   preconditionField.hidden = !isAdminCase;
   efProc.value = c.procedure;
@@ -813,13 +823,24 @@ if (canWrite && drop) {
 }
 
 async function load() {
-  bundle = await api('/cases/' + id);
+  try {
+    bundle = await api('/cases/' + id);
+  } catch (error) {
+    if (error.status !== 403) throw error;
+    document.title = '无权访问 · 案卷';
+    document.querySelector('.case-context-header').replaceChildren(el('h1', { class: 'page-title' }, '无权访问此案件'));
+    document.querySelector('.case-page').replaceChildren(el('p', { role: 'alert' }, error.message),
+      el('a', { href: '/cases.html' }, '返回案件列表'));
+    return false;
+  }
   render();
+  return true;
 }
-await load();
-if (canWrite) document.querySelectorAll('[data-case-write]').forEach(node => { node.hidden = false; });
-if (canAudit) document.querySelectorAll('[data-case-audit]').forEach(node => { node.hidden = false; });
-arrangeCaseLayout();
-initCaseFolds();
-initSectionNav();
-await Promise.all([loadFiles(), caseRecords.load()]);
+if (await load()) {
+  if (canWrite) document.querySelectorAll('[data-case-write]').forEach(node => { node.hidden = false; });
+  if (canAudit) document.querySelectorAll('[data-case-audit]').forEach(node => { node.hidden = false; });
+  arrangeCaseLayout();
+  initCaseFolds();
+  initSectionNav();
+  await Promise.all([loadFiles(), caseRecords.load()]);
+}

@@ -58,14 +58,16 @@ try {
   const { createFactRecord } = await import('../../src/routes/legalrag.js');
   const { saveCaseFee } = await import('../../src/lib/phase2-fees.js');
   const { saveCaseExpense } = await import('../../src/lib/case-expenses.js');
-  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql']);
+  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql', '006_case_scope_and_attribution.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   for (const [table, prior] of Object.entries(original)) {
     const current = db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all();
     if (['cases', 'contacts', 'facts'].includes(table)) {
       for (const row of current) { assert.equal(row.version, 1); delete row.version; }
     }
-    assert.deepEqual(current, prior);
+    const defaults = table === 'cases' ? { subsidiary: '', department: '', inhouse_lead: '', external_counsel: '' }
+      : table === 'users' ? { data_scope: 'all', scope_subsidiary: '', scope_department: '' } : {};
+    assert.deepEqual(current, prior.map(row => ({ ...row, ...defaults })));
   }
   assert.deepEqual(db.prepare('SELECT * FROM fee_items WHERE id=?').get(feeId), previousFee);
   assert.equal(db.prepare('SELECT COUNT(*) FROM phase2_fee_terms').pluck().get(), 0);

@@ -6,7 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express from 'express';
 import { db, audit } from '../db.js';
-import { caseRead, caseWrite, caseWritePermission } from '../middleware/phase2-http.js';
+import { assertCaseScope, canAccessCase } from '../lib/case-scope.js';
+import { existingCase, caseRead, caseWrite, caseWritePermission } from '../middleware/phase2-http.js';
 import { handled } from './auth.js';
 import { identityError } from '../lib/identity-service.js';
 import { caseDirectoryKey, validCaseRelativePath, validCasePathSegment } from '../lib/phase2-file-names.js';
@@ -131,6 +132,7 @@ function mustCase(req, res, phase2 = false) {
   const c = db.prepare('SELECT * FROM cases WHERE id = ?').get(req.params.id);
   if (!c) { res.status(404).json({ error: '案件不存在' }); return null; }
   try {
+    if (phase2) assertCaseScope(req.user, c);
     if (phase2 && (!validCasePathSegment(caseDirectoryName(c)) ||
         (c.folder_path && !validCasePathSegment(c.folder_path)))) {
       throw new SecurePathError('invalid_case_name', '案件夹名称不正确');
@@ -147,6 +149,10 @@ function mustCase(req, res, phase2 = false) {
     }
     return { c, context };
   } catch (error) {
+    if (error.code === 'case_scope_forbidden') {
+      res.status(error.status).json({ code: error.code, error: error.message });
+      return null;
+    }
     securePathFailure(res, error, '文件或目录不存在', {
       concealPathBoundary: req.method === 'GET' || req.method === 'HEAD',
     });
@@ -184,7 +190,10 @@ export function createFilesRouter({ phase2 = false } = {}) {
 const r = Router();
 const read = phase2 ? [caseRead] : [];
 const write = phase2 ? [caseWritePermission] : [];
-const commit = (req, work) => phase2 ? caseWrite(req, work) : work(req.actor);
+const commit = (req, work) => phase2 ? caseWrite(req, (actor, actorUser) => {
+  existingCase(req.params.id, actorUser);
+  return work(actor);
+}) : work(req.actor);
 
 // 浏览案件夹（单层；dir 相对案件根）
 r.get('/cases/:id/files', ...read, (req, res) => {
@@ -339,8 +348,6 @@ r.post('/cases/:id/attachments', ...write, handled((req, res) => {
   res.status(phase2 ? 201 : 200).json(attachment);
 }));
 
-if (phase2) return r;
-
 // ---- 案件夹变更推送（0.6.0）----
 // SSE + fs.watch；平台或文件系统不支持 watch 时，前端在页面可见期间轻量轮询目录指纹。
 const WATCH_DEBOUNCE = 300;   // 合并同步软件的写入风暴
@@ -370,10 +377,14 @@ function watchTree(root, onChange) {
   }
 }
 
-r.get('/cases/:id/files/events', (req, res) => {
-  const m = mustCase(req, res);
+r.get('/cases/:id/files/events', ...read, (req, res) => {
+  const m = mustCase(req, res, phase2);
   if (!m) return;
   const { context } = m;
+  // Never watch the shared files root on behalf of a single case.
+  if (phase2 && !context.exists) return res.status(404).json({ error: '案件夹不存在' });
+  const stillVisible = () => !phase2 || canAccessCase(req.user,
+    db.prepare('SELECT subsidiary,department FROM cases WHERE id=?').get(m.c.id));
   const watchRoot = context.exists ? context.caseRoot : context.filesRoot;
 
   res.writeHead(200, {
@@ -388,6 +399,7 @@ r.get('/cases/:id/files/events', (req, res) => {
   const queue = () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
+      if (!stillVisible()) return res.end();
       watch?.rearm();
       res.write(`event: change\ndata: ${JSON.stringify({ at: Date.now() })}\n\n`);
     }, WATCH_DEBOUNCE);
@@ -401,9 +413,9 @@ r.get('/cases/:id/files/events', (req, res) => {
   }
 
   res.write(`event: ready\ndata: ${JSON.stringify({ watching: !!watch })}\n\n`);
-  const hb = setInterval(() => res.write(': ping\n\n'), SSE_HEARTBEAT);
+  const hb = setInterval(() => stillVisible() ? res.write(': ping\n\n') : res.end(), SSE_HEARTBEAT);
 
-  req.on('close', () => {
+  res.once('close', () => {
     clearInterval(hb);
     clearTimeout(timer);
     for (const w of watch?.watchers || []) { try { w.close(); } catch { /* 已关 */ } }
@@ -412,14 +424,14 @@ r.get('/cases/:id/files/events', (req, res) => {
 });
 
 // 目录指纹（SSE 不可用时的轮询降级路径；一次 readdir，够便宜）
-r.get('/cases/:id/files/sig', (req, res) => {
-  const m = mustCase(req, res);
+r.get('/cases/:id/files/sig', ...read, (req, res) => {
+  const m = mustCase(req, res, phase2);
   if (!m) return;
   const { context } = m;
   if (!context.exists) return res.json({ exists: false, sig: '' });
   let listing;
   try {
-    listing = listDir(context, String(req.query.dir || ''));
+    listing = listDir(context, String(req.query.dir || ''), phase2);
   } catch (error) {
     return securePathFailure(res, error, '目录不存在', { concealPathBoundary: true });
   }
@@ -429,6 +441,8 @@ r.get('/cases/:id/files/sig', (req, res) => {
   ].join('|');
   res.json({ exists: true, sig });
 });
+
+if (phase2) return r;
 
 // 解除引用（不动文件本体）
 r.delete('/attachments/:aid', (req, res) => {

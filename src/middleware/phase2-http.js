@@ -1,3 +1,5 @@
+import { db } from '../db.js';
+import { assertCaseScope } from '../lib/case-scope.js';
 import { identityError } from '../lib/identity-service.js';
 import { requireCaseAccess, withCaseWrite } from '../lib/phase2-access.js';
 import { parseCookies } from './auth.js';
@@ -23,9 +25,17 @@ export function caseWrite(req, work) {
 
 export function writeCaseRoute(work) {
   return handled((req, res) => {
-    const result = caseWrite(req, actor => work(req, actor));
+    const result = caseWrite(req, (actor, actorUser) => work(req, actor, existingCase(req.params.id, actorUser)));
     res.status(req.method === 'POST' ? 201 : 200).json(result);
   });
+}
+
+export function existingCase(rawId, user) {
+  const id = caseId(rawId);
+  const row = db.prepare('SELECT subsidiary,department FROM cases WHERE id=?').get(id);
+  if (!row) throw identityError(404, 'case_not_found', '案件不存在');
+  assertCaseScope(user, row);
+  return id;
 }
 
 export function caseFields(body, allowed, numeric = [], booleans = []) {

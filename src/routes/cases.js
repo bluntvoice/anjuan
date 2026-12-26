@@ -2,6 +2,8 @@ import { Router } from 'express';
 import path from 'node:path';
 import { caseFields, caseRead, caseWrite, caseWritePermission } from '../middleware/phase2-http.js';
 import { handled } from './auth.js';
+import { assertCaseScope, attributionFields, caseScopeSql, enforceScopedCaseWrite, listCaseFieldOptions,
+  normalizeAttributionValue, recordCaseFieldOptions } from '../lib/case-scope.js';
 import { requireVersion } from '../lib/phase2-access.js';
 import { identityError } from '../lib/identity-service.js';
 import { caseDirectoryKey, validCasePathSegment } from '../lib/phase2-file-names.js';
@@ -27,7 +29,7 @@ import {CASE_TYPES, inferCaseType} from '../../public/js/case-types.js';
 const EDITABLE = [ 'case_type',
   'name', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent',
   'procedure', 'stage', 'status', 'accepted_at', 'sol_starts_on', 'note', 'legalrag_url', 'reconsideration_precondition',
-  ...criminalFieldKeys,
+  ...criminalFieldKeys, ...attributionFields,
 ];
 
 function normalizeCaseTitle(value) {
@@ -111,6 +113,7 @@ function workspacePayload() {
 export function createCasesRouter(supervisor, { phase2 = false } = {}) {
   const r = Router();
   const read = phase2 ? [caseRead] : [];
+  const readHandler = work => phase2 ? handled(work) : work;
   const write = work => phase2 ? [caseWritePermission, handled(work)] : [work];
   const commit = (req, work) => phase2 ? caseWrite(req, work) : withChangeContext({ actor: req.actor }, work);
   const visibleCase = row => {
@@ -119,8 +122,9 @@ export function createCasesRouter(supervisor, { phase2 = false } = {}) {
   };
 
 if (phase2) {
-  r.get('/case-options', ...read, (_req, res) => {
-    res.json({ case_types: CASE_TYPES, procedures: Object.fromEntries(procedures.map(proc => [proc, stagesOf(proc)])),
+  r.get('/case-options', ...read, (req, res) => {
+    res.json({ case_field_options: listCaseFieldOptions(db, req.user),
+      case_types: CASE_TYPES, procedures: Object.fromEntries(procedures.map(proc => [proc, stagesOf(proc)])),
       criminal_fields: criminalFields, stage_labels: stageLabels, contact_roles: CONTACT_ROLES,
       event_types: eventTypes.map(({ id, label }) => ({ id, label })), law_texts: lawTexts,
       advisory_notes: Object.fromEntries(RULES.filter(rule => rule.advisory_note)
@@ -128,23 +132,34 @@ if (phase2) {
   });
 }
 
-r.get('/cases', ...read, (req, res) => {
+r.get('/cases', ...read, readHandler((req, res) => {
   const { q, status } = req.query;
   if (phase2 && [q, status].some(value => value !== undefined && typeof value !== 'string')) {
     return res.status(400).json({ error: '筛选条件不正确' });
   }
   const cond = [];
   const args = [];
+  if (phase2) {
+    const { clause, params } = caseScopeSql(req.user);
+    cond.push(clause);
+    args.push(...params);
+    for (const key of attributionFields) {
+      if (req.query[key] === undefined) continue;
+      const value = normalizeAttributionValue(req.query[key], '筛选条件');
+      if (value) { cond.push(`c.${key} = ?`); args.push(value); }
+    }
+  }
   if (status) { cond.push('c.status = ?'); args.push(status); }
   if (q) {
-    cond.push('(c.name LIKE ? OR c.case_no LIKE ? OR c.client LIKE ? OR c.opponent LIKE ? OR c.cause LIKE ? OR c.court LIKE ?)');
-    const like = `%${q}%`;
-    args.push(like, like, like, like, like, like);
+    const keys = ['name', 'case_no', 'client', 'opponent', 'cause', 'court'];
+    if (phase2) keys.push(...attributionFields);
+    cond.push('(' + keys.map(key => `c.${key} LIKE ?`).join(' OR ') + ')');
+    args.push(...keys.map(() => `%${q}%`));
   }
   const sql = LIST_SQL + (cond.length ? ' WHERE ' + cond.join(' AND ') : '') +
     " ORDER BY (c.status = 'active') DESC, COALESCE(NULLIF(next_due,''),'9999') ASC, c.updated_at DESC";
   res.json(db.prepare(sql).all(...args).map(visibleCase));
-});
+}));
 
 // 案件工作区选择器的数据源：只暴露配置根下的单层真实目录，不接受/返回任意
 // 宿主绝对路径。未配置文件根时返回空能力而不是让整个案件模块不可用。
@@ -181,12 +196,14 @@ r.post('/cases', ...write((req, res) => {
   if (!validatePrecondition(reconsiderationPrecondition)) return res.status(400).json({ error: 'reconsideration_precondition 须为 yes/no/unknown' });
   const folderPath = normalizeCaseDirectoryName(b.folder_path || caseName);
   if (!folderPath || (phase2 && !validCasePathSegment(folderPath))) return res.status(400).json({ error: 'folder_path 须为文件根下的单层、非隐藏目录名' });
-  const owner = workspaceOwner(folderPath, null, phase2);
+  const owner = !phase2 && workspaceOwner(folderPath);
   if (owner) return res.status(409).json({ error: `案件夹「${folderPath}」已绑定到「${owner.name}」` });
 
   let createdDirectory = null;
   try {
-    const info = commit(req, () => {
+    const info = commit(req, (actor, actorUser) => {
+      const values = phase2 ? enforceScopedCaseWrite(actorUser, b) : {};
+      const extra = [...criminalFieldKeys, ...Object.keys(values)];
       if (phase2 && workspaceOwner(folderPath, null, true)) {
         throw identityError(409, 'workspace_conflict', '案件夹已绑定');
       }
@@ -198,14 +215,15 @@ r.post('/cases', ...write((req, res) => {
         }
       }
       const inserted = db.prepare(
-        `INSERT INTO cases (case_type, name, case_no, cause, court, client, client_role, opponent, procedure, stage, accepted_at, folder_path, note, reconsideration_precondition, sol_starts_on, ${criminalFieldKeys.join(',')})
-         VALUES (${Array(15 + criminalFieldKeys.length).fill('?').join(',')})`
+        `INSERT INTO cases (case_type, name, case_no, cause, court, client, client_role, opponent, procedure, stage, accepted_at, folder_path, note, reconsideration_precondition, sol_starts_on, ${extra.join(',')})
+         VALUES (${Array(15 + extra.length).fill('?').join(',')})`
       ).run(
         caseType, caseName, b.case_no || '', b.cause || '', b.court || '', b.client || '', b.client_role || '',
         b.opponent || '', procedure, stage, b.accepted_at || '', folderPath, b.note || '', reconsiderationPrecondition,
         phase2 ? b.sol_starts_on || '' : '',
-        ...criminalFieldKeys.map(f => b[f] || '')
+        ...criminalFieldKeys.map(f => b[f] || ''), ...Object.values(values)
       );
+      if (phase2) recordCaseFieldOptions(db, values, { actor, id: inserted.lastInsertRowid });
       audit(req.actor, 'create', 'case', inserted.lastInsertRowid, `${caseName} workspace=${folderPath}`);
       return inserted;
     });
@@ -310,9 +328,10 @@ if (!phase2) r.post('/cases/batch-type', (req, res) => {
   res.json({ updated, unchanged, case_type: caseType });
 });
 
-r.get('/cases/:id', ...read, (req, res) => {
+r.get('/cases/:id', ...read, readHandler((req, res) => {
   const c = db.prepare(LIST_SQL + ' WHERE c.id = ?').get(req.params.id);
   if (!c) return res.status(404).json({ error: '案件不存在' });
+  if (phase2) assertCaseScope(req.user, c);
   const events = db.prepare('SELECT * FROM events WHERE case_id = ? ORDER BY occurred_on DESC, id DESC').all(c.id);
   res.json({
     case: visibleCase(c),
@@ -333,14 +352,16 @@ r.get('/cases/:id', ...read, (req, res) => {
         WHERE cp.case_id = ? ORDER BY p.name COLLATE NOCASE, cp.id`
     ).all(c.id),
   });
-});
+}));
 
 r.patch('/cases/:id', ...write((req, res) => {
   const c = db.prepare('SELECT * FROM cases WHERE id = ?').get(req.params.id);
   if (!c) return res.status(404).json({ error: '案件不存在' });
+  if (phase2) assertCaseScope(req.user, c);
   const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'version', 'confirm_rederive'],
     ['version'], ['confirm_rederive']) : (req.body || {});
   if (phase2) {
+    Object.assign(b, enforceScopedCaseWrite(req.user, b, c));
     requireVersion(b.version, c);
     if ('procedure' in b && !procedures.includes(b.procedure)) return res.status(400).json({ error: 'procedure 非法' });
     if ('stage' in b && !stagesOf(b.procedure ?? c.procedure).includes(b.stage)) {
@@ -365,7 +386,7 @@ r.patch('/cases/:id', ...write((req, res) => {
   const sets = [];
   const args = [];
   for (const f of EDITABLE) {
-    if (!(f in b)) continue;
+    if (!(f in b) || (!phase2 && attributionFields.includes(f))) continue;
     if (f === 'name') {
       b[f] = normalizeCaseTitle(b[f]);
       if (!b[f]) return res.status(400).json({ error: '案件名不能为空' });
@@ -396,14 +417,19 @@ r.patch('/cases/:id', ...write((req, res) => {
   // 同一次操作，包在同一个事务里既是变更记录的需要，也让它们要么全成要么全不成。
   let nameConflict = false;
   let reconciled = null;
-  commit(req, () => {
-    if (phase2) requireVersion(b.version, db.prepare('SELECT version FROM cases WHERE id=?').get(c.id));
+  commit(req, (actor, actorUser) => {
+    if (phase2) {
+      const current = db.prepare('SELECT * FROM cases WHERE id=?').get(c.id);
+      enforceScopedCaseWrite(actorUser, b, current);
+      requireVersion(b.version, current);
+    }
     try {
       db.prepare(`UPDATE cases SET ${sets.join(', ')} WHERE id = ?`).run(...args, c.id);
     } catch (e) {
       if (String(e.message).includes('UNIQUE')) { nameConflict = true; return; }
       throw e;
     }
+    if (phase2) recordCaseFieldOptions(db, b, { actor, id: c.id, previous: c });
     audit(req.actor, 'update', 'case', c.id, Object.keys(b).join(','));
     if (conditionChanged) reconciled = reconcileConditions(db.prepare('SELECT * FROM cases WHERE id=?').get(c.id), req.actor, preview);
     if (reconsiderationChanged) reconcilePrecondition(c.id, b.reconsideration_precondition, req.actor);

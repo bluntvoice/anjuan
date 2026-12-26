@@ -3,6 +3,7 @@
 //   静态 id —— #f-status #f-q #new-case(<details>) #new-case-form #nc-procedure #nc-stage
 //              #subtitle(.page-sub) #case-list
 //   建案表单靠 name 属性经 FormData 序列化，name 一个都不能改/丢。
+import { attributionFields, attributionLabels, fillOptions, lockScope } from './case-attribution.js';
 import { api, el, fmtDaysLeft, todayStr } from './api.js';
 import { mountNav, mayWriteCases } from './nav.js';
 import { miniStepper } from './charts.js';
@@ -13,9 +14,11 @@ import {CASE_TYPES,caseType,typeClass,typeOrder,procedureLabel} from './case-typ
 const user = await mountNav();
 const canWrite = mayWriteCases(user);
 const options = await api('/case-options');
+fillOptions(options.case_field_options);
 let listRequest = 0;
 const create = document.getElementById('new-case');
 const filters = {
+  ...Object.fromEntries(attributionFields.map(key => [key, document.getElementById('f-' + key)])),
   q: document.getElementById('f-q'),
   status: document.getElementById('f-status'),
   type: document.getElementById('f-type'),
@@ -25,7 +28,7 @@ const defaults = Object.fromEntries(Object.entries(filters).map(([name, field]) 
 const sharedFilters = new URLSearchParams(location.search);
 for (const [name, field] of Object.entries(filters)) {
   const value = sharedFilters.get(name);
-  if (value !== null && (name === 'q' || [...field.options].some(option => option.value === value))) {
+  if (value !== null && (name === 'q' || attributionFields.includes(name) || [...field.options].some(option => option.value === value))) {
     field.value = value;
   }
 }
@@ -33,7 +36,7 @@ for (const [name, field] of Object.entries(filters)) {
 function rememberFilters() {
   const params = new URLSearchParams();
   for (const [name, field] of Object.entries(filters)) {
-    const value = name === 'q' ? field.value.trim() : field.value;
+    const value = name === 'q' || attributionFields.includes(name) ? field.value.trim() : field.value;
     if (value !== defaults[name]) params.set(name, value);
   }
   const query = params.toString();
@@ -41,6 +44,7 @@ function rememberFilters() {
 }
 
 if (canWrite) {
+  lockScope(document.getElementById('new-case-form'), user);
   const procSel = document.getElementById('nc-procedure');
   const stageSel = document.getElementById('nc-stage');
   for (const p of Object.keys(options.procedures)) procSel.append(el('option', { value: p }, procedureLabel(p)));
@@ -60,6 +64,7 @@ if (canWrite) {
     button.disabled = true;
     try {
       const created = await api('/cases', { body });
+      fillOptions(options.case_field_options, created);
       location.href = '/case.html?id=' + created.id;
     } catch {
       // api() reports the failure; leave the user's draft in place.
@@ -97,6 +102,10 @@ function caseCard(c) {
       c.court ? el('span', {}, c.court) : null,
       c.cause ? el('span', {}, c.cause) : null
     ),
+    attributionFields.some(key => c[key]) ? el('span', { class: 'cmeta' },
+      attributionFields.filter(key => c[key]).map(key =>
+        el('span', { class: 'pill', title: attributionLabels[key] }, attributionLabels[key] + ' · ' + c[key]))
+    ) : null,
     el('span', { class: 'cfoot' },
       miniStepper(options.procedures[c.procedure] || [], c.stage),
       el('span', { class: 'pill acc' }, `${procedureLabel(c.procedure)} · ${c.stage || '阶段待补'}`),
@@ -124,6 +133,10 @@ async function load() {
   const params = new URLSearchParams();
   if (fetchStatus) params.set('status', fetchStatus);
   if (q) params.set('q', q);
+  for (const key of attributionFields) {
+    const value = filters[key].value.trim();
+    if (value) params.set(key, value);
+  }
   const sequence = ++listRequest;
   const rows = await api('/cases?' + params.toString());
   if (sequence !== listRequest) return;
@@ -179,13 +192,14 @@ async function load() {
   const mainCases = showArchive ? active : cases;
   const groups = new Map();
   for (const c of mainCases) {
-    const key=grouping==='type'?caseType(c):grouping==='procedure'?c.procedure:'全部案件';
+    const key = grouping === 'type' ? caseType(c) : grouping === 'procedure' ? procedureLabel(c.procedure)
+      : attributionFields.includes(grouping) ? c[grouping] || '未填写' : '全部案件';
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
   }
   for (const [proc, list] of groups) {
     box.append(el('div', { class: 'group-title case-procedure-title' },
-      el('span', {}, procedureLabel(proc)),
+      el('span', {}, proc),
       el('span', { class: 'count' }, `${list.length} 件`)
     ));
     box.append(el('div', { class: 'case-grid' }, list.map(caseCard)));
@@ -218,7 +232,7 @@ async function load() {
 
 for(const id of ['f-type','f-group','f-status'])document.getElementById(id).addEventListener('change',load);
 let timer;
-document.getElementById('f-q').addEventListener('input', () => {
+for (const key of ['q', ...attributionFields]) filters[key].addEventListener('input', () => {
   clearTimeout(timer);
   timer = setTimeout(load, 250);
 });

@@ -1187,6 +1187,8 @@ details.adder[open] { border-style: solid; border-color: var(--green-line); }
 }
 /* 案号恒走案号字体（pro=等宽 / paper·jade=无衬线），与 .hd-meta .case、.rw-main .m2 .case、
    .gap-body .g1 .case 同规 —— 这个 scope 之前漏了，案号掉回 --sans。 */
+.case-card .cmeta .pill { white-space: normal; max-width: 100%; }
+#case-attribution { overflow-wrap: anywhere; margin-bottom: var(--gap-s); }
 .case-card .cmeta .case { font-family: var(--f-case); }
 .case-card .cfoot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
 .ministep { display: inline-flex; align-items: center; gap: 3px; }

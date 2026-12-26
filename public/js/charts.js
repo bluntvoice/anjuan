@@ -25,7 +25,7 @@ export function runway(items, { maxDays = 30, linkCase = true, onDone = null } =
       ),
       el('span', { class: 'rw-track' },
         el('span', { class: 'rw-fill', style: `width:${pct}%` }),
-        d.severity === 'critical' ? el('span', { class: 'rw-flag', 'aria-label': '致命期限' }, '!') : null
+        d.severity === 'critical' ? el('span', { class: 'rw-flag', 'aria-label': '紧急 DDL' }, '!') : null
       ),
       el('span', { class: `rw-days rw-days-${band}` }, label),
       el('span', { class: 'rw-due' }, d.due_on.slice(5)),

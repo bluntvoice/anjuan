@@ -7,6 +7,10 @@ import { el } from './api.js';
 // 离线版内联本函数与 el。所有写操作都由在线页面显式注入。
 export function renderBoard(data, actions = {}, ui = {}) {
   const root = document.getElementById('case-board');
+  const events = data.events || [];
+  const deadlines = data.deadlines || [];
+  ui.showEvents ??= true;
+  ui.showDeadlines ??= true;
   const materials = new Map(data.materials.map(m => [m.id, m]));
   const facts = new Map(data.facts.map(f => [f.id, f]));
   const button = (label, onclick, cls = 'btn small') => el('button', { type: 'button', class: cls, onclick }, label);
@@ -43,7 +47,7 @@ export function renderBoard(data, actions = {}, ui = {}) {
   const tools = row();
   if (actions.material) {
     tools.append(button('新增材料', () => actions.material()), button('新增事实', () => actions.fact(), 'btn primary small'));
-    if (data.materials.length) tools.append(button('管理材料', () => { inspect(); detail.focus(); }));
+    if (data.materials.length) tools.append(button('管理材料', () => { inspect(); highlight(); detail.focus(); }));
   }
   if (actions.exportUrl) {
     for (const [i, label] of ['脱敏版', '含原文'].entries()) {
@@ -55,13 +59,15 @@ export function renderBoard(data, actions = {}, ui = {}) {
   if (actions.back) heading.append(el('a', { href: actions.back }, '← 返回案件详情'));
   heading.append(row(el('h1', {}, data.case.name), meta(data.case.case_no || '未登记案号')), tools);
   const stats = el('div', { class: 'cb-stats' });
-  for (const [key, label] of [['materials', '材料数'], ['facts', '事实数'], ['review', '待审项'], ['conflicts', '冲突项']]) {
-    stats.append(el('div', {}, meta(label), el('b', { class: key }, data.summary[key])));
+  for (const [key, label] of [
+    ['materials', '材料数'], ['facts', '事实数'], ['review', '待审项'], ['conflicts', '冲突项'], ['events', '程序事件'], ['deadlines', 'DDL'],
+  ]) {
+    stats.append(el('div', {}, meta(label), el('b', { class: key }, data.summary[key] ?? data[key]?.length ?? 0)));
   }
   const tabs = el('div', { class: 'cb-row cb-tabs', role: 'group', 'aria-label': '看板视图' });
   const filters = row();
   const content = el('section', { class: 'cb-content' });
-  const detail = el('aside', { class: 'cb-detail', 'aria-label': '来源详情', tabindex: '-1' });
+  const detail = el('aside', { class: 'cb-detail', 'aria-label': '看板详情', tabindex: '-1' });
   root.replaceChildren(heading, stats, tabs, filters, el('div', { class: 'cb-body' }, content, detail));
 
   function inspect(f, focusSource) {
@@ -129,14 +135,18 @@ export function renderBoard(data, actions = {}, ui = {}) {
 
   function select(f, sourceId = true) {
     inspect(f, sourceId);
-    for (const node of content.querySelectorAll('[data-fact]')) node.classList.toggle('chosen', node.dataset.fact === String(f.id));
-    if (matchMedia('(max-width: 900px)').matches) detail.scrollIntoView({ block: 'start' });
+    highlight(true);
+  }
+  function highlight(scroll = false) {
+    for (const node of content.querySelectorAll('.cb-card')) {
+      node.classList.toggle('chosen', (node.dataset.fact ?? node.dataset.record) === String(ui.selected));
+    }
+    if (scroll && matchMedia('(max-width: 900px)').matches) detail.scrollIntoView({ block: 'start' });
   }
   function card(f, review = false, materialId) {
     const source = f.sources.find(s => s.material_id === materialId);
     const node = button('', () => select(f, source?.id ?? true), 'cb-card');
-    node.dataset.fact = f.id;
-    node.classList.toggle('chosen', ui.selected === f.id);
+    node.dataset.fact = String(f.id);
     node.append(row(el('time', {}, when(f)), money(f.state.displayAmountFen)), el('strong', {}, f.content),
       row(...badges(f)), meta(codes(f)));
     if (review) node.append(el('span', { class: 'cb-warning' }, f.reasons.join(' · ')));
@@ -164,6 +174,48 @@ export function renderBoard(data, actions = {}, ui = {}) {
     table.append(body);
     content.append(el('div', { class: 'cb-matrix' }, table));
   }
+  // 事实沿用数值 ID，程序事件和 DDL 用带前缀的键，避免不同表的同号记录同时选中。
+  const eventDate = e => [e.occurred_on, e.occurred_time].filter(Boolean).join(' ');
+  const severity = d => ({ critical: '紧急', high: '重要', normal: '一般' }[d.severity] || d.severity);
+  const status = d => ({ done: '已完成', waived: '已放弃', missed: '已错过', pending: '待办' }[d.status] || d.status);
+  function inspectRecord(kind, item) {
+    const event = kind === 'event';
+    ui.selected = kind + ':' + item.id;
+    const fields = event ? [
+      ['事件编号', item.id], ['类型', item.type_label + '（' + item.type + '）'], ['发生时间', eventDate(item)],
+      ['地点', item.location], ['送达方式', item.service_method], ['文书', item.instrument], ['备注', item.note],
+    ] : [
+      ['DDL 编号', item.id], ['名称', item.name], ['截止日', item.due_on], ['状态', status(item)],
+      ['级别', severity(item)], ['参考期限', item.advisory ? '是' : '否'], ['顺延前日期', item.rolled_from],
+      ['依据', item.basis],
+    ];
+    if (item.trigger_event_id) {
+      const trigger = events.find(e => e.id === item.trigger_event_id);
+      fields.push(['触发事件', '#' + item.trigger_event_id + (trigger ? ' · ' + trigger.type_label + ' ' + eventDate(trigger) : '')]);
+    }
+    const list = el('dl', { class: 'cb-fields' });
+    for (const [label, value] of fields) list.append(el('dt', {}, label), el('dd', {}, value || '—'));
+    detail.replaceChildren(el('h2', {}, event ? '程序事件详情' : 'DDL 详情'), list);
+    if (actions.back) detail.append(el('a', { href: actions.back + (event ? '#case-trace' : '#case-actions') },
+      event ? '返回案件时间线' : '返回期限与待办'));
+    detail.scrollTop = 0;
+  }
+  function recordCard(kind, item) {
+    const node = button('', () => { inspectRecord(kind, item); highlight(true); }, 'cb-card');
+    node.dataset.record = kind + ':' + item.id;
+    if (kind === 'event') {
+      node.append(el('time', {}, eventDate(item)), el('strong', {}, item.type_label),
+        row(...[item.location, item.instrument].filter(Boolean).map(value => tag(value))));
+      if (item.note) node.append(meta(item.note));
+    } else {
+      const level = item.advisory ? '参考' : severity(item);
+      node.append(el('time', {}, item.due_on), el('strong', {}, item.name),
+        row(tag(level, level === '紧急' ? 'risk' : level === '重要' ? 'warn' : ''),
+          tag(status(item), item.status === 'done' ? 'ok' : item.status === 'missed' ? 'risk' : '')));
+      if (item.basis) node.append(meta(item.basis));
+    }
+    return node;
+  }
   function timeline(rows) {
     const lanes = new Map();
     for (const f of rows) {
@@ -178,6 +230,24 @@ export function renderBoard(data, actions = {}, ui = {}) {
       const label = ui.byMaterial ? (m ? m.code + ' ' + m.name : '未关联材料') : (key === 'other' ? '其他' : key);
       content.append(el('h2', {}, label, ' · ', list.length), el('div', { class: 'cb-lane' }, list.map(f => card(f, false, key))));
     }
+    const visibleEvents = ui.showEvents ? events.filter(e => !ui.query ||
+      [e.type_label, e.occurred_on, e.location, e.instrument, e.note, e.service_method].join(' ').includes(ui.query)) : [];
+    const visibleDeadlines = ui.showDeadlines ? deadlines.filter(d => !ui.query ||
+      [d.name, d.due_on, d.basis].join(' ').includes(ui.query)) : [];
+    let selected;
+    for (const [kind, label, items] of [['event', '程序事件', visibleEvents], ['ddl', 'DDL', visibleDeadlines]]) {
+      if (!items.length) continue;
+      content.append(el('h2', {}, label + ' · ' + items.length),
+        el('div', { class: 'cb-lane cb-lane-' + kind }, items.map(item => recordCard(kind, item))));
+      const chosen = items.find(item => ui.selected === kind + ':' + item.id);
+      if (chosen) selected = [kind, chosen];
+      else if (!rows.length && !selected) selected = [kind, items[0]];
+    }
+    if (!rows.length && !visibleEvents.length && !visibleDeadlines.length) {
+      content.append(el('p', { class: 'cb-empty' }, data.facts.length || events.length || deadlines.length
+        ? '没有符合当前条件的记录' : '尚无事实、程序事件或 DDL'));
+    }
+    return selected;
   }
   function narrative(rows) {
     const visible = new Set(rows.map(f => f.id));
@@ -200,14 +270,15 @@ export function renderBoard(data, actions = {}, ui = {}) {
       (!ui.key || f.decision.is_key) &&
       (!ui.query || [f.content, f.thread_title, codes(f), ...f.sources.map(s => s.quote)].join(' ').includes(ui.query)));
     content.replaceChildren();
-    if (!rows.length) content.append(el('p', { class: 'cb-empty' }, data.facts.length ? '没有符合当前条件的事实' : '尚无事实记录'));
-    else if (!ui.view) timeline(rows);
+    let record;
+    if (ui.view === 0) record = timeline(rows);
+    else if (!rows.length) content.append(el('p', { class: 'cb-empty' }, data.facts.length ? '没有符合当前条件的事实' : '尚无事实记录'));
     else if (ui.view === 1) matrix(rows);
     else if (ui.view === 2 && ui.narrative) narrative(rows);
     else content.append(el('div', { class: 'cb-list' }, rows.map(f => card(f, ui.view === 3))));
-    const selected = rows.find(f => f.id === ui.selected) || rows[0];
-    inspect(selected);
-    for (const node of content.querySelectorAll('[data-fact]')) node.classList.toggle('chosen', node.dataset.fact === String(ui.selected));
+    if (record) inspectRecord(...record);
+    else inspect(rows.find(f => f.id === ui.selected) || rows[0]);
+    highlight();
   }
   function switchView(index) {
     ui.view = index;
@@ -223,10 +294,15 @@ export function renderBoard(data, actions = {}, ui = {}) {
       input.checked = !!ui[key];
       filters.append(el('label', {}, input, label));
     };
-    const search = el('input', { type: 'search', placeholder: '查找事实、引语或出处编号', 'aria-label': '搜索事实',
+    const placeholder = index === 0 ? '查找事实、程序事件或 DDL' : '查找事实、引语或出处编号';
+    const search = el('input', { type: 'search', placeholder, 'aria-label': placeholder,
       value: ui.query || '', oninput: () => { ui.query = search.value.trim(); paint(); } });
     filters.append(search);
-    if (!index) toggle('byMaterial', '按材料分道');
+    if (index === 0) {
+      toggle('byMaterial', '按材料分道');
+      toggle('showEvents', '叠加程序事件');
+      toggle('showDeadlines', '叠加 DDL');
+    }
     if (index === 2) toggle('narrative', '线索分段叙述');
     toggle('conflicts', '仅看冲突');
     if (index !== 3) toggle('pending', '仅待审');

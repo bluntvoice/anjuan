@@ -22,7 +22,6 @@
 <!-- 顶栏由 nav.js 挂载。 -->
 <header class="context-header case-context-header">
   <div class="context-head-main">
-    <div class="context-kicker">案件工作台</div>
     <h1 class="page-title" id="title">…</h1>
     <p class="page-sub" id="subtitle"></p>
   </div>
@@ -57,7 +56,6 @@
     <section class="panel case-side" id="case-overview" data-case-order="1">
       <div class="p-head">
         <h2 class="p-title">案件进程</h2>
-        <span class="p-meta">九阶段纵览</span>
       </div>
       <div class="panel-body">
         <div id="case-attribution" class="formgrid"></div>
@@ -65,38 +63,51 @@
         <details class="adder case-info-adjunct" data-case-write hidden>
           <summary>编辑案件信息</summary>
           <form id="edit-form">
-            <div class="formgrid">
-              <label class="f">案件名<input name="name" required placeholder="张三诉李四民间借贷纠纷"></label>
-              <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary"></label>
-              <label class="f">所属部门<input name="department" list="opt-department"></label>
-              <label class="f">企业法务负责人<input name="inhouse_lead" list="opt-inhouse_lead"></label>
-              <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
-              <label class="f">代理律所<input name="law_firm" list="opt-law_firm" maxlength="100"></label>
+            <label class="f">案件名称 *<input class="case-hero-input" name="name" required placeholder="例如：华东分公司诉乙科技设备买卖合同纠纷"></label>
+            <div class="intake-core-grid">
+              <label class="f">案件类型<select name="case_type"><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
+              <label class="f">程序<select name="procedure"></select></label>
+              <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary" placeholder="可选"></label>
+              <label class="f">诉讼标的额（元）<input name="claim_amount" inputmode="decimal" placeholder="可选"></label>
               <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
-              <label class="f">诉讼标的额（元）<input name="claim_amount" inputmode="decimal"></label>
-              <label class="f">裁判或调解金额（元）<input name="award_amount" inputmode="decimal"></label>
-              <label class="f">已回款或已赔付（元）<input name="settled_amount" inputmode="decimal"></label>
-              <label class="f">风险敞口（元）<input name="exposure_amount" inputmode="decimal"></label>
-              <label class="f">内部审批或合同编号<input name="approval_no" maxlength="80"></label>
-              <label class="f">关联前序或母案<input name="parent_case_id" inputmode="numeric" pattern="[1-9][0-9]*" list="parent-options" placeholder="输入编号或选择案件"></label>
-              <label class="f">结案日期<input name="closed_on" type="date"></label>
-              <label class="f">结案方式<select name="close_method"><option value="">未填写</option><option>判决</option><option>调解</option><option>撤诉</option><option>驳回</option><option>执行终结</option><option>其他</option></select></label>
-              <label class="f">结案或结果摘要<textarea name="outcome_summary" maxlength="1000"></textarea></label>
+              <label class="f">负责人<input name="inhouse_lead" list="opt-inhouse_lead" placeholder="可选"></label>
+            </div>
+            <label class="f" id="reconsideration-precondition-field" hidden>复议前置<select name="reconsideration_precondition"><option value="yes">是</option><option value="no">否</option><option value="unknown">未确定</option></select></label>
+            <div id="edit-criminal-fields" hidden></div>
+            <div class="intake-fold-bar">
+              <span class="meta">按需补充：</span>
+              <button type="button" class="intake-fold-chip" aria-expanded="false" aria-controls="edit-fold-litigation">+ 诉讼与当事人</button>
+              <button type="button" class="intake-fold-chip" aria-expanded="false" aria-controls="edit-fold-team">+ 协作与承办律所</button>
+              <button type="button" class="intake-fold-chip" aria-expanded="false" aria-controls="edit-fold-finance">+ 资金明细与结案</button>
+            </div>
+            <div class="intake-fold-panel" id="edit-fold-litigation" hidden>
+              <label class="f">阶段<select name="stage"></select></label>
               <label class="f">案号<input name="case_no" placeholder="（2026）粤0105民初888号"></label>
               <label class="f">案由<input name="cause" placeholder="民间借贷纠纷"></label>
               <label class="f">法院 / 仲裁机构<input name="court" placeholder="深圳市南山区人民法院"></label>
               <label class="f">我方当事人<input name="client" placeholder="张三"></label>
               <label class="f">我方地位<input name="client_role" placeholder="原告 / 被告 / 申请人"></label>
               <label class="f">对方<input name="opponent" placeholder="李四"></label>
+            </div>
+            <div class="intake-fold-panel" id="edit-fold-team" hidden>
+              <label class="f">所属部门<input name="department" list="opt-department"></label>
+              <label class="f">承办律所<input name="law_firm" list="opt-law_firm" maxlength="100"></label>
+              <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
+              <label class="f">内部审批或合同编号<input name="approval_no" maxlength="80"></label>
+              <label class="f">关联前序或母案<input name="parent_case_id" inputmode="numeric" pattern="[1-9][0-9]*" list="parent-options" placeholder="输入编号或选择案件"></label>
+            </div>
+            <div class="intake-fold-panel" id="edit-fold-finance" hidden>
+              <label class="f">裁判或调解金额（元）<input name="award_amount" inputmode="decimal"></label>
+              <label class="f">已回款或已赔付（元）<input name="settled_amount" inputmode="decimal"></label>
+              <label class="f">风险敞口（元）<input name="exposure_amount" inputmode="decimal"></label>
               <label class="f">收案日<input type="date" name="accepted_at"></label>
               <label class="f">诉讼时效起算日<input type="date" name="sol_starts_on"></label>
-              <label class="f">案件类型<select name="case_type"><option>未分类</option><option>民事</option><option>刑事</option><option>行政</option><option>非诉</option><option>其他</option></select></label><label class="f">程序<select name="procedure"></select></label>
-              <label class="f">阶段<select name="stage"></select></label>
-              <label class="f" id="reconsideration-precondition-field" hidden>复议前置<select name="reconsideration_precondition"><option value="yes">是</option><option value="no">否</option><option value="unknown">未确定</option></select></label>
-            </div>
-            <div id="edit-criminal-fields"></div>
-            <div class="formrow">
+              <label class="f">结案日期<input name="closed_on" type="date"></label>
+              <label class="f">结案方式<select name="close_method"><option value="">未填写</option><option>判决</option><option>调解</option><option>撤诉</option><option>驳回</option><option>执行终结</option><option>其他</option></select></label>
+              <label class="f">结案或结果摘要<textarea name="outcome_summary" maxlength="1000"></textarea></label>
               <label class="f grow">备注<textarea name="note" rows="5"></textarea></label>
+            </div>
+            <div class="form-actions">
               <button class="btn primary" type="submit">保存</button>
             </div>
           </form>
@@ -104,16 +115,15 @@
       </div>
       <div class="p-foot">
         <span id="c-stagedays"></span>
-        <span class="tail" data-case-write hidden>点步进节点可切换阶段</span>
       </div>
     </section>
 
     <section class="panel case-main" id="case-elapsed" data-case-order="1" hidden>
-      <div class="p-head"><h2 class="p-title">经过时间</h2><span class="p-meta">按事件计算的提醒</span></div>
+      <div class="p-head"><h2 class="p-title">经过时间</h2></div>
       <div class="panel-body" id="elapsed-list"></div>
     </section>
 
-    <!-- ═══════ 期限跑道（母题：今日 → 死线）═══════ -->
+    <!-- ═══════ 期限跑道（母题：今日 → DDL）═══════ -->
     <section class="panel case-main" id="case-actions" data-case-order="1">
       <div class="p-head">
         <h2 class="p-title">期限跑道</h2>
@@ -124,7 +134,6 @@
         <span class="lg lg-crit">逾期 / ≤3 日</span>
         <span class="lg lg-warn">4–7 日</span>
         <span class="lg lg-ok">8 日以上</span>
-        <span class="tail">跑道：绿线为今日，圆点为死线</span>
       </div>
     </section>
 
@@ -144,8 +153,8 @@
       </details>
     </section>
 
-    <!-- ═══════ 录入（事件 · 死线 · 待办 · 日志）═══════ -->
-    <section class="panel case-side aux-panel" id="case-inputs" data-case-order="3" aria-label="事实记录">
+    <!-- ═══════ 事实记录（企业法务阶段暂隐藏入口，底层代码与迁移保留）═══════ -->
+    <section class="panel case-side aux-panel" id="case-inputs" data-case-order="3" aria-label="事实记录" hidden>
       <div class="p-head">
         <h2 class="p-title">事实记录</h2>
         <a class="btn small" id="case-board-link" href="/cases.html">案件看板</a>
@@ -245,7 +254,7 @@
       <div class="p-head">
         <h2 class="p-title">时间线</h2>
         <div class="p-head-actions">
-          <span class="p-meta" id="timeline-meta">事件 · 期限 · 待办 · 日志</span>
+          <span class="p-meta" id="timeline-meta"></span>
         </div>
       </div>
       <div class="trace-tools" data-case-write hidden>
@@ -279,7 +288,7 @@
       <details class="fold case-changes-fold" id="case-changes-fold" data-fold-id="case-changes">
         <summary>
           <span class="fold-title">变更记录</span>
-          <span class="fold-summary" id="case-changes-meta">管理员可读</span>
+          <span class="fold-summary" id="case-changes-meta"></span>
         </summary>
         <div class="fold-body case-changes-body" id="case-changes-body"></div>
       </details>

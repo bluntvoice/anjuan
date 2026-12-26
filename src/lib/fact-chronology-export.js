@@ -14,6 +14,10 @@ export function chronologyHtml(data, { includeSource = false } = {}) {
   const payload = {
     case: { name: data.case.name, case_no: data.case.case_no }, summary: data.summary,
     threads: data.threads,
+    events: (data.events || []).map(({ id, type, type_label, occurred_on, occurred_time, location, service_method, instrument, note }) =>
+      ({ id, type, type_label, occurred_on, occurred_time, location, service_method, instrument, note })),
+    deadlines: (data.deadlines || []).map(({ id, name, due_on, severity, status, basis, advisory, rolled_from }) =>
+      ({ id, name, due_on, severity, status, basis, advisory, rolled_from })),
     materials: data.materials.map(({ id, code, name, lines }) => ({ id, code, name, ...(includeSource ? { lines } : {}) })),
     facts: data.facts.map(f => ({
       id: f.id, content: f.content, occurred_on: f.occurred_on, fact_type: f.fact_type, fact_state: f.fact_state,
@@ -32,7 +36,7 @@ export function chronologyHtml(data, { includeSource = false } = {}) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>案件看板 · ${title}</title><style>${css}</style></head>
 <body class="board-offline"><main id="case-board"></main>
-<footer>案卷 · ${includeSource ? '含材料原文，请妥善保管' : '脱敏版，仅保留引语及事实摘要'} · 基于案齐 ANQI（方律师）与新诉讼可视化 v3.1.0（Copyright © 2026 缪奇川）改编 · AGPL-3.0-only · Noto 字体 SIL OFL 1.1 · 霞鹜新晰黑＋ IPA 1.0</footer>
+<footer>案卷 · ${includeSource ? '含材料原文，请妥善保管' : '脱敏版，不含材料全文，保留引语、事实摘要、程序事件及 DDL'} · 作者：六朝声 · https://github.com/bluntvoice/anjuan · Fork 自案齐 ANQI（方律师） · 改编自新诉讼可视化 v3.1.0（Copyright © 2026 缪奇川） · AGPL-3.0-only · Noto 字体 SIL OFL 1.1 · 霞鹜新晰黑＋ IPA 1.0</footer>
 <script type="application/json" id="board-data">${json}</script>
 <script>
 ${el.toString()}

@@ -1,5 +1,5 @@
-import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, riskBadge } from './case-attribution.js';
-import {procedureLabel} from './case-types.js';
+import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeFolds, riskBadge } from './case-attribution.js';
+import { procedureLabel, proceduresForCaseType } from './case-types.js';
 import { mountCriminalFields } from './criminal-fields.js';
 // 案件详情。DOM 契约见 case.html —— 改这里必须对着那里改。
 // 设计体系 v2「一个骨架 · 三种材质」：面板 .panel/.p-head/.p-foot、期限跑道（母题）、
@@ -122,11 +122,22 @@ const evLabel = Object.fromEntries(meta.event_types.map(t => [t.id, t.label]));
 setLawTexts(meta.law_texts);
 
 // 编辑案件信息：程序 → 阶段联动（与建案表单同一模式）。改名/改程序是「录错了」的自救口。
+const efType = document.querySelector('#edit-form [name="case_type"]');
 const efProc = document.querySelector('#edit-form [name="procedure"]');
 const efStage = document.querySelector('#edit-form [name="stage"]');
-efProc.append(el('option', { value: '' }, '程序待补'));
-for (const p of Object.keys(meta.procedures)) efProc.append(el('option', { value: p }, procedureLabel(p)));
+function syncEditProcedures(current) {
+  const list = proceduresForCaseType(Object.keys(meta.procedures), efType.value, current);
+  if (current === '') list.unshift('');
+  const preferred = current ?? (efType.value === '非诉' ? '非诉' : efProc.value);
+  efProc.replaceChildren(...list.map(p => el('option', { value: p }, procedureLabel(p))));
+  efProc.value = list.includes(preferred) ? preferred : list[0] || '';
+}
+function syncPrecondition() {
+  document.getElementById('reconsideration-precondition-field').hidden =
+    efType.value !== '行政' && !efProc.value.startsWith('行政');
+}
 function syncEditStages(stage) {
+  syncPrecondition();
   efStage.replaceChildren();
   if (stage === '') efStage.append(el('option', { value: '' }, '阶段待补'));
   for (const s of meta.procedures[efProc.value] || []) efStage.append(el('option', { value: s }, s));
@@ -135,6 +146,12 @@ function syncEditStages(stage) {
   efStage.value = stage || efStage.options[0]?.value || '';
 }
 efProc.addEventListener('change', () => syncEditStages());
+efType.addEventListener('change', () => {
+  const previous = efProc.value;
+  syncEditProcedures();
+  if (efProc.value !== previous) efProc.dispatchEvent(new Event('change'));
+  else syncPrecondition();
+});
 const criminalForm = mountCriminalFields(document.getElementById('edit-criminal-fields'), meta, efProc, efStage);
 
 let bundle = null;
@@ -191,7 +208,9 @@ const ROLE_PILL = { 当事人: 'ok', 对方当事人: 'warn', 承办法官: 'acc
 const caseRecords = mountCaseRecords({ id, canWrite, canAudit, options: meta, reloadCase: load });
 
 if (canWrite) {
-  bindParentPicker(document.getElementById('edit-form'), id);
+  const editForm = document.getElementById('edit-form');
+  bindParentPicker(editForm, id);
+  bindIntakeFolds(editForm);
   document.getElementById('c-status').addEventListener('change', async event => {
     const input = event.currentTarget;
     const next = input.value;
@@ -204,11 +223,11 @@ if (canWrite) {
     try { await patchCase({ status: next }, '状态已变更'); }
     finally { input.value = bundle.case.status; input.disabled = false; }
   });
-  document.getElementById('edit-form').addEventListener('submit', async event => {
+  editForm.addEventListener('submit', async event => {
     event.preventDefault();
     const form = event.currentTarget;
     const changed = Object.fromEntries([...new FormData(form)].filter(([field, value]) =>
-      value !== String(bundle.case[field] ?? '')));
+      value !== String(field === 'case_type' ? bundle.case.case_type || '未分类' : bundle.case[field] ?? '')));
     if (!Object.keys(changed).length) return;
     if (changed.procedure && !Object.hasOwn(changed, 'stage')) changed.stage = form.elements.stage.value;
     const button = event.submitter;
@@ -228,7 +247,7 @@ function contactRow(p) {
   );
 }
 
-// ---- 期限跑道（本设计的母题：今日 → 死线）----
+// ---- 期限跑道（本设计的母题：今日 → DDL）----
 // 16 日刻度 = 逾期 2 日 + 今日 + 未来 14 日；今日原点固定 12.5%，每日 6.25%。
 // 只有这里用内联 style：跑道几何是数据驱动的百分比，颜色仍全部走 var()。
 const TRK_STEP = 6.25;
@@ -239,8 +258,8 @@ function track(d) {
   const trk = el('div', {
     class: 'trk',
     title: days < 0
-      ? `逾期 ${-days} 日 —— 死线 ${d.due_on} 已落在今日原点左侧`
-      : days === 0 ? `今日截止 —— ${d.due_on}` : `剩 ${days} 日 —— 今日到死线 ${d.due_on}`,
+      ? `逾期 ${-days} 日 —— DDL ${d.due_on} 已落在今日原点左侧`
+      : days === 0 ? `今日截止 —— ${d.due_on}` : `剩 ${days} 日 —— 今日到 DDL ${d.due_on}`,
   });
   if (days < 0) {
     const w = Math.min(-days, 2) * TRK_STEP;   // 逾期段向原点左侧反向延伸，封顶 2 日
@@ -287,14 +306,14 @@ function criminalRollBox(d) {
   );
 }
 
-// 头条：本案最近的那条死线。只在「真该喊」时出现（逾期或 ≤7 日）——
+// 头条：本案最近的那条 DDL。只在「真该喊」时出现（逾期或 ≤7 日）——
 // 否则一条 60 天后的期限也顶着红色巨字，是虚假警报。
 function runwayLead(d) {
   const days = d.days_left;
   const over = days < 0;
   return el('div', { class: 'rw-lead' + (!over && days > 3 ? ' amb' : '') },
     el('div', { class: 'hd-main' },
-      el('div', { class: 'hd-kick' }, over ? '最近死线 · 已逾期' : days === 0 ? '最近死线 · 今日截止' : '最近死线'),
+      el('div', { class: 'hd-kick' }, over ? '最近 DDL · 已逾期' : days === 0 ? '最近 DDL · 今日截止' : '最近 DDL'),
       el('div', { class: 'hd-num' },
         el('span', { class: 'w' }, over ? '逾期' : '剩'),
         el('span', { class: 'n' }, String(Math.abs(days))),
@@ -369,7 +388,7 @@ function caseRunway(items) {
     el('div', { class: 'rw-colhead' },
       el('span', { class: 'h-days' }, '剩余'),
       el('span', { class: 'h-item' }, '事项 · 级别 · 依据'),
-      el('span', { class: 'h-trk' }, '今日 → 死线'),
+      el('span', { class: 'h-trk' }, '今日 → DDL'),
       el('span', { class: 'h-due' }, '到期')
     )
   );
@@ -536,15 +555,14 @@ function render() {
       (other === related.parent ? '前序' : '后续') + ' · ' + other.procedure + ' · ' + other.name));
   }
   const ef = document.getElementById('edit-form');
-  for (const f of [...attributionFields, ...Object.keys(metricLabels), 'risk_level', 'parent_case_id', 'name', 'case_type', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
+  efType.value = c.case_type || '未分类';
+  syncEditProcedures(c.procedure || '');
+  syncEditStages(c.stage || '');
+  criminalForm.fill(c);
+  for (const f of [...attributionFields, ...Object.keys(metricLabels), 'risk_level', 'parent_case_id', 'name', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
     if (ef.elements[f]) ef.elements[f].value = c[f] || '';
   }
   lockScope(ef, user);
-  const preconditionField = document.getElementById('reconsideration-precondition-field');
-  preconditionField.hidden = !isAdminCase;
-  efProc.value = c.procedure;
-  syncEditStages(c.stage);
-  criminalForm.fill(c);
   const warnings = document.getElementById('condition-warnings');
   warnings.hidden = !(bundle.condition_warnings || []).length;
   warnings.textContent = (bundle.condition_warnings || []).length ? `期限待补条件：${bundle.condition_warnings.map(w => w.label).join('、')}。请编辑案件信息；已有期限并不代表期限已齐全。` : '';
@@ -593,7 +611,7 @@ function render() {
   deadlineHead.replaceChildren(nextDeadline
     ? el('div', { class: `case-head-deadline-card${nextDeadline.days_left < 0 ? ' is-overdue' : ''}` },
       el('a', { href: '#case-actions' },
-        el('span', {}, '下一期限'),
+        el('span', {}, '下一 DDL'),
         el('b', {}, nextDeadline.name),
         el('strong', { class: 'num' }, nextDeadline.days_left < 0
           ? `逾期 ${Math.abs(nextDeadline.days_left)} 日`
@@ -650,8 +668,8 @@ function render() {
         ? el('span', { class: 'pill', title: meta.advisory_notes[d.rule_id] || '' }, '参考 · 非约束')
         : d.status === 'pending'
         ? el('span', { class: `pill ${d.severity === 'critical' ? 'crit' : d.severity === 'high' ? 'warn' : 'ok'}` },
-            `死线 · ${SEV_LABEL[d.severity]}${overdue ? ' · 已逾期' : ''}`)
-        : el('span', { class: `pill ${d.status === 'done' ? 'ok' : ''}` }, `死线 · ${STATUS_LABEL[d.status]}`);
+            `DDL · ${SEV_LABEL[d.severity]}${overdue ? ' · 已逾期' : ''}`)
+        : el('span', { class: `pill ${d.status === 'done' ? 'ok' : ''}` }, `DDL · ${STATUS_LABEL[d.status]}`);
       return { kind: 'deadline', search: searchable(d) + ' ' + STATUS_LABEL[d.status], date: d.due_on, sort2: '', keepVisible: d.status === 'pending' && !!d.advisory, build: () => tlItem(d.due_on, nodeCls, buildPill(),
         [
           el('b', {}, d.name), ' ',

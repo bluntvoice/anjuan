@@ -46,7 +46,7 @@ function build() {
     }).join('；'));
   }
   if (!d.red.length && !todayHearings.length && !d.week.length) {
-    lines.push('无临期死线、无今日开庭。');
+    lines.push('无临期 DDL、无今日开庭。');
   }
   return lines.join('\n');
 }

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { db, audit, withImmediateTransaction, withChangeContext } from '../db.js';
 import { todayCN, isDate } from '../lib/dates.js';
 import { buildDigest } from '../lib/digest.js';
-import { eventTypes, stageTemplates, procedures, stageLabels, lawTexts } from '../lib/vocab.js';
+import { eventTypes, eventTypeGroups, stageTemplates, procedures, stageLabels, lawTexts } from '../lib/vocab.js';
 import { deriveForEvent, rulesSummary } from '../lib/engine.js';
 import { llmReady } from '../lib/llm.js';
 import { releaseDueSnoozes } from '../lib/recommendations.js';
@@ -28,6 +28,7 @@ r.get('/meta', (req, res) => {
   res.json({
     version: VERSION,
     event_types: eventTypes,
+    event_type_groups: eventTypeGroups,
     stage_templates: stageTemplates,
     procedures,
     criminal_fields: criminalFields,

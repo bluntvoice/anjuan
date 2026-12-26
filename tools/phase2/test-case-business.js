@@ -140,7 +140,7 @@ try {
       for (const [role, account] of Object.entries({ admin, editor, viewer })) {
         const response = await expect(role + ' opens ' + page, page, { cookie: account.cookie }, 200);
         assert.equal(response.headers['cache-control'], 'no-store');
-        if (page === '/cases.html') assert.match(response.bytes.toString(), /<details[^>]+id="new-case" hidden>/);
+        if (page === '/cases.html') assert.match(response.bytes.toString(), /<(?:details|button)[^>]+id="new-case"[^>]*hidden>/);
         if (page.startsWith('/case.html')) {
           assert.match(response.bytes.toString(), /id="case-layout"/);
           assert.match(response.bytes.toString(), /id="case-changes"[^>]+hidden>/);

@@ -1,7 +1,7 @@
 import { identityError } from './identity-error.js';
 
 const labels = {
-  subsidiary: '分子公司归属', department: '所属部门', inhouse_lead: '企业法务负责人', external_counsel: '代理律师', law_firm: '代理律所',
+  subsidiary: '分子公司归属', department: '所属部门', inhouse_lead: '负责人', external_counsel: '代理律师', law_firm: '承办律所',
 };
 export const attributionFields = Object.freeze(Object.keys(labels));
 const dimensions = ['subsidiary', 'department'];

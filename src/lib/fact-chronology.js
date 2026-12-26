@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { db, audit } from '../db.js';
 import { identityError } from './identity-error.js';
+import { eventLabel } from './vocab.js';
 import { requireVersion } from './phase2-access.js';
 import { parseMoneyToFen } from './settlement.js';
 import { deriveFactState, verifyFactSource } from './provenance/index.js';
@@ -220,6 +221,12 @@ export function saveFactDecision(caseId, factId, input, actor) {
 export function buildCaseChronology(database, caseId) {
   const record = database.prepare('SELECT id,name,case_no FROM cases WHERE id=?').get(caseId);
   const contacts = database.prepare('SELECT id,name,role FROM contacts WHERE case_id=? ORDER BY id').all(caseId);
+  const events = database.prepare(
+    'SELECT id, type, occurred_on, occurred_time, location, service_method, instrument, note FROM events WHERE case_id=? ORDER BY occurred_on, id'
+  ).all(caseId).map(row => ({ ...row, type_label: eventLabel[row.type] || row.type }));
+  const deadlines = database.prepare(
+    'SELECT id, name, due_on, trigger_event_id, severity, status, basis, advisory, rolled_from FROM deadlines WHERE case_id=? ORDER BY due_on, id'
+  ).all(caseId);
   const materials = listMaterials(database, caseId);
   const byId = new Map(materials.map(m => [m.id, m]));
   const decisions = new Map(database.prepare('SELECT * FROM fact_decisions WHERE case_id=?').all(caseId).map(d => [d.fact_id, d]));
@@ -261,7 +268,7 @@ export function buildCaseChronology(database, caseId) {
   facts.sort((a, b) => (a.sort_date || '9999-99').localeCompare(b.sort_date || '9999-99') || a.id - b.id);
   const threads = Array.from(Map.groupBy(facts, f => f.thread_title || '未分组'),
     ([title, rows]) => ({ title, fact_ids: rows.map(f => f.id) }));
-  return { case: record, contacts, materials, facts, threads, review_items,
+  return { case: record, contacts, materials, facts, events, deadlines, threads, review_items,
     summary: { materials: materials.length, facts: facts.length, review: review_items.length,
-      conflicts: facts.filter(f => f.state.anyConflict).length } };
+      conflicts: facts.filter(f => f.state.anyConflict).length, events: events.length, deadlines: deadlines.length } };
 }

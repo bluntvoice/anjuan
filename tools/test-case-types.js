@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
-import { CASE_TYPES, caseType, typeOrder, procedureLabel, inferCaseType } from '../public/js/case-types.js';
+import { CASE_TYPES, caseType, typeOrder, procedureLabel, inferCaseType, proceduresForCaseType } from '../public/js/case-types.js';
 
 process.env.DB_PATH = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'anqi-types-')), 'test.db');
 process.env.ANJIAN_FILES_ROOT = '';
@@ -11,6 +11,8 @@ const { db } = await import('../src/db.js');
 const { default: router } = await import('../src/routes/cases.js');
 const app = express();
 app.use(express.json());
+app.use('/api', (req, _res, next) => { req.user = { role_key: 'admin' }; next(); },
+  router(null, { phase2: true }), (await import('../src/routes/views.js')).default);
 app.use((req, _res, next) => { req.actor = 'test'; next(); });
 app.use(router());
 const server = app.listen(0, '127.0.0.1');
@@ -38,6 +40,25 @@ try {
   assert.equal(inferCaseType('行政一审'), '行政');
   assert.equal(inferCaseType('一审'), '未分类');
   assert.equal(inferCaseType('非诉'), '未分类');
+
+  const [optionsStatus, options] = await call('/api/case-options');
+  assert.equal(optionsStatus, 200);
+  assert.deepEqual(options.event_type_groups.map(g => [g.key, g.group]),
+    [['civil', '民事及通用'], ['admin', '行政专用'], ['criminal', '刑事专用']]);
+  const [metaStatus, meta] = await call('/api/meta');
+  assert.equal(metaStatus, 200);
+  assert.deepEqual(meta.event_type_groups, options.event_type_groups);
+  assert.deepEqual(meta.event_types.map(({ id, label }) => ({ id, label })), options.event_types);
+  const all = Object.keys(options.procedures);
+  const civil = ['一审', '二审', '再审', '执行', '仲裁'];
+  const admin = all.filter(p => p.startsWith('行政'));
+  const criminal = all.filter(p => p.startsWith('刑事'));
+  assert.deepEqual(proceduresForCaseType(all, '民事'), civil);
+  assert.deepEqual(proceduresForCaseType(all, '非诉'), [...civil, '非诉']);
+  assert.deepEqual(proceduresForCaseType(all, '行政'), admin);
+  assert.deepEqual(proceduresForCaseType(all, '刑事'), criminal);
+  assert.deepEqual(proceduresForCaseType(all, '未分类'), [...civil, '非诉', ...admin, ...criminal]);
+  assert.deepEqual(proceduresForCaseType(all, '行政', '一审'), ['一审', ...admin]);
 
   const [status, c] = await call('/cases', 'POST', { name: '虚构类型验收', procedure: '一审', stage: '立案准备', case_type: '民事' });
   assert.equal(status, 200, JSON.stringify(c));

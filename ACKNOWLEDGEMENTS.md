@@ -1,6 +1,6 @@
 # 致谢与第三方材料
 
-案卷以[方律师](https://me.fdonglawyer.asia/)的[案齐 ANQI](https://github.com/zj-ai-lab/anqi) 为核心底座，结合多个开源项目共同演进，整体采用 GNU AGPL-3.0-only。以下清单用于说明主要直接依赖与项目素材来源；完整的传递依赖及其版本以 `package-lock.json` 和发行物内文件为准。
+案卷由六朝声开发，源码见[案卷开源地址](https://github.com/bluntvoice/anjuan)。本项目 fork 自[方律师](https://me.fdonglawyer.asia/)的[案齐 ANQI](https://github.com/zj-ai-lab/anqi)，整体采用 GNU AGPL-3.0-only。以下清单用于说明主要直接依赖与项目素材来源；完整的传递依赖及其版本以 `package-lock.json` 和发行物内文件为准。
 
 ## 主要软件
 

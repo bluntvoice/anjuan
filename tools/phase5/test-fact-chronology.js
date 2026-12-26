@@ -106,6 +106,23 @@ async function integration() {
   }
   await api(local, outside + '/materials', 'POST', { name: '越界' }, 403, 'case_scope_forbidden');
   await api(reader, base + '/materials', 'POST', { name: '禁写' }, 403, 'case_forbidden');
+  const event = await api(local, base + '/events', 'POST', {
+    type: 'hearing', occurred_on: '2026-05-12', occurred_time: '09:30', location: '第三法庭', note: evil + '备注',
+  }, 201);
+  const deadline = await api(local, base + '/deadlines', 'POST', {
+    name: '提交代理意见', due_on: '2026-05-19', severity: 'high', basis: evil + '依据', trigger_event_id: event.id,
+  }, 201);
+  const initial = await read();
+  assert.equal(initial.facts.length, 0);
+  assert.equal(initial.summary.events, 1);
+  assert.equal(initial.summary.deadlines, 1);
+  assert.equal(initial.events[0].id, event.id);
+  assert.equal(initial.events[0].type_label, '开庭');
+  assert.equal(initial.events[0].note, evil + '备注');
+  assert.equal(initial.deadlines[0].id, deadline.id);
+  assert.equal(initial.deadlines[0].trigger_event_id, event.id);
+  assert.equal(initial.deadlines[0].basis, evil + '依据');
+
   const mats = base + '/materials';
   const directory = path.join(live, '案件夹', '甲案');
   fs.mkdirSync(directory, { recursive: true });
@@ -193,6 +210,10 @@ async function integration() {
     assert(!text.includes('内部裁决意见') && !text.includes('合同.txt'));
     assert(!text.includes('</script><script>alert') && text.includes('\\u003c\\u002fscript\\u003e'));
     const payload = JSON.parse(text.match(/id="board-data">([^<]*)<\/script>/)[1]);
+    assert.deepEqual(payload.events, initial.events);
+    const { trigger_event_id, ...exported } = initial.deadlines[0];
+    assert.deepEqual(payload.deadlines, [exported]);
+    assert(text.includes('作者：六朝声 · https://github.com/bluntvoice/anjuan'));
     const full = suffix.endsWith('1');
     assert.equal(text.includes('仅全文出现的秘密'), full);
     assert.equal('lines' in payload.materials[0], full);

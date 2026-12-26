@@ -1,9 +1,24 @@
 import { api, el } from './api.js';
 
 export const attributionLabels = {
-  subsidiary: '分子公司归属', department: '所属部门', inhouse_lead: '企业法务负责人', external_counsel: '代理律师', law_firm: '代理律所',
+  subsidiary: '分子公司归属', department: '所属部门', inhouse_lead: '负责人', external_counsel: '代理律师', law_firm: '承办律所',
 };
 export const attributionFields = Object.keys(attributionLabels);
+
+export function bindIntakeFolds(form) {
+  for (const chip of form.querySelectorAll('.intake-fold-chip')) {
+    const panel = document.getElementById(chip.getAttribute('aria-controls'));
+    const title = chip.textContent.slice(2);
+    function expand(open) {
+      panel.hidden = !open;
+      chip.setAttribute('aria-expanded', String(open));
+      chip.textContent = (open ? '▾ ' : '+ ') + title;
+    }
+    chip.addEventListener('click', () => expand(panel.hidden));
+    // 收起后仍参与原生校验，先展开才能聚焦错误字段。
+    panel.addEventListener('invalid', () => expand(true), true);
+  }
+}
 
 export function fillOptions(options = {}, saved = {}) {
   for (const key of attributionFields) {

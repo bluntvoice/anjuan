@@ -1,4 +1,4 @@
-import { api, el, todayStr, toast } from './api.js';
+import { api, el, SEV_LABEL, todayStr, toast } from './api.js';
 
 const button = (label, onclick, cls = '') => el('button', { type: 'button', class: 'btn small ' + cls, onclick }, label);
 const labels = { events: '程序事件', tasks: '待办', deadlines: '期限', worklog: '工作日志' };
@@ -24,16 +24,48 @@ function confirmRecalc({ recalc, excluded }) {
   });
 }
 
+function eventTypeField(meta, { case_type, procedure = '' }, existing) {
+  const criminal = case_type === '刑事' || String(procedure).startsWith('刑事');
+  const admin = case_type === '行政' || String(procedure).startsWith('行政');
+  const civil = case_type === '民事' || case_type === '非诉' ||
+    ['一审', '二审', '再审', '执行', '仲裁', '非诉'].includes(procedure);
+  const groups = meta.event_type_groups || [];
+  const byKey = keys => keys.map(key => groups.find(g => g.key === key)).filter(Boolean);
+  const all = byKey(['civil', 'admin', 'criminal']);
+  const filtered = criminal ? byKey(['criminal', 'civil']) : admin ? byKey(['admin', 'civil'])
+    : civil ? byKey(['civil']) : all;
+  const select = el('select', { name: 'type', required: '' });
+  const toggle = el('input', { type: 'checkbox' });
+  const options = types => types.map(({ id, label }) => el('option', { value: id }, label));
+  function populate(value) {
+    const visible = toggle.checked ? all : filtered;
+    const nodes = !visible.length ? options(meta.event_types)
+      : visible.length === 1 ? options(visible[0].types)
+      : visible.map(g => el('optgroup', { label: g.group }, options(g.types)));
+    select.replaceChildren(...nodes);
+    // 收起分组时保留跨程序的选中项，也兼容已从词表移除的历史值。
+    if (value && ![...select.options].some(o => o.value === value)) {
+      const label = meta.event_types.find(t => t.id === value)?.label || value;
+      select.append(el('option', { value }, label));
+    }
+    if (value) select.value = value;
+  }
+  populate(existing);
+  toggle.addEventListener('change', () => populate(select.value));
+  return el('div', { class: 'event-type-field' },
+    el('label', { class: 'f' }, '事件类型', select),
+    filtered.length < all.length ? el('label', { class: 'event-type-toggle' }, toggle, '显示全部程序事件') : null);
+}
+
 export function timelineEditor({ id, canWrite, meta, reload, bundle }) {
   const specs = {
     events: [
-      ['type', '事件类型', meta.event_types.map(t => [t.id, t.label]), true],
       ['occurred_on', '发生日期', 'date', true], ['occurred_time', '时刻', 'time'],
       ['location', '地点', 120], ['service_method', '送达方式', 60], ['instrument', '文书或案号', 120], ['note', '备注', 1000],
     ],
     deadlines: [
       ['name', '期限名称', 160, true], ['due_on', '截止日', 'date', true],
-      ['severity', '紧急程度', [['normal', '一般'], ['high', '紧急'], ['critical', '极紧急']]],
+      ['severity', '紧急程度', ['normal', 'high', 'critical'].map(key => [key, SEV_LABEL[key]])],
       ['basis', '依据', 300], ['calc_note', '计算说明或备注', 500], ['override_reason', '人工改期原因', 300],
     ],
     tasks: [
@@ -66,6 +98,7 @@ export function timelineEditor({ id, canWrite, meta, reload, bundle }) {
     const grid = el('div', { class: 'formgrid' });
     const fields = [...specs[kind]];
     const data = bundle();
+    if (kind === 'events') grid.append(eventTypeField(meta, data.case, row?.type));
     if (kind === 'deadlines') {
       if (row) fields.push(['status', '状态', [['pending', '待完成'], ['done', '完成'], ['waived', '放弃']]]);
       else fields.push(['trigger_event_id', '关联事件', [['', '不关联'], ...data.events.map(e =>

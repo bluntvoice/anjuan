@@ -372,7 +372,7 @@ export function renderOverview(data, model, live) {
   // 四、次行 3 张对标卡片：案件标的对比（含均值虚线）/ 案件状态与风险 / 办案成本与执行
   function renderClaimComparisonCard(rows, s) {
     const box = node('section', 'ov-panel');
-    box.append(makeCardHead('money', '案件标的对比', node('small', '', '点击柱条查看案件')));
+    box.append(makeCardHead('money', '案件标的对比'));
     const avgFen = rows.length ? String(BigInt(s.total_claim_fen) / BigInt(rows.length)) : '0';
     const metric = node('div', 'ov-card-metric');
     const valEl = node('strong', '', compactMoney(avgFen));
@@ -429,7 +429,7 @@ export function renderOverview(data, model, live) {
 
   function renderStatusRiskCard(g, s) {
     const box = node('section', 'ov-panel');
-    box.append(makeCardHead('shield', '状态与风险构成', node('small', '', '点击联动筛选')));
+    box.append(makeCardHead('shield', '状态与风险构成'));
     const metric = node('div', 'ov-card-metric');
     metric.append(
       node('strong', '', s.active_cases + ' 件在办'),
@@ -536,7 +536,7 @@ export function renderOverview(data, model, live) {
       items.push({
         tone: 'danger', tag: '已逾期 ' + days + ' 日', c,
         headline: c.name,
-        meta: [c.next_due + ' 到期', c.subsidiary, c.inhouse_lead && ('法务 ' + c.inhouse_lead), c.claim_amount_fen != null && ('标的 ' + compactMoney(c.claim_amount_fen))].filter(Boolean).join(' · '),
+        meta: [c.next_due + ' 到期', c.subsidiary, c.inhouse_lead && (columns.inhouse_lead + ' ' + c.inhouse_lead), c.claim_amount_fen != null && ('标的 ' + compactMoney(c.claim_amount_fen))].filter(Boolean).join(' · '),
       });
     }
     for (const c of soonCases) {
@@ -544,7 +544,7 @@ export function renderOverview(data, model, live) {
       items.push({
         tone: 'amber', tag: days === 0 ? '今日截止' : days + ' 日内到期', c,
         headline: c.name,
-        meta: [c.next_due + ' 到期', c.risk_level === 'major' ? '重大风险' : '', c.subsidiary, c.inhouse_lead && ('法务 ' + c.inhouse_lead), c.exposure_amount_fen != null && ('敞口 ' + compactMoney(c.exposure_amount_fen))].filter(Boolean).join(' · '),
+        meta: [c.next_due + ' 到期', c.risk_level === 'major' ? '重大风险' : '', c.subsidiary, c.inhouse_lead && (columns.inhouse_lead + ' ' + c.inhouse_lead), c.exposure_amount_fen != null && ('敞口 ' + compactMoney(c.exposure_amount_fen))].filter(Boolean).join(' · '),
       });
     }
     for (const c of majorActive) {
@@ -581,7 +581,7 @@ export function renderOverview(data, model, live) {
   // 六、文字结构化速览卡与名录卡
   function renderStructureCard(g, totalCases) {
     const box = node('section', 'ov-panel');
-    box.append(makeCardHead('cases', '案件分类与归属结构', node('small', '', '点击标签筛选')));
+    box.append(makeCardHead('cases', '案件分类与归属结构'));
     const body = node('div', 'ov-struct-groups');
     const addGroup = (heading, items, filterKey, showMoney = false) => {
       const grp = node('div', 'ov-struct-group');
@@ -613,7 +613,7 @@ export function renderOverview(data, model, live) {
 
   function renderRosterCard(titleText, list, filterKey, { showFee = false } = {}) {
     const box = node('section', 'ov-panel');
-    box.append(makeCardHead('people', titleText, node('small', '', list.length ? '共 ' + list.length + ' 项 · 点击筛选' : '')));
+    box.append(makeCardHead('people', titleText, node('small', '', list.length ? '共 ' + list.length + ' 项' : '')));
     const wrap = node('div', 'ov-roster');
     if (!list.length) wrap.append(node('p', 'ov-empty', '暂无登记记录'));
     else {
@@ -754,7 +754,7 @@ export function renderOverview(data, model, live) {
       }
 
       const meta = node('div', 'ov-case-meta');
-      meta.textContent = [c.subsidiary, c.department, c.inhouse_lead && ('法务 ' + c.inhouse_lead), c.law_firm]
+      meta.textContent = [c.subsidiary, c.department, c.inhouse_lead && (columns.inhouse_lead + ' ' + c.inhouse_lead), c.law_firm]
         .filter(Boolean).join(' · ') || '归属待补';
 
       const foot = node('div', 'ov-case-foot');
@@ -765,7 +765,7 @@ export function renderOverview(data, model, live) {
       card.append(top, subline, metrics, meta, foot);
       list.append(card);
     }
-    ledger.replaceChildren(makeCardHead('cases', '案件台账 · ' + rows.length + ' 件', node('small', '', '轻触卡片查看详情')), sortBar, list);
+    ledger.replaceChildren(makeCardHead('cases', '案件台账 · ' + rows.length + ' 件'), sortBar, list);
     if (!rows.length) ledger.append(node('p', 'ov-empty', '没有符合条件的案件，请调整筛选条件。'));
   }
 
@@ -819,8 +819,7 @@ export function renderOverview(data, model, live) {
     tbl.append(head, body);
     wrap.append(tbl);
     ledger.replaceChildren(
-      makeCardHead('cases', '案件台账 · ' + rows.length + ' 件',
-        node('small', '', live ? '点击任意案件行进入详情页' : '点击任意案件行查看详情与办案时间线')),
+      makeCardHead('cases', '案件台账 · ' + rows.length + ' 件'),
       wrap,
     );
     if (!rows.length) ledger.append(node('p', 'ov-empty', '没有符合条件的案件，请调整筛选条件。'));
@@ -849,8 +848,8 @@ export function renderOverview(data, model, live) {
     renderBrief(rows, s);
     digest.replaceChildren(
       renderStructureCard(g, s.total_cases),
-      renderRosterCard('企业法务分工', g.by_inhouse_lead, 'inhouse_lead'),
-      renderRosterCard('代理律所合作', g.by_law_firm, 'law_firm', { showFee: true }),
+      renderRosterCard('人员分工', g.by_inhouse_lead, 'inhouse_lead'),
+      renderRosterCard('承办律所', g.by_law_firm, 'law_firm', { showFee: true }),
     );
     table(rows);
   }

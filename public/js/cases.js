@@ -1,16 +1,16 @@
-// 案件列表：按程序分组的案件卡网格 + 状态/关键词筛选 + 新建案件（details.adder）。
+// 案件列表：分组案件卡网格 + 状态/关键词筛选 + 新建案件弹窗。
 // DOM 契约（改这里必须对着 cases.html 改）：
-//   静态 id —— #f-status #f-q #new-case(<details>) #new-case-form #nc-procedure #nc-stage
+//   静态 id —— #f-status #f-q #new-case #new-case-dialog #new-case-form #nc-procedure #nc-stage
 //              #subtitle(.page-sub) #case-list
 //   建案表单靠 name 属性经 FormData 序列化，name 一个都不能改/丢。
-import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, riskBadge } from './case-attribution.js';
+import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeFolds, riskBadge } from './case-attribution.js';
 import { api, el, fmtDaysLeft, todayStr } from './api.js';
 import { mountNav, mayWriteCases } from './nav.js';
 import { miniStepper } from './charts.js';
 import { bindFold } from './fold.js';
 import { mountCriminalFields } from './criminal-fields.js';
 
-import {CASE_TYPES,caseType,typeClass,typeOrder,procedureLabel} from './case-types.js';
+import { caseType, typeClass, typeOrder, procedureLabel, proceduresForCaseType } from './case-types.js';
 const user = await mountNav();
 const canWrite = mayWriteCases(user);
 const options = await api('/case-options');
@@ -45,22 +45,62 @@ function rememberFilters() {
 }
 
 if (canWrite) {
-  bindParentPicker(document.getElementById('new-case-form'));
-  lockScope(document.getElementById('new-case-form'), user);
+  const dialog = document.getElementById('new-case-dialog');
+  const form = document.getElementById('new-case-form');
+  bindParentPicker(form);
+  bindIntakeFolds(form);
+  lockScope(form, user);
   const procSel = document.getElementById('nc-procedure');
   const stageSel = document.getElementById('nc-stage');
-  for (const p of Object.keys(options.procedures)) procSel.append(el('option', { value: p }, procedureLabel(p)));
-  function syncStages() {
-    stageSel.replaceChildren();
-    for (const s of options.procedures[procSel.value] || []) stageSel.append(el('option', { value: s }, s));
+  const typeSel = form.elements.case_type;
+  const criminal = document.getElementById('nc-criminal-fields');
+  const summary = document.getElementById('nc-defaults-summary');
+  const errorMessage = document.getElementById('nc-error');
+  function syncSummary() {
+    summary.textContent = '当前设置：' + [typeSel.value, procedureLabel(procSel.value), stageSel.value].filter(Boolean).join(' · ');
   }
+  function syncProcedures() {
+    const previous = procSel.value;
+    const list = proceduresForCaseType(Object.keys(options.procedures), typeSel.value);
+    procSel.replaceChildren(...list.map(p => el('option', { value: p }, procedureLabel(p))));
+    const preferred = typeSel.value === '非诉' ? '非诉' : previous;
+    procSel.value = list.includes(preferred) ? preferred : list[0] || '';
+    if (procSel.value !== previous) procSel.dispatchEvent(new Event('change'));
+    else syncSummary();
+  }
+  function syncStages() {
+    const stages = options.procedures[procSel.value] || [];
+    stageSel.replaceChildren(...stages.map(s => el('option', { value: s }, s)));
+    stageSel.value = stages[0] || '';
+    syncSummary();
+  }
+  stageSel.addEventListener('change', syncSummary);
   procSel.addEventListener('change', syncStages);
-  syncStages();
-  mountCriminalFields(document.getElementById('nc-criminal-fields'), options, procSel, stageSel);
-  create.hidden = false;
-  document.getElementById('new-case-form').addEventListener('submit', async event => {
+  typeSel.addEventListener('change', syncProcedures);
+  syncProcedures();
+  mountCriminalFields(criminal, options, procSel, stageSel);
+  // 刑事快捷切换会在程序联动后再写入阶段。
+  criminal.addEventListener('change', syncSummary);
+
+  create.addEventListener('click', () => {
+    if (dialog.showModal) dialog.showModal();
+    else dialog.open = true;
+    form.elements.name.focus();
+  });
+  function closeDialog() {
+    if (dialog.close) dialog.close();
+    else dialog.open = false;
+  }
+  document.getElementById('new-case-close').addEventListener('click', closeDialog);
+  document.getElementById('new-case-cancel').addEventListener('click', closeDialog);
+  dialog.addEventListener('click', event => {
+    if (event.target === dialog) closeDialog();
+  });
+  form.addEventListener('input', () => { errorMessage.hidden = true; });
+  form.addEventListener('submit', async event => {
     event.preventDefault();
-    const button = event.submitter;
+    const button = event.submitter || form.querySelector('button[type="submit"]');
+    errorMessage.hidden = true;
     const body = Object.fromEntries(new FormData(event.currentTarget));
     if (!body.folder_path?.trim()) delete body.folder_path;
     button.disabled = true;
@@ -68,12 +108,15 @@ if (canWrite) {
       const created = await api('/cases', { body });
       fillOptions(options.case_field_options, created);
       location.href = '/case.html?id=' + created.id;
-    } catch {
-      // api() reports the failure; leave the user's draft in place.
+    } catch (error) {
+      // 原生弹窗位于页面提示之上，在弹窗内显示错误并保留草稿。
+      errorMessage.textContent = error.message || '创建案件失败，请重试';
+      errorMessage.hidden = false;
     } finally {
       button.disabled = false;
     }
   });
+  create.hidden = false;
 }
 
 // 搁置/已结的案子不追期限，底行改用静态状态签
@@ -161,7 +204,7 @@ async function load() {
     else if (d <= 7) soon++;
   }
   const parts = [`${cases.length} 件`];
-  if (over) parts.push(`${over} 件死线逾期`);
+  if (over) parts.push(`${over} 件 DDL 逾期`);
   if (soon) parts.push(`${soon} 件 7 日内到期`);
   if (gap) parts.push(`${gap} 件无在追期限`);
   document.getElementById('subtitle').textContent = parts.join(' · ');

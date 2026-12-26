@@ -10,7 +10,7 @@ import { mountProfileOperations } from './profile-operations.js';
 const user = await mountNav();
 if (user.role_key === 'admin') mountProfileOperations(document.getElementById('profile-operations'));
 
-// 账户与安全 / 关于：两条事实条，「展开/收起」就地展开同条内详情，不走 fold.js
+// 账户与安全，「展开/收起」就地展开同条内详情，不走 fold.js
 const bindStrip = (toggleId, moreId) => {
   const toggle = document.getElementById(toggleId);
   const more = document.getElementById(moreId);
@@ -24,7 +24,6 @@ const bindStrip = (toggleId, moreId) => {
   });
 };
 bindStrip('profile-security-toggle', 'profile-security-more');
-bindStrip('profile-about-toggle', 'profile-about-more');
 
 const $ = (id) => document.getElementById(id);
 

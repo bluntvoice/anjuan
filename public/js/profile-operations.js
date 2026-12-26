@@ -37,7 +37,8 @@ function settingsPanel() {
   const save = el('button', { class: 'btn', type: 'submit', disabled: '' }, '保存提醒规则');
   const reset = el('button', { class: 'btn ghost', type: 'button', disabled: '' }, '恢复默认');
   const form = el('form', {}, settingRow('启用自动提醒', enabled),
-    ...inputs.map(([, label, input]) => settingRow(label, input)), save, reset, state);
+    ...inputs.map(([, label, input]) => settingRow(label, input)),
+    el('div', { class: 'settings-actions' }, save, reset, state));
   let current;
   function render(result) {
     current = result.settings;
@@ -68,7 +69,7 @@ function settingsPanel() {
 }
 
 function directoryInput(label) {
-  const input = el('input', { type: 'text', required: '', autocomplete: 'off', spellcheck: 'false' });
+  const input = el('input', { type: 'text', 'aria-label': label, required: '', autocomplete: 'off', spellcheck: 'false' });
   const picker = window.anjianWorkspace ? el('button', {
     type: 'button', class: 'btn ghost',
     onclick: async () => {
@@ -81,7 +82,8 @@ function directoryInput(label) {
       } catch (error) { input.setCustomValidity(error.message); input.reportValidity(); input.setCustomValidity(''); }
     },
   }, '浏览') : null;
-  return { input, content: el('div', { class: 'settings-row' }, el('label', {}, label, ' ', input), picker) };
+  return { input, content: el('div', { class: 'settings-row settings-dir-row' },
+    el('span', { class: 'label' }, label), el('div', { class: 'settings-dir-ctrl' }, input, picker)) };
 }
 
 function transferPanel() {
@@ -95,7 +97,8 @@ function transferPanel() {
   const backupButton = el('button', { class: 'btn', type: 'submit' }, '开始备份');
   const restoreButton = el('button', { class: 'btn', type: 'submit', disabled: '' }, '恢复到新目录');
   const backup = el('form', {}, backupParent.content, backupButton);
-  const restore = el('form', {}, restoreSource.content, inspect, inspection, restoreParent.content, confirmRow, restoreButton);
+  const restore = el('form', {}, restoreSource.content,
+    el('div', { class: 'settings-actions' }, inspect, inspection), restoreParent.content, confirmRow, restoreButton);
   const jobs = el('div', { class: 'panel-body', role: 'status', 'aria-live': 'polite' });
   let inspected;
   let busy = false;

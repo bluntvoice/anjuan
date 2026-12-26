@@ -10,6 +10,7 @@ const LINKS = [
   ['/calendar.html', '日历', 'calendar'],
   ['/overview.html', '统计总览', 'stats'],
   ['/profile.html', '用户中心', 'user'],
+  ['/about.html', '关于', 'info'],
 ];
 
 export const ROLE_LABEL = { admin: '管理员', editor: '编辑人员', viewer: '只读人员' };

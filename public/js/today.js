@@ -1,5 +1,5 @@
 // 今日看板（旗舰页）。骨架 = docs/design-directions/D-merged.html：
-// 双栏工作台 + 期限跑道（头条巨字 → 紧凑行 → 今日/死线时间轴条）+ 右栏仪表窄栏。
+// 双栏工作台 + 期限跑道（头条巨字 → 紧凑行 → 今日/DDL时间轴条）+ 右栏仪表窄栏。
 //
 // DOM 契约（index.html 里的容器 id，改任一侧都要同步另一侧）：
 //   #title #subtitle #tiles
@@ -67,8 +67,8 @@ function trkBar(d, band) {
   const left = over ? x : ORIGIN;
   const width = Math.max(1.5, Math.abs(ORIGIN - x));   // 今日到期也留一小段可见
   const tip = over
-    ? `逾期 ${-d.days_left} 天 —— 死线 ${d.due_on} 落在今日原点左侧`
-    : `剩 ${d.days_left} 天 —— 今日到死线 ${d.due_on}`;
+    ? `逾期 ${-d.days_left} 天 —— DDL ${d.due_on} 落在今日原点左侧`
+    : `剩 ${d.days_left} 天 —— 今日到 DDL ${d.due_on}`;
   return el('div', { class: 'rw-trk' },
     el('div', { class: 'trk', title: tip },
       // 动态百分比只能走内联 style（颜色一律由 class → var() 决定）
@@ -82,12 +82,12 @@ function trkBar(d, band) {
 // ── 期限跑道 ────────────────────────────────────────────────────────
 const rowTitle = (d) => `${d.case_name}｜${d.name}｜${d.due_on}${d.basis ? '｜' + d.basis : ''}${d.rolled_from && d.rolled_from < d.due_on ? `\n原届满 ${d.rolled_from} 逢节假日，已顺延至 ${d.due_on} · 建议节前办` : ''}`;
 
-// 头条：最近的一条死线 = 全页最大的数字（SPEC 层级要求 ≥48px）
+// 头条：最近的一条 DDL
 function leadRow(d) {
   const days = d.days_left;
   const band = bandOf(days);
   const tone = band === 'warn' ? ' amb' : band === 'ok' ? ' ok' : '';
-  const kick = days < 0 ? '最近死线 · 已逾期' : days === 0 ? '最近死线 · 今日截止' : '最近死线';
+  const kick = days < 0 ? '最近 DDL · 已逾期' : days === 0 ? '最近 DDL · 今日截止' : '最近 DDL';
   return el('article', { class: 'rw-lead' + tone, title: rowTitle(d) },
     el('div', { class: 'hd-main' },
       el('div', { class: 'hd-kick' }, kick),
@@ -102,7 +102,7 @@ function leadRow(d) {
         el('span', { class: 'case' }, `到期 ${d.due_on}（周${wd(d.due_on)}）`),
         d.basis ? el('span', { class: 'sep' }, '·') : null,
         basisBtn(d),
-        d.severity === 'critical' ? el('span', { class: 'chip c-red' }, '致命期限') : null,
+        d.severity === 'critical' ? el('span', { class: 'chip c-red' }, '紧急 DDL') : null,
         d.rolled_from && d.rolled_from < d.due_on ? el('span', { class: 'chip c-amber' }, `原届满 ${d.rolled_from}，已顺延至 ${d.due_on} · 建议节前办`) : null
       )
     ),
@@ -132,7 +132,7 @@ function compactRow(d, i) {
         el('span', {}, d.case_name),
         d.basis ? el('span', { class: 'sep' }, '·') : null,
         d.basis ? el('span', { class: 'case' }, d.basis) : null,
-        d.severity === 'critical' ? el('span', { class: 'chip c-red' }, '致命') : null
+        d.severity === 'critical' ? el('span', { class: 'chip c-red' }, '紧急') : null
       )
     ),
     trkBar(d, band),
@@ -145,7 +145,7 @@ function runwayPanel(items) {
     el('div', { class: 'rw-colhead' },
       el('div', { class: 'h-days' }, '剩余'),
       el('div', { class: 'h-item' }, '事项 · 案件'),
-      el('div', { class: 'h-trk' }, '跑道（今日 → 死线）'),
+      el('div', { class: 'h-trk' }, '跑道（今日 → DDL）'),
       el('div', { class: 'h-due' }, '到期')
     )
   );
@@ -260,7 +260,7 @@ async function load() {
     el('span', { class: 'date' }, today),
     el('span', { class: 'wk' }, `（周${wd(today)}）`)
   );
-  document.getElementById('subtitle').textContent = '期限跑道按剩余天数收窄——越短越急';
+  document.getElementById('subtitle').hidden = true;
 
   // 今日概览（右栏紧凑 KPI 清单）
   const overdue = d.red.filter((x) => x.days_left < 0).length;
@@ -268,7 +268,7 @@ async function load() {
   const hearTmr = d.hearings.filter((h) => h.occurred_on === shift(today, 1)).length;
   document.getElementById('tiles').replaceChildren(
     kpiRow({
-      k: '临期/逾期死线', v: d.red.length, alert: d.red.length > 0,
+      k: '临期/逾期 DDL', v: d.red.length, alert: d.red.length > 0,
       note: overdue ? ['含 ', m(overdue), ' 逾期'] : null,
     }),
     kpiRow({
@@ -279,7 +279,7 @@ async function load() {
     kpiRow({ k: '未结待办', v: d.counts.open_tasks })
   );
 
-  // 期限跑道：逾期 + 30 日内全部 pending 死线，一图看尽
+  // 期限跑道：逾期 + 30 日内全部 pending DDL，一图看尽
   const allDl = [...d.red, ...d.week, ...d.watch];
   document.getElementById('runway-count').textContent = allDl.length ? `${allDl.length} 条在追` : '';
   document.getElementById('runway-meta').replaceChildren(
@@ -288,7 +288,7 @@ async function load() {
   );
   rwLinks = allDl.map((x) => `/case.html?id=${x.case_id}`);
   document.getElementById('sec-lead').replaceChildren(
-    allDl.length ? leadRow(allDl[0]) : el('div', { class: 'section-empty focus-empty' }, '30 日内无在追死线')
+    allDl.length ? leadRow(allDl[0]) : el('div', { class: 'section-empty focus-empty' }, '30 日内无在追 DDL')
   );
   document.getElementById('sec-runway').replaceChildren(
     allDl.length > 1 ? runwayPanel(allDl.slice(1)) : el('div', { class: 'section-empty' }, '没有其他在追期限')

@@ -91,7 +91,7 @@ function shiftMonth(ym, n) {
 }
 
 // severity / status → .cal-chip 修饰类。
-// 两者正交：已处理的致命死线保留红边条，只是灰显划线（CSS 的 .done 是叠加态，不是互斥态）。
+// 两者正交：已处理的紧急 DDL 保留红色边框，只是灰显划线（CSS 的 .done 是叠加态，不是互斥态）。
 function chipClass(severity, status) {
   const c = ['cal-chip'];
   if (severity === 'critical') c.push('crit');
@@ -131,7 +131,7 @@ function taskSpanNode(seg, monthStart, monthLast) {
 }
 
 // ── 筛选器：图例即开关 ──
-// 类型四档（致命 / 重要·一般 / 开庭 / 待办）默认开，「已处理」默认关 ——
+// 类型四档（紧急 / 重要·一般 / 开庭 / 待办）默认开，「已处理」默认关 ——
 // 与 deadlines 现有的「全状态返回、前端灰显」模式对齐：默认只看在追的，
 // 想看历史就点亮「已处理」。
 const FILTER_KEYS = ['crit', 'warn', 'hearing', 'task', 'done'];
@@ -197,7 +197,7 @@ async function load({ refresh = true } = {}) {
   title.replaceChildren(...head);
 
   // 本月负荷：计数只算当前筛选可见的事项 —— 与格子显示保持一致。
-  // 致命计数恒反映真实未处理量（不受 .crit 关闭影响）：它是安全警示，不是展示偏好。
+  // 紧急计数恒反映真实未处理量（不受 .crit 关闭影响）：它是安全警示，不是展示偏好。
   const vd = data.deadlines.filter((d) => visible(d.severity === 'critical' ? 'crit' : 'warn', d));
   const vh = filters.hearing ? data.hearings : [];
   const vt = monthTasks.filter((t) => visible('task', t));
@@ -206,7 +206,7 @@ async function load({ refresh = true } = {}) {
   if (vd.length) parts.push(el('span', { class: 'm' }, `期限 ${vd.length}`));
   if (vh.length) parts.push(el('span', { class: 'm' }, `开庭 ${vh.length}`));
   if (vt.length) parts.push(el('span', { class: 'm' }, `待办 ${vt.length}`));
-  if (critLeft) parts.push(el('span', { class: 'm hot' }, `致命 ${critLeft}`));
+  if (critLeft) parts.push(el('span', { class: 'm hot' }, `紧急 ${critLeft}`));
   // 「·」做分隔符，插在相邻项之间
   const spaced = [];
   for (const p of parts) { if (spaced.length) spaced.push(el('span', {}, '·')); spaced.push(p); }

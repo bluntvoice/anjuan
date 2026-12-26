@@ -52,7 +52,7 @@ async function loadUsers() {
   $('users').replaceChildren();
   for (const user of users) {
     const row = document.createElement('tr');
-    const title = document.createElement('td'); title.textContent = `${user.username} / ${user.display_name}`;
+    const title = document.createElement('td'); title.textContent = [user.username, user.display_name].filter(Boolean).join(' / ');
     const roleCell = document.createElement('td'), select = document.createElement('select');
     select.setAttribute('aria-label', `${user.username} 的角色`);
     for (const [key, text] of Object.entries(roles)) { const option = document.createElement('option'); option.value = key; option.textContent = text; select.append(option); }
@@ -69,8 +69,8 @@ async function loadUsers() {
     const department = scopeInput('department', '所属部门');
     bindScope(select, mode, subsidiary, department);
     const scopeCell = el('td', {}, el('div', { class: 'scope-controls' }, el('small', {}, scopeSummary(user)), mode, subsidiary, department));
-    const state = document.createElement('td'); state.textContent = user.active ? '启用' : '停用';
-    const operations = document.createElement('td');
+    const state = el('td', {}, el('span', { class: 'id-status ' + (user.active ? 'is-active' : 'is-inactive') },
+      user.active ? '启用' : '停用'));
     const save = document.createElement('button'); save.textContent = '保存角色与范围';
     const toggle = document.createElement('button'); toggle.textContent = user.active ? '停用' : '启用';
     const reset = document.createElement('button'); reset.textContent = '重置密码';
@@ -83,7 +83,8 @@ async function loadUsers() {
     })));
     toggle.addEventListener('click', () => action(toggle, () => update({ active: !user.active })));
     reset.addEventListener('click', () => { resetTarget = user; $('reset-target').value = user.username; $('reset-password').reset(); $('reset-target').value = user.username; $('reset-password').hidden = false; });
-    operations.append(save, toggle, reset); row.append(title, roleCell, scopeCell, state, operations); $('users').append(row);
+    const operations = el('td', {}, el('div', { class: 'id-ops' }, save, toggle, reset));
+    row.append(title, roleCell, scopeCell, state, operations); $('users').append(row);
   }
 }
 $('logout').addEventListener('click', () => action($('logout'), async () => { await request('/logout', 'POST'); location.replace('/login.html'); }));

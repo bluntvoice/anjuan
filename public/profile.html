@@ -23,7 +23,6 @@
 
 <main class="wrap">
   <h1 class="page-title">用户中心</h1>
-  <p class="page-sub">账号设置与系统偏好</p>
 
   <section class="col">
 
@@ -31,7 +30,6 @@
     <div class="panel" aria-label="界面皮肤">
       <div class="p-head">
         <h2 class="p-title">界面皮肤</h2>
-        <span class="p-meta">即时生效<span>·</span>只存本机</span>
       </div>
       <div class="panel-body">
         <div class="theme-cards" role="group" aria-label="皮肤选择">
@@ -59,7 +57,6 @@
       </div>
       <div class="p-foot">
         <span class="fk">当前生效 <b id="skin-now">—</b></span>
-        <span class="tail">三种材质共用一套骨架——换皮肤只换质感，版面零位移</span>
       </div>
     </div>
 
@@ -68,11 +65,11 @@
       <div class="factstrip" id="profile-security-strip">
         <div class="factstrip-row">
           <span class="factstrip-label">账户</span>
-          <span class="factstrip-fact">案件管理 · 独立账号登录 · 会话按账号隔离</span>
+          <span class="factstrip-fact">密码修改与账号管理</span>
           <button class="factstrip-edit" type="button" id="profile-security-toggle" aria-expanded="false">展开</button>
         </div>
         <div class="factstrip-more" id="profile-security-more" hidden>
-          <div class="panel-body" style="padding:14px 16px">
+          <div class="panel-body">
             <div class="settings-row">
               <div>
                 <div class="label" id="account-name"></div>
@@ -83,7 +80,6 @@
             <div class="settings-row">
               <div>
                 <div class="label">退出当前会话</div>
-                <div class="desc">销毁服务端 session 并清 cookie，回到登录页</div>
               </div>
               <button class="btn danger" type="button" id="logout-btn">退出登录</button>
             </div>
@@ -93,30 +89,6 @@
     </div>
 
     <div id="profile-operations"></div>
-
-    <!-- ═════ 关于（事实条：版本一行 + 展开看架构/规则数） ═════ -->
-    <div class="panel" aria-label="关于">
-      <div class="factstrip" id="profile-about-strip">
-        <div class="factstrip-row">
-          <span class="factstrip-label">关于</span>
-          <span class="factstrip-fact">数据保存在本机</span>
-          <button class="factstrip-edit" type="button" id="profile-about-toggle" aria-expanded="false">展开</button>
-        </div>
-        <div class="factstrip-more" id="profile-about-more" hidden>
-          <div class="panel-body" style="padding:14px 16px">
-            <p>「案卷」在多个优秀开源项目的基础上共同演进，整体遵循 GNU AGPL-3.0-only 开源许可。依赖与字体保留各自的许可证。</p>
-            <ul>
-              <li><a href="https://github.com/zj-ai-lab/anqi" target="_blank" rel="noopener noreferrer">案齐 ANQI</a> 提供基础架构与核心底座。原作者为<a href="https://me.fdonglawyer.asia/" target="_blank" rel="noopener noreferrer">方律师</a>，采用 AGPL-3.0-only。</li>
-              <li><a href="https://github.com/MiaoQichuan/new-litigation-visualization" target="_blank" rel="noopener noreferrer">新诉讼可视化 · New Litigation Visualization</a> v3.1.0 是案件看板交互、冲突裁决机制与原文溯源防失真算法的参考及改写来源。作者为缪奇川律师，Copyright © 2026 缪奇川，采用 AGPL-3.0-only。</li>
-              <li><a href="https://github.com/hunvreus/basecoat" target="_blank" rel="noopener noreferrer">Basecoat CSS</a> v1.5.2 由 hunvreus 开发，提供无需构建的现代 UI 组件，采用 MIT 许可。</li>
-              <li><a href="https://github.com/lxgw/LxgwNeoXiHei" target="_blank" rel="noopener noreferrer">霞鹜新晰黑＋（LXGW Neo XiHei Plus）</a> 由 LXGW 维护，采用 IPA 字体许可 1.0。<a href="https://github.com/notofonts/noto-cjk" target="_blank" rel="noopener noreferrer">Noto Sans / Serif CJK SC</a> 由 Google 与 Adobe 合作开发，采用 SIL OFL 1.1。</li>
-              <li>基础生态包括 <a href="https://nodejs.org/" target="_blank" rel="noopener noreferrer">Node.js</a>、<a href="https://expressjs.com/" target="_blank" rel="noopener noreferrer">Express</a>、<a href="https://github.com/WiseLibs/better-sqlite3" target="_blank" rel="noopener noreferrer">better-sqlite3</a>、<a href="https://www.electronjs.org/" target="_blank" rel="noopener noreferrer">Electron</a>、<a href="https://github.com/unjs/unpdf" target="_blank" rel="noopener noreferrer">unpdf</a> 等。完整声明见仓库 <code>ACKNOWLEDGEMENTS.md</code> 与 <code>LICENSES/</code>。</li>
-            </ul>
-          </div>
-        </div>
-      </div>
-    </div>
-
   </section>
 </main>
 

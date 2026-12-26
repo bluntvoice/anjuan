@@ -203,7 +203,7 @@ export function deriveForEvent(event, caseRow, actor) {
         setChangeRuleId(rule.id);
         const info = db.prepare(
           `INSERT INTO tasks (case_id, title, priority, origin, note) VALUES (?, ?, 'high', 'template', ?)`
-        ).run(caseRow.id, title, `${rule.basis}；录入后请在本案「记法定死线」填入实际日期`);
+        ).run(caseRow.id, title, `${rule.basis}；录入后请在本案「记 DDL」填入实际日期`);
         audit(actor, 'derive-task', 'task', info.lastInsertRowid, `rule=${rule.id} event=${event.id}`);
         created.tasks.push({ id: info.lastInsertRowid, title });
       }

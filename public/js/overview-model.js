@@ -3,10 +3,10 @@ export function overviewModel() {
   const status = { active: '在办', shelved: '搁置', closed: '已结' };
   const risk = { major: '重大', important: '重要', normal: '一般' };
   const dimensions = { subsidiary: '分子公司', department: '部门', status: '状态', risk_level: '风险等级',
-    case_type: '案件类型', inhouse_lead: '企业法务', external_counsel: '代理律师', law_firm: '代理律所', year: '收案或结案年' };
+    case_type: '案件类型', inhouse_lead: '负责人', external_counsel: '代理律师', law_firm: '承办律所', year: '收案或结案年' };
   const columns = { name: '案件名称', case_no: '案号', status: '状态', risk_level: '风险', subsidiary: '分子公司',
-    department: '部门', case_type: '案件类型', procedure: '程序', stage: '阶段', inhouse_lead: '企业法务',
-    law_firm: '代理律所', external_counsel: '代理律师', approval_no: '审批或合同编号', accepted_at: '收案日',
+    department: '部门', case_type: '案件类型', procedure: '程序', stage: '阶段', inhouse_lead: '负责人',
+    law_firm: '承办律所', external_counsel: '代理律师', approval_no: '审批或合同编号', accepted_at: '收案日',
     next_due: '最近期限', claim_amount_fen: '标的额', award_amount_fen: '裁判或调解额', settled_amount_fen: '已回款或赔付',
     exposure_amount_fen: '风险敞口', lawyer_fee_payable_fen: '律师费应付', lawyer_fee_paid_fen: '律师费已付',
     lawyer_fee_unpaid_fen: '律师费未付', expense_total_fen: '案件费用', expense_paid_fen: '费用已付',

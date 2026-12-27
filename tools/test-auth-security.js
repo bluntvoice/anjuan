@@ -82,8 +82,9 @@ auth.apiAuth({
 assert.equal(wrongStaticResponse.statusCode, 401);
 delete process.env.ANJIAN_STATIC_TOKEN;
 
-db.prepare('UPDATE user_sessions SET last_seen=?, expires_at=? WHERE token_hash=?')
-  .run(Date.now() - 2 * 86400000, Date.now() + 2 * 86400000, digest(token));
+const lastSeen = Date.now() - 3600000;
+db.prepare('UPDATE user_sessions SET created_at=?, last_seen=?, expires_at=? WHERE token_hash=?')
+  .run(lastSeen, lastSeen, lastSeen + 86400000, digest(token));
 const rollingResponse = responseDouble();
 let passed = false;
 auth.apiAuth({
@@ -93,9 +94,10 @@ auth.apiAuth({
 }, rollingResponse, () => { passed = true; });
 assert.equal(passed, true);
 assert.match(rollingResponse.headers['set-cookie'], new RegExp(`^anjian_sess=${token};`));
-assert.match(rollingResponse.headers['set-cookie'], /Max-Age=2592000; Secure$/);
+assert.match(rollingResponse.headers['set-cookie'], /Max-Age=86400; Secure$/);
 session = db.prepare('SELECT * FROM user_sessions WHERE token_hash = ?').get(digest(token));
-assert.equal(session.expires_at - Date.now() > 29 * 86400000, true);
+assert(session.last_seen >= lastSeen + 3600000);
+assert.equal(session.expires_at - session.last_seen, 86400000);
 
 const limiterIp = '203.0.113.10';
 for (let attempt = 0; attempt < 5; attempt += 1) {

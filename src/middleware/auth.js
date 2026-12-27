@@ -28,7 +28,7 @@ export function parseCookies(req) {
   }
   return out;
 }
-export function setSessionCookie(res,req,token,maxAge=2592000) {
+export function setSessionCookie(res,req,token,maxAge=86400) {
   res.setHeader('Set-Cookie','anjian_sess='+token+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+maxAge+(req.secure?'; Secure':''));
 }
 export function destroySession(req,res) {

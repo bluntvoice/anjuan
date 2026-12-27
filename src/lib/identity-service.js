@@ -5,8 +5,9 @@ import passwordHash from './password-hash.cjs';
 import { newPasswordError } from '../../public/js/password-policy.js';
 import { revokeUserConnections, revokeSessionConnections } from './auth-connections.js';
 
-const SESSION_MS = 30 * 86400000;
-const ROLL_MS = 86400000;
+const SESSION_MS = 86400000;
+const ROLL_MS = 3600000;
+const SINGLE_SESSION_KEY = 'auth_single_session';
 const ROLES = new Set(['admin', 'editor', 'viewer']);
 const DUMMY_HASH = passwordHash.hashPassword(crypto.randomBytes(32).toString('base64'));
 export { identityError };
@@ -105,28 +106,55 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
       return safeUser(created);
     });
   }
+  function getSessionPolicy() {
+    // Standalone identity fixtures may not include the settings migration.
+    const hasSettings = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='settings'").get();
+    const setting = hasSettings && db.prepare('SELECT value FROM settings WHERE key=?').get(SINGLE_SESSION_KEY);
+    return { single_session_enabled: setting?.value === 'true', idle_timeout_hours: SESSION_MS / 3600000 };
+  }
+  function setSessionPolicy(actorId, input, { requestId, actorSessionVersion } = {}) {
+    return tx(() => {
+      const actor = assertActor(actorId, true, actorSessionVersion);
+      if (typeof input?.single_session_enabled !== 'boolean') {
+        throw identityError(400, 'session_policy_invalid', '单点互斥登录设置须为布尔值');
+      }
+      db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value')
+        .run(SINGLE_SESSION_KEY, String(input.single_session_enabled));
+      const policy = getSessionPolicy();
+      log(actor, 'identity.session-policy-update', null, requestId, policy);
+      return policy;
+    });
+  }
   function login(username, password, requestId) {
     let normalized = null;
     try { normalized = normalizedUsername(username).normalized; } catch { /* uniform login failure */ }
-    return tx(() => {
+    let replaced = [];
+    const result = tx(() => {
       const user = normalized ? db.prepare('SELECT * FROM users WHERE username_normalized=?').get(normalized) : null;
       const valid = typeof password === 'string' && password.isWellFormed()
         && passwordHash.verifyPassword(password, user?.password_hash || DUMMY_HASH);
       if (!valid || !user?.active || !state().initialized) return null;
       const token = crypto.randomBytes(32).toString('hex'), now = clock();
-      db.prepare('DELETE FROM user_sessions WHERE expires_at <= ?').run(now);
+      if (getSessionPolicy().single_session_enabled) {
+        replaced = db.prepare('SELECT token_hash FROM user_sessions WHERE user_id=?').pluck().all(user.id);
+        db.prepare('DELETE FROM user_sessions WHERE user_id=?').run(user.id);
+      }
+      db.prepare('DELETE FROM user_sessions WHERE expires_at <= ? OR last_seen <= ?').run(now, now - SESSION_MS);
       db.prepare('INSERT INTO user_sessions (token_hash,user_id,session_version,created_at,expires_at,last_seen) VALUES (?,?,?,?,?,?)')
         .run(tokenDigest(token), user.id, user.session_version, now, now + SESSION_MS, now);
       log(user, 'identity.login', user.id, requestId);
       return { token, user: safeUser(user) };
     });
+    for (const oldTokenHash of replaced) revokeSessionConnections(oldTokenHash);
+    return result;
   }
   function session(token, { renew = false } = {}) {
     if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) return null;
     const digest = tokenDigest(token), now = clock();
     const row = db.prepare(`SELECT u.*, s.session_version AS issued_version, s.last_seen, s.expires_at
       FROM user_sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=?`).get(digest);
-    if (!row?.active || row.issued_version !== row.session_version || row.expires_at <= now) return null;
+    // Existing sessions may still have the former 30-day expiry.
+    if (!row?.active || row.issued_version !== row.session_version || row.expires_at <= now || now - row.last_seen >= SESSION_MS) return null;
     let renewed = false;
     if (renew && now - row.last_seen >= ROLL_MS) {
       const updated = db.prepare(`UPDATE user_sessions SET last_seen=?, expires_at=? WHERE token_hash=? AND expires_at>?
@@ -206,6 +234,6 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
       VALUES ('anonymous','identity.login-fail','session',?,'anonymous',?)`)
       .run(JSON.stringify({ source: crypto.createHash('sha256').update(String(ip || '')).digest('hex') }), requestId);
   }
-  return { state, bootstrap, login, session, logout, createUser, updateOwnDisplayName, changeUser, recordLoginFailure,
+  return { state, bootstrap, login, session, logout, getSessionPolicy, setSessionPolicy, createUser, updateOwnDisplayName, changeUser, recordLoginFailure,
     getUser: id => safeUser(rawUser(id)), listUsers: (actorId, expectedSessionVersion) => { assertActor(actorId, true, expectedSessionVersion); return db.prepare('SELECT * FROM users ORDER BY created_at,id').all().map(safeUser); } };
 }

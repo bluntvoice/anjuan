@@ -323,11 +323,37 @@ if (scope === 'all' || scope === 'w1') {
     assert.equal(id('deploy-port').value, '3201');
     assert(!id('deploy-download').disabled);
     assert.deepEqual(guide, [], '生成配置无需 API 请求');
-    const accounts = await page('users.html', 'users', role);
-    assert.deepEqual(paths(accounts), role === 'admin' ? ['/auth/me', '/users', '/case-options'] : ['/auth/me']);
+    let rejectPolicy = false;
+    const accounts = await page('users.html', 'users', role, '', entry => {
+      if (entry.route !== '/users/session-policy') return;
+      if (rejectPolicy) return { status: 403, body: { error: '无权修改策略' } };
+      const enabled = entry.method === 'GET' ? false : JSON.parse(entry.body).single_session_enabled;
+      return { status: 200, body: { policy: { single_session_enabled: enabled, idle_timeout_hours: 24 } } };
+    });
+    assert.deepEqual(paths(accounts), role === 'admin' ? ['/auth/me', '/users', '/case-options', '/users/session-policy'] : ['/auth/me']);
     await checkNickname(accounts, 'current');
     assert.equal(id('admin').hidden, role !== 'admin');
+    const toggle = id('single-session');
+    assert(id('admin').contains(toggle));
+    assert.equal(toggle.disabled, role !== 'admin');
     if (role === 'admin') {
+      assert.equal(toggle.checked, false);
+      for (const enabled of [true, false]) {
+        toggle.checked = enabled;
+        await toggle.emit('change');
+        const saved = accounts.at(-1);
+        assert.equal(saved.route, '/users/session-policy');
+        assert.equal(saved.method, 'PATCH');
+        assert.deepEqual(JSON.parse(saved.body), { single_session_enabled: enabled });
+        assert.equal(text(id('session-policy-status')), enabled ? '已开启单点互斥登录' : '已关闭单点互斥登录，允许同账号多端在线');
+        assert.equal(toggle.checked, enabled);
+      }
+      rejectPolicy = true;
+      toggle.checked = true;
+      await toggle.emit('change');
+      assert.equal(toggle.checked, false);
+      assert.equal(toggle.disabled, false);
+      assert.equal(text(id('session-policy-status')), '无权修改策略');
       assert.match(text(id('users')), /admin \/ 法务2/);
       assert.match(text(id('users')), /限定：分子公司 · 甲公司/);
       const fields = id('create-user').elements;
@@ -603,11 +629,19 @@ if (scope === 'all' || scope === 'w2') {
 }
 
 if (scope === 'all' || scope === 'w3') {
+  const modern = readFileSync(new URL('../../public/css/modern-ui.css', import.meta.url), 'utf8');
+  assert.match(modern, /\.p-title \.count:empty\s*\{\s*display:\s*none;\s*\}/);
   for (const role of ['admin', 'editor', 'viewer']) {
-    const today = await page('index.html', 'today', role);
+    const today = await page('index.html', 'today', role, '', entry => {
+      if (entry.route !== '/case-dashboard/today') return;
+      assert(id('runway-count').hidden, 'The count must be hidden before the first render');
+      id('runway-count').hidden = false;
+      id('runway-count').textContent = '旧计数';
+    });
     const expectedToday = ['/auth/me', ...notificationRequests, '/case-dashboard/today'];
     assert.deepEqual(paths(today), expectedToday);
     assert.equal(text(id('runway-count')), '');
+    assert(id('runway-count').hidden);
     assert.match(text(id('runway-meta')), /按剩余天数升序.*1 项/);
     assert.equal(text(id('gap-meta')), '在办案件均已设置跟进 DDL ✓');
     notificationRequests = [];

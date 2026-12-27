@@ -47,6 +47,29 @@ function scopeSummary(user) {
   return '全部案件（' + ({ admin: '管理员', viewer: '领导只读', editor: '集团法务' })[user.role_key] + '）';
 }
 
+async function bindSessionPolicy() {
+  const toggle = $('single-session');
+  const status = $('session-policy-status');
+  const { policy } = await request('/users/session-policy');
+  toggle.checked = policy.single_session_enabled;
+  toggle.disabled = false;
+  toggle.addEventListener('change', async () => {
+    const enabled = toggle.checked;
+    toggle.disabled = true;
+    status.textContent = '';
+    try {
+      const saved = await request('/users/session-policy', 'PATCH', { single_session_enabled: enabled });
+      toggle.checked = saved.policy.single_session_enabled;
+      status.textContent = toggle.checked ? '已开启单点互斥登录' : '已关闭单点互斥登录，允许同账号多端在线';
+    } catch (error) {
+      toggle.checked = !enabled;
+      status.textContent = error.message;
+    } finally {
+      toggle.disabled = false;
+    }
+  });
+}
+
 async function loadUsers() {
   const [{ users }, options] = await Promise.all([request('/users'), request('/case-options')]);
   fillOptions(options.case_field_options);
@@ -125,5 +148,8 @@ try {
       ownRow.title.textContent = `${current.username} / ${current.display_name}`;
     }
   });
-  if (current.role_key === 'admin') { $('admin').hidden = false; await loadUsers(); }
+  if (current.role_key === 'admin') {
+    $('admin').hidden = false;
+    await Promise.all([loadUsers(), bindSessionPolicy()]);
+  }
 } catch (error) { message(error.message); }

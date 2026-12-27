@@ -30,6 +30,14 @@
     </form><p>新密码为 8–20 个字符，支持空格及 Unicode，不强制字符组合。</p>
   </section>
   <section id="admin" hidden>
+    <div class="session-policy">
+      <div class="identity-sec-head">
+        <h2>会话与登录策略</h2>
+        <label><input type="checkbox" id="single-session" aria-describedby="session-policy-hint" disabled>开启单点互斥登录</label>
+      </div>
+      <p id="session-policy-hint">会话超过 1 天未续期将自动过期。默认允许同账号多端同时在线；开启单点互斥登录后，同一账号在新设备登录时会自动退出其他设备上的旧会话。</p>
+      <p id="session-policy-status" role="status"></p>
+    </div>
     <div class="identity-sec-head">
       <h2>账号管理</h2>
       <button id="refresh" type="button">刷新账号列表</button>

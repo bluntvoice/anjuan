@@ -281,7 +281,9 @@ async function load() {
 
   // 期限跑道：逾期 + 30 日内全部 pending DDL，一图看尽
   const allDl = [...d.red, ...d.week, ...d.watch];
-  document.getElementById('runway-count').textContent = '';
+  const runwayCount = document.getElementById('runway-count');
+  runwayCount.textContent = '';
+  runwayCount.hidden = true;
   document.getElementById('runway-meta').replaceChildren(
     '按剩余天数升序', sep(), m(`${allDl.length} 项`),
     ...(overdue ? [sep(), el('span', { class: 'm hot' }, `${overdue} 逾期`)] : [])

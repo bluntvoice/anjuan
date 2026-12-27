@@ -10,6 +10,14 @@ r.use('/users', apiAuth, (req, res, next) => {
   next();
 });
 r.get('/users', handled((req, res) => res.json({ users: identity.listUsers(req.user.id, req.user.session_version) })));
+r.get('/users/session-policy', handled((req, res) => res.json({ policy: identity.getSessionPolicy() })));
+r.patch('/users/session-policy', handled((req, res) => {
+  const input = fields(req.body, ['single_session_enabled']);
+  const policy = identity.setSessionPolicy(req.user.id, input, {
+    requestId: req.requestId, actorSessionVersion: req.user.session_version,
+  });
+  res.json({ ok: true, policy });
+}));
 r.post('/users', handled((req, res) => {
   const input = fields(req.body, ['username', 'display_name', 'role_key', 'password', ...userScopeFields]);
   const user = identity.createUser(req.user.id, input, req.requestId, { actorSessionVersion: req.user.session_version });

@@ -37,11 +37,18 @@ try {
   assert.notEqual(sessionRow.token_hash, login.token);
   assert.equal(sessionRow.token_hash, crypto.createHash('sha256').update(login.token).digest('hex'));
   assert.equal(identity.session(login.token).user.id, editor.id);
-  clock += 2 * 86400000;
+  assert.equal(sessionRow.expires_at - clock, 86400000);
+  clock += 3600000 - 1;
+  assert.equal(identity.session(login.token, { renew: true }).renewed, false);
+  clock++;
   assert.equal(identity.session(login.token, { renew: true }).renewed, true);
   assert.equal(identity.session(login.token, { renew: true }).renewed, false);
-  clock += 31 * 86400000;
-  assert.equal(identity.session(login.token), null);
+  clock += 86400000 - 1;
+  assert(identity.session(login.token), 'Renewal extends the original deadline');
+  clock++;
+  assert.equal(identity.session(login.token, { renew: true }), null);
+  db.prepare('UPDATE user_sessions SET expires_at=? WHERE token_hash=?').run(clock + 86400000, sessionRow.token_hash);
+  assert.equal(identity.session(login.token, { renew: true }), null, 'Legacy expiry must not bypass the idle limit');
   const currentLogin = identity.login('editor', password);
   const changed = identity.changeUser(admin.id, editor.id, { version: editor.version, active: false });
   assert.equal(changed.id, editor.id); assert.equal(changed.version, 2);
@@ -64,7 +71,14 @@ try {
   assert.throws(() => identity.changeUser(secondAdmin.id, secondAdmin.id, { version: 1, active: false }), /至少一名/);
   const before = identity.getUser(viewer.id);
   const tokenBefore = identity.login('viewer', password).token;
+  const exclusive = { single_session_enabled: true };
+  assert.throws(() => identity.setSessionPolicy(viewer.id, exclusive), /仅管理员/);
+  identity.setSessionPolicy(secondAdmin.id, exclusive);
   db.exec("CREATE TEMP TRIGGER injected_audit_failure BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT,'injected-audit-failure'); END;");
+  assert.throws(() => identity.setSessionPolicy(secondAdmin.id, { single_session_enabled: false }), /injected-audit-failure/);
+  assert.equal(identity.getSessionPolicy().single_session_enabled, true);
+  assert.throws(() => identity.login('viewer', password), /injected-audit-failure/);
+  assert(identity.session(tokenBefore), 'A failed replacement must preserve the previous login');
   assert.throws(() => identity.changeUser(secondAdmin.id, viewer.id, { version: before.version, password: padded }), /injected-audit-failure/);
   assert.deepEqual(identity.getUser(viewer.id), before);
   assert(identity.session(tokenBefore), 'Rollback must preserve preexisting sessions');
@@ -100,5 +114,9 @@ try {
   assert.throws(() => identity.createUser(secondAdmin.id, { username: 'revokedActor', password, role_key: 'viewer' }, 'stale-request',
     { actorSessionVersion: staleActorVersion }), /登录已失效/, 'Transaction must recheck the authenticating session version');
   assert.throws(() => identity.listUsers(secondAdmin.id, staleActorVersion), /登录已失效/);
+  assert.throws(() => identity.setSessionPolicy(secondAdmin.id, exclusive, { actorSessionVersion: staleActorVersion }), /登录已失效/);
+  db.exec('DROP TABLE settings');
+  assert.deepEqual(identity.getSessionPolicy(), { single_session_enabled: false, idle_timeout_hours: 24 });
+  assert(identity.login('viewer', password));
   console.log('identity service: Unicode password boundaries, migration, sessions, revocation, last admin and transactional audit rollback passed');
 } finally { db.close(); legacy.db.close(); failed.db.close(); }

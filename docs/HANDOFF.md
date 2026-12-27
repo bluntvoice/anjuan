@@ -69,6 +69,10 @@ D:\CodexData\AnJuan/
 
 ## 3. 里程碑与当前待办交接
 
+### 会话与登录策略（工作树，未提交）
+- 会话有效期为 24 小时，认证请求每隔至少 1 小时可续期。升级前签发的会话同样受最后续期时间限制。管理员通过 `GET/PATCH /api/users/session-policy` 管理 `settings.auth_single_session`，默认关闭，无新增迁移。开启后从下次成功登录起替换同账号旧会话，事务提交后断开旧连接。
+- 回归入口为 `tools/phase1/test-identity-service.js`、`tools/phase1/test-identity-http.js`、`tools/phase1/test-auth-revocation-streams.js`、`tools/test-auth-security.js` 和 `tools/phase2/test-original-ui.js`。升级验收时用两个独立客户端核对互斥开关及旧会话失效，检查今日页「近期 DDL」标题旁无空计数。
+
 ### 个人昵称与工作台界面（工作树，未提交）
 - 三种角色均可通过用户中心或账号管理修改本人昵称。`PATCH /api/auth/profile` 校验账号版本并记录审计，保留现有会话。只读角色仍无法修改案件、共享设置及其他账号。
 - 顶栏使用内联铃铛图标。今日页统一「近期待办」「DDL 覆盖」，统计总览与离线报告共用窄屏筛选布局，高危分项合并至风险敞口卡底部。

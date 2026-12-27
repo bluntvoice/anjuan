@@ -55,7 +55,7 @@ try {
     return { ...await login(username, password), revokedCookie: first.cookie };
   }
   const admin = await changeAndLogin('admin');
-  assert.match(admin.headers.get('set-cookie'), /HttpOnly; SameSite=Lax/);
+  assert.match(admin.headers.get('set-cookie'), /HttpOnly; SameSite=Lax; Max-Age=86400(?:;|$)/);
   await rejectPassword('/api/users', { cookie: admin.cookie, body: { username: 'TooLong', role_key: 'viewer' } }, 21);
   for (const role of ['editor', 'viewer', 'admin']) {
     const created = await server.request('/api/users', { method: 'POST', cookie: admin.cookie,
@@ -64,7 +64,49 @@ try {
   }
   const editor = await changeAndLogin('editorAccount');
   const viewer = await changeAndLogin('viewerAccount', admin);
+  const policyRoute = '/api/users/session-policy';
+  const policy = single_session_enabled => ({ single_session_enabled, idle_timeout_hours: 24 });
+  const savePolicy = (cookie, body) => server.request(policyRoute, { method: 'PATCH', cookie, body });
+  const checkSession = async (session, expected) => {
+    assert.equal((await server.request('/api/auth/me', { cookie: session.cookie })).status, expected);
+  };
+  assert.equal((await server.request(policyRoute)).status, 401);
+  for (const { cookie } of [editor, viewer]) {
+    assert.equal((await server.request(policyRoute, { cookie })).status, 403);
+    assert.equal((await savePolicy(cookie, { single_session_enabled: true })).status, 403);
+  }
+  for (const invalid of [{}, { single_session_enabled: 'true' }, { single_session_enabled: 1 }, policy(true)]) {
+    assert.equal((await savePolicy(admin.cookie, invalid)).status, 400);
+  }
+  const readPolicy = async () => (await server.request(policyRoute, { cookie: admin.cookie })).json;
+  assert.deepEqual(await readPolicy(), { policy: policy(false) });
+  const first = await login('adminAccount', initialPassword);
+  const second = await login('adminAccount', initialPassword);
+  await checkSession(first, 200);
+  await checkSession(second, 200);
+  async function setPolicy(enabled) {
+    const saved = await savePolicy(admin.cookie, { single_session_enabled: enabled });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.json, { ok: true, policy: policy(enabled) });
+    assert.deepEqual(await readPolicy(), { policy: policy(enabled) });
+    assert.equal(db.prepare("SELECT value FROM settings WHERE key='auth_single_session'").get().value, String(enabled));
+  }
+  await setPolicy(true);
+  await checkSession(first, 200);
+  const exclusive = await login('adminAccount', initialPassword);
+  await checkSession(first, 401);
+  await checkSession(second, 401);
+  await checkSession(exclusive, 200);
   const admin2 = await login('adminAccount', initialPassword);
+  await checkSession(exclusive, 401);
+  await checkSession(admin2, 200);
+  await setPolicy(false);
+  const concurrent = await login('adminAccount', initialPassword);
+  await checkSession(admin2, 200);
+  await checkSession(concurrent, 200);
+  const policyLogs = db.prepare("SELECT actor_user_id,request_id,detail FROM audit_log WHERE action='identity.session-policy-update' ORDER BY id").all();
+  assert.deepEqual(policyLogs.map(row => JSON.parse(row.detail)), [policy(true), policy(false)]);
+  assert(policyLogs.every(row => row.actor_user_id === admin.json.user.id && row.request_id));
   assert.notEqual(admin.json.user.id, admin2.json.user.id);
   assert.equal((await server.request('/api/users', { cookie: viewer.cookie })).status, 403);
   assert.equal((await server.request('/api/users', { method: 'POST', cookie: editor.cookie, body: {} })).status, 403);

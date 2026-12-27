@@ -17,7 +17,12 @@ const password = crypto.randomBytes(12).toString('base64');
 const admin = identity.bootstrap({ username: 'Admin', password });
 const other = identity.createUser(admin.id, { username: 'Other', role_key: 'viewer', password });
 const app = express();
-app.get('/synthetic-stream', apiAuth, (req, res) => { res.setHeader('Content-Type', 'text/event-stream'); res.write('data: connected\n\n'); });
+let lastResponse;
+app.get('/synthetic-stream', apiAuth, (req, res) => {
+  lastResponse = res;
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.write('data: connected\n\n');
+});
 const server = app.listen(0, '127.0.0.1'); await once(server, 'listening');
 const address = 'http://127.0.0.1:' + server.address().port;
 const readers = [];
@@ -47,10 +52,18 @@ try {
   identity.changeUser(secondAdmin.id, admin.id, { version: admin.version, active: false });
   await mustClose(a2);
   assert(identity.session(bToken), 'Revoking another user must not revoke this session');
-  const b2 = await stream(bToken);
+  const oldResponse = lastResponse;
+  identity.setSessionPolicy(secondAdmin.id, { single_session_enabled: true });
+  assert.equal(identity.login('Other', 'incorrect'), null);
+  assert.equal(oldResponse.destroyed, false);
+  const replacement = identity.login('Other', password);
+  assert.equal(oldResponse.destroyed, true, 'Replacement must close the stream before periodic validation');
+  await mustClose(b);
+  const b2 = await stream(replacement.token);
+  const b3 = await stream(replacement.token);
   // Simulate revocation by another process sharing this DB: the periodic session check must close the stream.
   db.prepare('UPDATE users SET session_version=session_version+1 WHERE id=?').run(other.id);
-  await mustClose(b); await mustClose(b2);
+  await mustClose(b2); await mustClose(b3);
   console.log('authenticated streams: logout scope, user revocation and persisted-version revalidation passed');
 } finally {
   for (const reader of readers) await reader.cancel().catch(() => {});

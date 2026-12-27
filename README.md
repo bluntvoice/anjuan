@@ -97,7 +97,7 @@ DB_PATH=./local-data/anjian.db ANJIAN_FILES_ROOT=./local-data/files node server.
 
 ## 更新日志
 
-### v2.12.6（2026-12-27）
+### v1.0.0（2026-12-27）
 
 面向企业法务团队完成多币种核算、官方参考汇率折算、服务器双模式部署与手机端浏览适配，并统一全站视觉风格、权限体验与轻量化建档流程。
 

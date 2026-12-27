@@ -66,6 +66,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', resolveTrustProxy(process.env.ANJIAN_TRUST_PROXY));
+const remote = startupConfig.publicOrigins.length > 0;
+const boundary = (req, res, next) => requestBoundary(req, res, next, startupConfig);
+if (remote) app.use(boundary);
 app.use(express.json({ limit: '1mb', inflate: false }));
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
@@ -82,7 +85,7 @@ registerChannel(createWecomChannel({ hub: imHub }));
 const imRouter = createImRouter(imHub);
 const remindersRouter = startupConfig.unsafeNoAuth ? createRemindersRouter(reminderWorker) : createAccountRemindersRouter(reminderWorker);
 
-app.use(['/api', '/internal'], requestBoundary);
+if (!remote) app.use(['/api', '/internal'], boundary);
 app.use('/api', authRouter, usersRouter);
 if (startupConfig.unsafeNoAuth) {
   app.use('/api', apiAuth,
@@ -109,7 +112,9 @@ if (startupConfig.unsafeNoAuth) {
 
 const httpServer = app.listen(port, host, () => {
   const { address, port: actualPort } = httpServer.address();
-  console.log(`anjian listening on :${actualPort}`);
+  const endpoint = (address.includes(':') ? '[' + address + ']' : address) + ':' + actualPort;
+  console.log('anjian listening on :' + actualPort + ' (' + endpoint + ')' +
+    (remote ? ' remote origins=' + startupConfig.publicOrigins.length : ''));
   if (desktopPortReport && process.connected) process.send({ type: 'anjuan:listening', address, port: actualPort }, error => {
     if (error) gracefulShutdown('IPC listener report').catch(() => process.exit(1));
   });

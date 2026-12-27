@@ -27,6 +27,25 @@ export function isLoopbackHost(value) {
   return net.isIP(host) === 4 && host.split('.')[0] === '127';
 }
 
+export function resolvePublicOrigins(raw) {
+  const origins = new Set();
+  const hosts = new Set();
+  if (raw !== undefined && raw !== '') {
+    for (const [index, item] of String(raw).split(',').entries()) {
+      const value = item.trim();
+      // URL 会折叠点路径、反斜杠和空认证段，先检查原始输入。
+      if (!/^https?:\/\/[^\s\\/?#@]+\/?$/i.test(value) || /:\/?$/.test(value)
+          || /[\x00-\x1f\x7f]/.test(value) || !URL.canParse(value)) {
+        throw new Error('ANJIAN_PUBLIC_ORIGIN 第 ' + (index + 1) + ' 项必须是 HTTP(S) 源，不能含账号、密码、路径、查询或片段');
+      }
+      const url = new URL(value);
+      origins.add(url.origin);
+      hosts.add(url.host.toLowerCase());
+    }
+  }
+  return { publicOrigins: Object.freeze([...origins]), publicHosts: Object.freeze([...hosts]) };
+}
+
 function validateWecomWsUrl(raw) {
   if (raw === undefined || raw === '') return;
   let parsed;
@@ -50,6 +69,7 @@ export function unsafeNoAuthAllowed(env = process.env) {
   const host = String(env.HOST || DEFAULT_HOST).trim();
   const nodeEnv = String(env.NODE_ENV || 'development');
   return env.ANJIAN_UNSAFE_NO_AUTH === '1'
+    && !env.ANJIAN_PUBLIC_ORIGIN
     && nodeEnv.toLowerCase() !== 'production'
     && isLoopbackHost(host);
 }
@@ -67,6 +87,10 @@ export function resolveStartupConfig(env = process.env, { identityMode = false }
   }
 
   const unsafeNoAuth = unsafeRaw === '1';
+  const { publicOrigins, publicHosts } = resolvePublicOrigins(env.ANJIAN_PUBLIC_ORIGIN);
+  if (unsafeNoAuth && publicOrigins.length) {
+    throw new Error('ANJIAN_UNSAFE_NO_AUTH=1 禁止与 ANJIAN_PUBLIC_ORIGIN 同时启用');
+  }
   if (unsafeNoAuth && nodeEnv.toLowerCase() === 'production') {
     throw new Error('production 禁止 ANJIAN_UNSAFE_NO_AUTH=1');
   }
@@ -82,10 +106,10 @@ export function resolveStartupConfig(env = process.env, { identityMode = false }
   if (!identityMode && !unsafeNoAuth && !hasUser) {
     throw new Error('未配置登录凭据；本机开发如需无鉴权，须显式设置 ANJIAN_UNSAFE_NO_AUTH=1');
   }
-  if (!unsafeNoAuth && !isLoopbackHost(host) && !configured(env.ANJIAN_INTERNAL_KEY)) {
+  if (!identityMode && !unsafeNoAuth && !isLoopbackHost(host) && !configured(env.ANJIAN_INTERNAL_KEY)) {
     throw new Error('非回环监听必须配置 ANJIAN_INTERNAL_KEY');
   }
-  if (identityMode && !isLoopbackHost(host)) throw new Error('案卷首版仅支持回环监听');
+  if (identityMode && !isLoopbackHost(host) && !publicOrigins.length) throw new Error('案卷首版仅支持回环监听');
 
   // 企业微信凭据使用的主密钥在启动时校验，未配置时仍由 secret.key 兜底。
   if (configured(env.ANJIAN_SECRET)) {
@@ -100,6 +124,8 @@ export function resolveStartupConfig(env = process.env, { identityMode = false }
 
   return Object.freeze({
     host,
+    publicOrigins,
+    publicHosts,
     nodeEnv,
     unsafeNoAuth,
     authConfigured: hasUser && hasHash,

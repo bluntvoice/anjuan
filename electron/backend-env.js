@@ -20,6 +20,7 @@ function buildBackendEnv({ baseEnv, config, port }) {
   // Legacy credentials are used only by the main-process migration IPC.
   // The desktop backend must never inherit an auth bypass or enable integrations.
   for (const key of Object.keys(env)) {
+    if (/^ANJIAN_(PUBLIC_ORIGIN|INIT_PASSWORD|TRUST_PROXY)$/i.test(key)) delete env[key];
     if (/^(ANJIAN_(USER$|PASS_HASH$|STATIC_TOKEN$|INTERNAL_KEY|AGENT_|UNSAFE_NO_AUTH$)|DEEPSEEK_|LEGALRAG_|NODE_OPTIONS$)/.test(key)) delete env[key];
   }
   return env;

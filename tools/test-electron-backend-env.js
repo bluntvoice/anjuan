@@ -50,6 +50,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
   });
   assert.equal('DEEPSEEK_API_KEY' in envWithKey, false, 'Phase 1 不启用遗留 AI 配置');
   const poisoned = buildBackendEnv({ baseEnv: {
+    ANJIAN_PUBLIC_ORIGIN: 'https://legal.example.com', ANJIAN_TRUST_PROXY: '1', ANJIAN_INIT_PASSWORD: 'unused',
     ANJIAN_AGENT_SESSION_ROOT: 'old', ANJIAN_USER: 'old', ANJIAN_PASS_HASH: 'old', ANJIAN_STATIC_TOKEN: 'old', ANJIAN_UNSAFE_NO_AUTH: '1',
     ANJIAN_INTERNAL_KEY: 'old', LEGALRAG_URL: 'https://untrusted.example', DEEPSEEK_API_KEY: 'old', NODE_OPTIONS: '--inspect',
   }, config, port: 1 });
@@ -57,6 +58,9 @@ const REPO_ROOT = path.resolve(__dirname, '..');
     assert.equal(key in poisoned, false, `继承环境不得打开 ${key}`);
   }
 
+  for (const key of ['ANJIAN_PUBLIC_ORIGIN', 'ANJIAN_TRUST_PROXY', 'ANJIAN_INIT_PASSWORD']) {
+    assert.equal(key in poisoned, false, '桌面后端必须隔离服务器配置 ' + key);
+  }
   console.log('  [1/3] buildBackendEnv()：ok（DB_PATH/ANJIAN_FILES_ROOT 均在 dataDir 下且互不相同）');
   } finally {
     // Only this mkdtemp-created empty fixture is removed; never a configured data directory.

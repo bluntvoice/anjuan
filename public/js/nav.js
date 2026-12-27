@@ -38,8 +38,9 @@ function navLink(href, label, path, ic) {
   }, ic ? iconEl(ic) : null, label);
 }
 
-export async function mountNav() {
-  const { user } = await api('/auth/me');
+export async function mountNav({ localOnly = false } = {}) {
+  // 部署指引由 pageAuth 检查登录态，页面本身不读取账号或轮询提醒。
+  const user = localOnly ? null : (await api('/auth/me')).user;
   let path = location.pathname === '/index.html' ? '/' : location.pathname;
   if (path === '/case.html' || path === '/case-board.html') path = '/cases.html';
   if (path === '/users.html') path = '/profile.html';
@@ -67,8 +68,8 @@ export async function mountNav() {
         title,
       }, label))
     ),
-    el('span', { class: 'navbadge', id: 'nav-identity' }, `${user.display_name} · ${ROLE_LABEL[user.role_key]}`),
-    el('button', {
+    user && el('span', { class: 'navbadge', id: 'nav-identity' }, `${user.display_name} · ${ROLE_LABEL[user.role_key]}`),
+    user && el('button', {
       class: 'iconbtn', 'aria-label': '退出登录', title: '退出登录',
       onclick: async event => {
         const button = event.currentTarget;
@@ -82,7 +83,7 @@ export async function mountNav() {
   document.body.prepend(nav);
   initHamburger(hamburger, dropdown);
   initSkinSwitcher(nav);
-  mountNotifications(nav);
+  if (user) mountNotifications(nav);
   return user;
 }
 

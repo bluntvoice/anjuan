@@ -69,6 +69,11 @@ D:\CodexData\AnJuan/
 
 ## 3. 里程碑与当前待办交接
 
+### 可选服务器部署与手机访问（工作树，未提交）
+- 所有登录角色可从用户中心或关于进入 `/deploy.html`。配置模板与 Markdown 下载共用 `public/js/deploy-config.js`，不调用业务 API。调整部署参数或权限时同步检查两类生产方案、个人直连试用与匿名重定向。
+- [Ubuntu / Docker 部署指南](SERVER-DEPLOYMENT.md)涵盖 `tools/init-admin.js` 首次建号、`ANJIAN_PUBLIC_ORIGIN` 来源校验、HTTPS 反代与受限 HTTP 试用。Windows 桌面端隔离服务端变量，继续仅监听本机。未新增数据库迁移。
+- 新增独立检查 `node tools/phase5/test-server-remote-access.js`，在回环连接上模拟外部 Host、Origin 与代理头。原 56 项双运行时套件单独运行。真实 Linux 容器、域名证书和手机触控仍须部署后验收。
+
 ### 已完成并提交至 `a51ca74`
 - 企业版底座：多账号身份与行级数据范围权限、企业归属与诉讼量化指标、律师费与其他案件费用、时间线 CRUD、统计总览及离线导出、备份恢复。
 - 轻量化瘦身：彻底移除内置 DSH 运行时与 66 个专用文件/测试（零残留）。

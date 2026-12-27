@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {
   DEFAULT_HOST,
   isLoopbackHost,
+  resolvePublicOrigins,
   resolveStartupConfig,
   unsafeNoAuthAllowed,
 } from '../src/lib/startup-config.js';
@@ -12,6 +13,31 @@ assert.equal(isLoopbackHost('::1'), true);
 assert.equal(isLoopbackHost('localhost'), false, '开发绕过只接受明确回环 IP');
 assert.equal(isLoopbackHost('0.0.0.0'), false);
 assert.equal(isLoopbackHost('192.168.1.2'), false);
+
+const identity = { identityMode: true };
+const remote = { HOST: '0.0.0.0', ANJIAN_PUBLIC_ORIGIN: 'https://Legal.Example.com:443/, http://203.0.113.10:3000' };
+assert.deepEqual(resolvePublicOrigins(), { publicOrigins: [], publicHosts: [] });
+assert.deepEqual(resolvePublicOrigins(remote.ANJIAN_PUBLIC_ORIGIN), {
+  publicOrigins: ['https://legal.example.com', 'http://203.0.113.10:3000'],
+  publicHosts: ['legal.example.com', '203.0.113.10:3000'],
+});
+for (const value of [' ', 'legal.example.com', 'file:///tmp', 'ftp://legal.example.com',
+  'https://', 'https:///legal.example.com', 'https://@legal.example.com', 'https://user:example@legal.example.com',
+  ...['/case', '/..', '//', '\\case', '?', '#', '/?a=1', '/#test', ':', ':65536', ',', ',not-a-url']
+    .map(suffix => 'https://legal.example.com' + suffix)]) {
+  assert.throws(() => resolvePublicOrigins(value), /ANJIAN_PUBLIC_ORIGIN/, value);
+}
+assert.throws(() => resolveStartupConfig({ HOST: remote.HOST }, identity), /案卷首版仅支持回环监听/);
+assert.throws(() => resolveStartupConfig({ HOST: remote.HOST, ANJIAN_INTERNAL_KEY: 'test' }, identity), /案卷首版仅支持回环监听/);
+const deployed = resolveStartupConfig(remote, identity);
+assert.equal(deployed.host, remote.HOST);
+assert.deepEqual(deployed.publicHosts, ['legal.example.com', '203.0.113.10:3000']);
+assert.equal(deployed.publicOrigins.length, 2);
+for (const HOST of [DEFAULT_HOST, remote.HOST]) {
+  const unsafe = { ...remote, HOST, ANJIAN_UNSAFE_NO_AUTH: '1' };
+  assert.equal(unsafeNoAuthAllowed(unsafe), false);
+  assert.throws(() => resolveStartupConfig(unsafe, identity), /ANJIAN_UNSAFE_NO_AUTH.*ANJIAN_PUBLIC_ORIGIN/);
+}
 
 assert.throws(
   () => resolveStartupConfig({}),

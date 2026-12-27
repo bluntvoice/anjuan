@@ -5,7 +5,7 @@ import passwordHash from '../lib/password-hash.cjs';
 import { identity } from '../lib/identity.js';
 import { normalizedUsername } from '../lib/identity-service.js';
 import { trackAuthConnection } from '../lib/auth-connections.js';
-import { unsafeNoAuthAllowed } from '../lib/startup-config.js';
+import { resolvePublicOrigins, unsafeNoAuthAllowed } from '../lib/startup-config.js';
 const LOGIN_FAILS=5, LOGIN_WINDOW_MS=15*60*1000, LOGIN_LOCK_MS=LOGIN_WINDOW_MS, LOGIN_FAIL_CAPACITY=2048;
 const fails=new Map();
 export const DEFAULT_ACTOR='web';
@@ -98,7 +98,7 @@ export function apiAuth(req,res,next) {
   trackAuthConnection(req,res,found,()=>Boolean(identity.session(token)));
   next();
 }
-const businessPages = new Set(['/', '/index.html', '/cases.html', '/case.html', '/case-board.html', '/calendar.html', '/overview.html', '/profile.html', '/about.html', '/users.html']);
+const businessPages = new Set(['/', '/index.html', '/cases.html', '/case.html', '/case-board.html', '/calendar.html', '/overview.html', '/profile.html', '/about.html', '/users.html', '/deploy.html']);
 
 export function pageAuth(req,res,next) {
   if(unsafeNoAuthAllowed()) return next();
@@ -121,13 +121,17 @@ export function phase1BusinessGate(req,res,next) {
   if(unsafeNoAuthAllowed()) return next();
   return res.status(403).json({error:'业务权限尚未开放',code:'phase1_business_closed'});
 }
-export function requestBoundary(req,res,next) {
+export function requestBoundary(req,res,next,config = resolvePublicOrigins(process.env.ANJIAN_PUBLIC_ORIGIN)) {
   const host=req.get('host') || '';
   const port=req.socket.localPort;
   const allowed=new Set(['127.0.0.1:'+port,'localhost:'+port,'[::1]:'+port]);
-  if(!allowed.has(host)) return res.status(403).json({error:'请求来源不正确',code:'request_origin_invalid'});
   const origin=req.get('origin');
-  if(origin && origin!=='http://'+host) return res.status(403).json({error:'请求来源不正确',code:'request_origin_invalid'});
-  next();
+  const remote=config.publicOrigins.length > 0;
+  const local=remote ? host.toLowerCase() : host;
+  if (allowed.has(local) && (origin === undefined || (!remote && !origin) || origin === 'http://'+local)) return next();
+  // 只比较实际 Host，不能用代理头替代，也不能把两个已授权的源交叉组合。
+  if (remote && config.publicHosts.includes(local) && (origin === undefined ||
+      (config.publicOrigins.includes(origin) && new URL(origin).host === local))) return next();
+  return res.status(403).json({error:'请求来源不正确',code:'request_origin_invalid'});
 }
 export {audit};

@@ -675,5 +675,36 @@ if (scope === 'all') {
     for (const cell of cells.slice(1, 3)) assert.match(text(cell), /折合人民币/);
     assert.match(text(document.querySelectorAll('.ov-sub-charts .ov-card-metric').at(-1)), /≈ ¥160\.00.*折合人民币/);
   }
+  globalThis.document = loadDocument(new URL('../../public/overview.html', import.meta.url));
+  const cases = ['USD', 'CNY'].map((currency, i) => ({ ...caseRow, id: i + 8, name: '合成案件' + i,
+    risk_level: 'major', created_at: now, currency, claim_amount_fen: '10000', exposure_amount_fen: i ? null : '5000',
+    deadlines_due_total: 0, deadlines_on_time: 0, deadlines_overdue: 0, timeline: [] }));
+  const fx = { enabled: true, ready: true, rates: { USD: { num: '7', den: '1' } } };
+  const opened = [];
+  renderOverview({ cases, today: now, year: now.slice(0, 4), filters: {}, fx }, overviewModel(), {
+    open: id => opened.push(id),
+  });
+  const [first, second] = document.querySelectorAll('.ov-click-bar');
+  const preview = document.querySelector('.ov-claim-preview');
+  assert(preview.hidden);
+  await first.emit('click');
+  assert.deepEqual(opened, []);
+  assert(!preview.hidden);
+  assert.equal(first.getAttribute('aria-pressed'), 'true');
+  assert.equal(text(preview.querySelector('h3')), cases[0].name);
+  assert.match(text(preview), /甲公司 · 一审 \/ 待受理.*在办.*重大/);
+  assert.match(text(preview), /标的额 折合人民币 ≈ ¥700\.00.*原币 USD \$100\.00.*风险敞口 USD \$50\.00/);
+  const view = preview.querySelector('.ov-primary');
+  assert.equal(text(view), '查看案件');
+  await view.emit('click');
+  assert.deepEqual(opened, [cases[0].id]);
+  await second.emit('click');
+  assert.equal(first.getAttribute('aria-pressed'), 'false');
+  assert.equal(second.getAttribute('aria-pressed'), 'true');
+  assert.equal(text(preview.querySelector('h3')), cases[1].name);
+  assert.doesNotMatch(text(preview), /风险敞口|原币|折合人民币/);
+  await second.emit('click');
+  assert(preview.hidden);
+  assert.deepEqual(opened, [cases[0].id]);
 }
 console.log('Phase2 original UI synthetic DOM passed: ' + scope);

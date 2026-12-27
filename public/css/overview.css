@@ -4,6 +4,13 @@
   font:14px/1.55 "LXGW Neo XiHei Plus","霞鹜新晰黑＋","PingFang SC","Microsoft YaHei","Segoe UI",sans-serif;
 }
 .offline #overview {max-width:1440px; margin:auto; padding:clamp(14px,2.5vw,32px)}
+[data-skin="paper"] .offline {
+  --ink:#1c1a17;--muted:#6e675e;--surface-solid:#fdfcf8;--rule:#ded9cd;--line:#f4efe3;background:#f4efe3;
+}
+[data-skin="jade"] .offline {
+  --ink:#e7efea;--muted:#a7b6ad;--surface-solid:#13241d;--rule:rgba(190,240,214,.3);--line:rgba(190,240,214,.08);
+  background:#050d0a;color-scheme:dark;
+}
 #overview {
   --ov-ink-line:#1f2937;
   --ov-ink-invert:#ffffff;
@@ -187,6 +194,16 @@
 #overview .ov-mini-chart {display:block;width:100%;height:auto}
 #overview .ov-click-bar {cursor:pointer;transition:opacity .15s}
 #overview .ov-click-bar:hover {opacity:.78}
+#overview .ov-click-bar[aria-pressed=true] {stroke:var(--ov-ink-line);stroke-width:2;opacity:1}
+#overview .ov-claim-label {cursor:pointer;letter-spacing:0}
+#overview .ov-click-bar[aria-pressed=true] + .ov-claim-label {fill:var(--ink);font-weight:700}
+#overview .ov-claim-preview:not([hidden]) {
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:8px;padding:12px;
+  border:1px solid var(--ov-panel-bd);border-radius:10px;background:var(--line);
+  overflow-wrap:anywhere;font-size:13px;line-height:1.5;scroll-margin-block:12px;
+}
+#overview .ov-claim-amounts {display:grid;gap:2px}
+#overview .ov-claim-preview .ov-row {justify-content:flex-end}
 
 /* 状态与风险构成卡 */
 #overview .ov-comp-group {display:grid;gap:7px;margin-top:10px}
@@ -278,7 +295,11 @@
 #overview .ov-roster-right strong {font-size:13.5px;font-weight:700;color:var(--ink)}
 #overview .ov-roster-right small {font-size:11.5px;color:var(--muted);font-weight:500}
 
-#overview .ov-caption {margin:4px 2px 12px;line-height:1.5}
+#overview .ov-caption {margin:16px 2px;line-height:1.65;overflow-wrap:anywhere}
+#overview .ov-caption h2 {font-size:13px;margin-bottom:5px}
+#overview .ov-caption ol {display:grid;gap:4px;list-style:none;margin:0;padding:0}
+#overview .ov-caption li {display:grid;grid-template-columns:3em minmax(0,1fr);align-items:baseline}
+#overview .ov-caption li > :first-child {font-weight:600;color:var(--ink)}
 #overview .ov-empty {padding:18px 8px;text-align:center;color:var(--muted);font-size:13px}
 
 /* 桌面端台账表格 */

@@ -269,7 +269,20 @@ export function renderOverview(data, model, live) {
     root.append(node('p', 'ov-export-scope', '导出筛选范围：' +
       Object.entries(data.filters).map(([k, v]) => labelFor(k, v)).join(' / ')));
   }
-  const captionEl = node('p', 'ov-caption', '');
+  const captionEl = node('section', 'ov-caption');
+  const captionList = node('ol');
+  const amountNote = node('span');
+  for (const [i, content] of [
+    amountNote,
+    node('span', '', '期限达标率按已完成、已错过及逾期未完成的约束性期限计算（排除放弃项）。'),
+    node('span', '', '未填收案日按建档日归入年度趋势；律师费仅统计已登记应付条款。'),
+    node('span', '', '点击图表项、分类标签或负责人行均可实时联动筛选；点击标的对比柱状图可先查看案件概要再跳转详情。'),
+  ].entries()) {
+    const item = node('li');
+    item.append(node('span', '', '（' + (i + 1) + '）'), content);
+    captionList.append(item);
+  }
+  captionEl.append(node('h2', '', '口径说明'), captionList);
   root.append(filterWrap, pills, kpiStrip, heroCharts, subCharts, briefBox, digest, captionEl, ledger);
 
   function change(key, value) {
@@ -557,7 +570,7 @@ export function renderOverview(data, model, live) {
       box.append(node('p', 'ov-empty', '尚未登记标的额'));
       return box;
     }
-    const w = 340, h = 158, left = 12, right = 296, top = 16, bottom = 132;
+    const w = 340, h = 174, left = 12, right = 296, top = 16, bottom = 132;
     const plotH = bottom - top;
     const peak = Math.max(1, ...ranked.map(x => Number(x.fen)));
     const avgY = bottom - (Number(avgFen) * plotH / peak);
@@ -572,7 +585,50 @@ export function renderOverview(data, model, live) {
       );
     }
 
-    const slot = (right - left) / Math.max(1, ranked.length);
+    const preview = node('div', 'ov-claim-preview');
+    preview.hidden = true;
+    preview.setAttribute('aria-live', 'polite');
+    let selected = null;
+    function closePreview() {
+      selected.setAttribute('aria-pressed', 'false');
+      selected.focus({ preventScroll: true });
+      selected = null;
+      preview.hidden = true;
+      preview.replaceChildren();
+    }
+    box.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && selected) closePreview();
+    });
+    function togglePreview(rect, c, fen) {
+      if (selected === rect) return closePreview();
+      selected?.setAttribute('aria-pressed', 'false');
+      selected = rect;
+      rect.setAttribute('aria-pressed', 'true');
+      rect.focus({ preventScroll: true });
+      const info = node('div', 'ov-case-sub');
+      const procedure = [c.procedure, c.stage].filter(Boolean).join(' / ');
+      info.append(
+        node('span', '', [c.subsidiary, procedure].filter(Boolean).join(' · ')),
+        node('span', 'ov-badge ov-status-' + c.status, display('status', c.status)),
+        node('span', 'ov-badge ov-risk-' + c.risk_level, display('risk_level', c.risk_level)),
+      );
+      const code = c.currency || 'CNY';
+      const converted = fxMode && code !== 'CNY';
+      const amounts = node('div', 'ov-claim-amounts');
+      const original = exactMoney(c.claim_amount_fen, code);
+      amounts.append(node('strong', '', '标的额 ' + (converted ? '折合人民币 ≈ ' + exactMoney(fen) : original)));
+      if (converted) amounts.append(node('small', '', '原币 ' + code + ' ' + original));
+      if (c.exposure_amount_fen != null) {
+        amounts.append(node('span', '', '风险敞口 ' + code + ' ' + exactMoney(c.exposure_amount_fen, code)));
+      }
+      const actions = node('div', 'ov-row');
+      actions.append(button('查看案件', () => openCase(c), 'ov-primary'), button('关闭', closePreview));
+      preview.replaceChildren(node('h3', 'ov-case-name', c.name), info, amounts, actions);
+      preview.hidden = false;
+      preview.scrollIntoView({ block: 'nearest' });
+    }
+
+    const slot = (right - left) / ranked.length;
     const bw = Math.min(26, Math.max(10, slot * 0.52));
     ranked.forEach(({ c, fen }, i) => {
       const cx = left + slot * (i + 0.5);
@@ -584,21 +640,43 @@ export function renderOverview(data, model, live) {
         ? c.name + '：折合 ≈ ' + exactMoney(fen, 'CNY') + '（原币 ' + exactMoney(c.claim_amount_fen, origCcy) + '）'
         : c.name + '：标的 ' + exactMoney(c.claim_amount_fen, origCcy);
       rect.append(svg('title', {}, tip));
-      rect.addEventListener('click', () => openCase(c));
+      rect.setAttribute('role', 'button');
+      rect.setAttribute('tabindex', '0');
+      rect.setAttribute('aria-label', '预览案件 ' + tip);
+      rect.setAttribute('aria-pressed', 'false');
+      const activate = () => togglePreview(rect, c, fen);
+      rect.addEventListener('click', activate);
+      rect.addEventListener('keydown', e => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        if (!e.repeat) activate();
+      });
+      // 矮柱也保留足够的触控区域，且不占用相邻柱的空间。
+      const hitHeight = Math.max(32, bh);
+      const hit = svg('rect', { x: cx - 16, y: bottom - hitHeight, width: 32, height: hitHeight, fill: 'transparent', cursor: 'pointer' });
+      hit.addEventListener('click', activate);
+      chart.append(hit);
       chart.append(rect);
-      const lead = [...(c.subsidiary || c.name)].slice(0, 2).join('');
-      const proc = [...(c.procedure || '')].slice(0, 2).join('');
-      const shortName = proc ? lead + '·' + proc : [...c.name].slice(0, 4).join('');
-      chart.append(svg('text', { x: cx, y: h - 6, 'text-anchor': 'middle', fill: 'var(--muted)', 'font-size': 10 }, shortName));
+      // 八柱时每格 35.5 个 SVG 单位，限制字宽并留出倾斜后的底边空间。
+      const chars = [...c.name.trim()].slice(0, 3);
+      const x = cx + 10, y = bottom + 13;
+      const label = svg('text', {
+        class: 'ov-claim-label', x, y, transform: 'rotate(-40 ' + x + ' ' + y + ')', 'text-anchor': 'end',
+        textLength: chars.length * 10, lengthAdjust: 'spacingAndGlyphs', fill: 'var(--muted)', 'font-size': 10,
+      }, chars.join(''));
+      label.addEventListener('click', activate);
+      chart.append(label);
     });
 
     // 均值虚线 + 炭黑胶囊徽标（呼应参考图 Avg 标记）
-    chart.append(
+    const average = svg('g', { 'pointer-events': 'none' });
+    average.append(
       svg('line', { x1: left, y1: avgY, x2: right, y2: avgY, stroke: 'var(--ov-ink-line)', 'stroke-width': 1.2, 'stroke-dasharray': '3 3' }),
       svg('rect', { x: left, y: avgY - 9, width: 32, height: 18, rx: 4, fill: 'var(--ov-ink-line)' }),
       svg('text', { x: left + 16, y: avgY + 3.5, 'text-anchor': 'middle', fill: 'var(--ov-ink-invert)', 'font-size': 9.5, 'font-weight': 700 }, '均值'),
     );
-    box.append(chart);
+    chart.append(average);
+    box.append(chart, preview);
     return box;
   }
 
@@ -1126,16 +1204,15 @@ export function renderOverview(data, model, live) {
         : (allCcys[0] && allCcys[0] !== 'CNY' ? ('币种：' + currencyMeta(allCcys[0]).optionLabel) : '金额单位：元 / 万元');
     }
 
-    const baseCaption = '期限达标率按已完成、已错过及逾期未完成的约束性期限计算（排除放弃项）；未填收案日按建档日归入年度趋势；律师费仅统计已登记应付条款；点击图表项、分类标签或负责人行均可实时联动筛选。';
     if (fxReady && s.fx_converted_any) {
       const pbocPart = '中国人民银行授权中国外汇交易中心公布的 ' + (fx.pboc_date || fx.synced_day || data.today) + ' 人民币汇率中间价';
       const bocPart = s.fx_used_boc && fx.boc_date
         ? '（越南盾参考中国银行 ' + fx.boc_date + ' 外汇牌价中行折算价）'
         : (s.fx_used_boc ? '（越南盾参考中国银行外汇牌价中行折算价）' : '');
       const sourceText = s.fx_used_pboc ? (pbocPart + bocPart) : ('中国银行 ' + (fx.boc_date || fx.synced_day || data.today) + ' 外汇牌价中行折算价');
-      captionEl.textContent = '口径说明：统计总览汇总金额已按' + sourceText + '折合为人民币（CNY）计算，仅作管理统计参考；下方案件台账保留各案原币金额。' + baseCaption;
+      amountNote.textContent = '统计总览汇总金额已按' + sourceText + '折合为人民币（CNY）计算，仅作管理统计参考；下方案件台账保留各案原币金额。';
     } else {
-      captionEl.textContent = '口径说明：多币种金额按原币分币种汇总，不自动折算汇率；' + baseCaption;
+      amountNote.textContent = '多币种金额按原币分币种汇总，不自动折算汇率。';
     }
 
     renderKpiStrip(s);

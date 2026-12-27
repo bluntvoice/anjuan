@@ -10,7 +10,7 @@ let guarded = false;
 export function requireCaseAccess(user, write = false) {
   if (!user) throw identityError(401, 'unauthorized', '请先登录');
   if (!(write ? WRITERS : READERS).has(user.role_key)) {
-    throw identityError(403, 'case_forbidden', '当前账号没有此案件操作权限');
+    throw identityError(403, 'case_forbidden', '权限不足，当前账号暂无编辑权限');
   }
 }
 

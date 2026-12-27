@@ -15,7 +15,7 @@ export async function api(path, opts = {}) {
   }
   if (!res.ok) {
     let data = null;
-    let msg = `HTTP ${res.status}`;
+    let msg = res.status === 403 ? '权限不足，暂无操作权限' : '操作未能完成，请稍后重试';
     try {
       data = await res.json();
       msg = data?.error || msg;

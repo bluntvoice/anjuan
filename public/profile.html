@@ -65,11 +65,16 @@
       <div class="factstrip" id="profile-security-strip">
         <div class="factstrip-row">
           <span class="factstrip-label">账户</span>
-          <span class="factstrip-fact">密码修改与账号管理</span>
+          <span class="factstrip-fact">个人昵称、密码与账号管理</span>
           <button class="factstrip-edit" type="button" id="profile-security-toggle" aria-expanded="false">展开</button>
         </div>
         <div class="factstrip-more" id="profile-security-more" hidden>
           <div class="panel-body">
+            <form class="settings-row" id="change-display-name" method="post">
+              <label class="label" for="display-name">个人昵称</label>
+              <input id="display-name" name="display_name" autocomplete="nickname" required>
+              <button class="btn" type="submit" disabled>保存昵称</button>
+            </form>
             <div class="settings-row">
               <div>
                 <div class="label" id="account-name"></div>

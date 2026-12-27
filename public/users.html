@@ -16,6 +16,12 @@
 <main class="identity">
   <header><div><h1>案卷</h1><p id="current" aria-live="polite"></p></div><div class="row"><a href="/profile.html">返回用户中心</a><button id="logout">退出并切换账号</button></div></header>
   <p id="message" role="status" aria-live="polite"></p>
+  <section><h2>修改显示昵称</h2>
+    <form id="change-display-name" method="post">
+      <label>个人昵称<input name="display_name" autocomplete="nickname" required></label>
+      <button type="submit" disabled>保存昵称</button>
+    </form>
+  </section>
   <section><h2>修改本人密码</h2>
     <form id="change-password" method="post" action="/api/auth/change-password">
       <label>原密码<input type="password" name="old_password" autocomplete="current-password" required></label>

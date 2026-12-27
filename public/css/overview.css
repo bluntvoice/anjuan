@@ -37,7 +37,7 @@
   --ov-p-coral:#e6857c;
   --ov-p-sage:#6bc497;
 }
-#overview * {box-sizing:border-box}
+#overview,#overview * {box-sizing:border-box}
 #overview h1,#overview h2,#overview h3,#overview dd,#overview p {margin:0}
 #overview h1 {font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.25}
 #overview h2 {font-size:14px;font-weight:700;color:var(--ink);letter-spacing:.01em}
@@ -88,17 +88,18 @@
 
 /* 筛选条 */
 #overview .ov-filter-box {
-  display:grid;gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:12px;
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0 0 12px;padding:10px 12px;border-radius:12px;
   background:var(--surface-solid);border:1px solid var(--ov-panel-bd);
 }
-#overview .ov-filter-top {display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-#overview .ov-filter-top input {flex:1 1 220px;min-width:0;cursor:text;background:var(--line);border-color:transparent}
+#overview .ov-filter-top {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px}
+#overview .ov-filter-box :is(input,button,select) {min-width:0;width:100%}
+#overview .ov-filter-top input {cursor:text;background:var(--line);border-color:transparent}
 #overview .ov-filter-top input:focus {background:var(--surface-solid);border-color:var(--ov-panel-bd)}
 #overview .ov-filter-toggle {font-weight:600}
 #overview .ov-reset {color:var(--muted)}
 #overview .ov-filters {display:grid;gap:8px;grid-template-columns:repeat(5,minmax(0,1fr))}
 #overview .ov-filters[hidden] {display:none}
-#overview .ov-filters select {min-width:0;width:100%;font-size:13px}
+#overview .ov-filters select {font-size:13px}
 #overview .ov-pills {margin-bottom:10px}
 #overview .ov-pills:empty {display:none}
 #overview .ov-pills button {
@@ -108,19 +109,20 @@
 
 /* 一体式 4 列细竖线顶部指标条（参考图核心特征：纯净、零重边框、零彩色顶条） */
 #overview section.ov-kpi-strip {
-  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));
+  display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:1fr;
   background:var(--surface-solid);border:1px solid var(--ov-panel-bd);border-radius:12px;
   margin-bottom:12px;overflow:hidden;
 }
 #overview .ov-strip-cell {
-  display:grid;gap:6px;align-content:start;padding:16px 20px;min-width:0;
+  display:flex;flex-direction:column;gap:6px;padding:16px 20px;min-width:0;overflow-wrap:anywhere;
   border-left:1px solid var(--line);
 }
 #overview .ov-strip-cell:first-child {border-left:none}
 #overview .ov-strip-label {display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);font-weight:500}
 #overview .ov-strip-valrow {display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 #overview .ov-strip-valrow strong {font-size:23px;font-weight:700;line-height:1.18;letter-spacing:-.02em;color:var(--ink)}
-#overview .ov-strip-note {font-size:11.5px;color:var(--muted)}
+#overview .ov-strip-valrow .ov-delta {white-space:normal}
+#overview .ov-strip-note {margin-top:auto;font-size:11.5px;color:var(--muted)}
 #overview .ov-multi-ccy {font-size:12px;font-weight:600;color:var(--ink);opacity:.82;line-height:1.35;margin-top:-2px}
 #overview .ov-cost-extra {margin:-8px 0 10px}
 #overview select.ov-inline-select {
@@ -353,16 +355,14 @@
 }
 
 /* 手机竖屏模式（440px 居中模拟画布） */
-body[data-layout="mobile"] {overflow-x:hidden}
 body[data-layout="mobile"] #overview {max-width:440px;width:100%;margin:auto;padding:14px 12px 28px}
 body[data-layout="mobile"] #overview h1 {font-size:20px}
 body[data-layout="mobile"] #overview .ov-header {gap:10px;margin-bottom:12px}
 body[data-layout="mobile"] #overview .ov-actions {width:100%}
 body[data-layout="mobile"] #overview .ov-actions > button {font-size:12px;padding:5px 9px;min-height:32px}
 body[data-layout="mobile"] #overview .ov-filter-box {padding:10px}
-body[data-layout="mobile"] #overview .ov-filter-top input {flex:1 1 100%}
-body[data-layout="mobile"] #overview .ov-filter-top button {flex:1 1 0}
-body[data-layout="mobile"] #overview .ov-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-layout="mobile"] #overview :is(.ov-filter-top,.ov-filters) {grid-template-columns:repeat(2,minmax(0,1fr))}
+body[data-layout="mobile"] #overview .ov-filter-top input {grid-column:1/-1}
 body[data-layout="mobile"] #overview section.ov-kpi-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
 body[data-layout="mobile"] #overview .ov-strip-cell {padding:13px 13px;border-left:1px solid var(--line);border-top:1px solid var(--line)}
 body[data-layout="mobile"] #overview .ov-strip-cell:nth-child(odd) {border-left:none}
@@ -380,7 +380,7 @@ body[data-layout="mobile"] #overview .ov-detail {width:100%;padding:0 16px 28px}
 body[data-layout="mobile"] #overview .ov-detail dl {grid-template-columns:auto 1fr}
 
 @media (max-width:1100px) {
-  body:not([data-layout="mobile"]) #overview .ov-filters {grid-template-columns:repeat(3,minmax(0,1fr))}
+  #overview .ov-filters {grid-template-columns:repeat(3,minmax(0,1fr))}
   body:not([data-layout="mobile"]) #overview section.ov-kpi-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
   body:not([data-layout="mobile"]) #overview .ov-strip-cell:nth-child(odd) {border-left:none}
   body:not([data-layout="mobile"]) #overview .ov-strip-cell:nth-child(n+3) {border-top:1px solid var(--line)}
@@ -390,13 +390,18 @@ body[data-layout="mobile"] #overview .ov-detail dl {grid-template-columns:auto 1
 }
 @media (max-width:720px) {
   .offline:not([data-layout="mobile"]) #overview {max-width:100%;padding:12px 10px 24px}
-  #overview .ov-filters {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #overview :is(.ov-filter-top,.ov-filters) {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #overview .ov-filter-top input {grid-column:1/-1}
+  #overview .ov-strip-cell {padding:13px}
+  #overview .ov-strip-valrow strong {font-size:19px}
   #overview section.ov-kpi-strip {grid-template-columns:repeat(2,minmax(0,1fr))}
   #overview .ov-hero-charts,#overview .ov-sub-charts,#overview .ov-digest {grid-template-columns:1fr;gap:11px}
   #overview section.ov-panel,#overview section.ov-brief,#overview section.ov-ledger {padding:14px}
   #overview .ov-detail dl {grid-template-columns:auto 1fr}
 }
 @media (max-width:460px) {
+  #overview .ov-strip-label {font-size:11px;gap:4px}
+  #overview .ov-strip-label .ov-ico {width:12px;height:12px}
   body[data-layout="mobile"] #overview {max-width:100%;padding:12px 10px 24px}
 }
 @media print {

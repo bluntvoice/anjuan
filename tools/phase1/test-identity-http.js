@@ -70,6 +70,40 @@ try {
   assert.equal((await server.request('/api/users', { method: 'POST', cookie: editor.cookie, body: {} })).status, 403);
   const me = await server.request('/api/auth/me?user_id=' + viewer.json.user.id, { cookie: editor.cookie, headers: { 'X-Anjian-Actor': viewer.json.user.id } });
   assert.equal(me.json.user.id, editor.json.user.id);
+  const profile = (cookie, body) => server.request('/api/auth/profile', { method: 'PATCH', cookie, body });
+  assert.equal((await profile(undefined, {})).status, 401);
+  for (const session of [admin, editor, viewer]) {
+    const { cookie, json: { user } } = session;
+    const { version, id } = user;
+    const name = '法务' + '😀'.repeat(78);
+    assert.equal((await profile(session.revokedCookie, { version, display_name: name })).status, 401);
+    for (const display_name of [undefined, null, 42, '', '  ', '字'.repeat(81), '😀'.repeat(81), '\ud800', '名\x00称', '\t昵称', '昵称\n', '名\x7f称']) {
+      const bad = await profile(cookie, { version, display_name });
+      assert.deepEqual([bad.status, bad.json.code], [400, 'display_name_invalid']);
+    }
+    for (const extra of [{ user_id: admin2.json.user.id }, { role_key: 'admin' }, { username: 'other' }]) {
+      const bad = await profile(cookie, { version, display_name: name, ...extra });
+      assert.deepEqual([bad.status, bad.json.code], [400, 'fields_invalid']);
+    }
+    const missing = await profile(cookie, { display_name: name });
+    assert.deepEqual([missing.status, missing.json.code], [409, 'version_conflict']);
+    const saved = await profile(cookie, { version, display_name: '  ' + name + '  ' });
+    assert.equal(saved.status, 200);
+    assert.deepEqual(saved.json, { ok: true, user: { ...user, display_name: name, version: version + 1 } });
+    const stale = await profile(cookie, { version, display_name: '旧数据' });
+    assert.deepEqual([stale.status, stale.json.code], [409, 'version_conflict']);
+    const active = await server.request('/api/auth/me', { cookie });
+    assert.equal(active.status, 200);
+    assert.deepEqual(active.json.user, saved.json.user);
+    const logs = db.prepare("SELECT target_user_id, request_id FROM audit_log WHERE actor_user_id=? AND action='identity.display-name-update'").all(id);
+    assert.equal(logs.length, 1);
+    assert.equal(logs[0].target_user_id, id);
+    assert(logs[0].request_id);
+    session.json.user = saved.json.user;
+  }
+  for (const [method, route] of [['POST', '/api/cases'], ['PUT', '/api/fx-settings'], ['PATCH', '/api/users/' + editor.json.user.id]]) {
+    assert.equal((await server.request(route, { cookie: viewer.cookie, method, body: {} })).status, 403);
+  }
   const inventory = JSON.parse(fs.readFileSync(new URL('../../docs/phase0/evidence/endpoint-permissions.json', import.meta.url)));
   for (const session of [admin, editor, viewer]) {
     for (const route of inventory.filter(r => r.file !== 'src/routes/auth.js')) {

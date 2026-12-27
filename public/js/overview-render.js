@@ -304,6 +304,9 @@ export function renderOverview(data, model, live) {
     const activePct = pct(s.active_cases, s.total_cases);
     const exposureRatio = sameClaimExp ? ratioPct(exposure.primaryFen, claim.primaryFen) : null;
     const settledRatio = sameAwardSettled ? ratioPct(settled.primaryFen, award.primaryFen) : null;
+    const risks = [];
+    if (s.major_risk_cases) risks.push('重大 ' + s.major_risk_cases);
+    if (s.important_risk_cases) risks.push('重要 ' + s.important_risk_cases);
     const compRate = s.deadline_compliance_rate;
     const cells = [
       {
@@ -312,17 +315,15 @@ export function renderOverview(data, model, live) {
         note: '在办 ' + s.active_cases + ' · 已结 ' + s.closed_cases + (s.shelved_cases ? ' · 搁置 ' + s.shelved_cases : ''),
       },
       {
-        icon: 'money', label: claim.converted ? '诉讼标的额（折合人民币）' : '诉讼标的额', value: claim.primaryText, extra: claim.extraText,
+        icon: 'money', label: claim.converted ? '诉讼标的额 · 折合人民币' : '诉讼标的额', value: claim.primaryText, extra: claim.extraText,
         title: '总标的：' + claim.fullExact + ' / 在办：' + activeClaim.fullExact,
         delta: claim.isMulti ? (claim.entries.length + ' 种币种') : ('在办 ' + activeClaim.fullCompact), deltaCls: 'is-neutral',
         note: '已回款 ' + settled.fullCompact + (settledRatio != null ? '（' + settledRatio + '%）' : ''),
       },
       {
-        icon: 'shield', label: exposure.converted ? '风险敞口（折合人民币）' : '风险敞口与高危', value: exposure.primaryText, extra: exposure.extraText,
-        title: '精确敞口：' + exposure.fullExact + ' / 裁判调解：' + award.fullExact,
-        delta: s.major_risk_cases ? ('重大 ' + s.major_risk_cases + ' 件') : '无重大风险',
-        deltaCls: s.major_risk_cases ? 'is-down' : 'is-up',
-        note: (exposureRatio != null ? '占总标的 ' + exposureRatio + '% · ' : '') + '重要 ' + s.important_risk_cases + ' 件',
+        icon: 'shield', label: exposure.converted ? '风险敞口 · 折合人民币' : '风险敞口与高危', value: exposure.primaryText, extra: exposure.extraText,
+        title: '精确敞口：' + exposure.fullExact + (exposureRatio != null ? '（占总标的 ' + exposureRatio + '%）' : '') + ' / 裁判调解：' + award.fullExact,
+        note: risks.length ? '高危：' + risks.join(' · ') : '暂无高危案件',
       },
       {
         icon: 'clock', label: '期限达标率', value: compRate == null ? '—' : compRate + '%',
@@ -338,7 +339,8 @@ export function renderOverview(data, model, live) {
       const row = node('div', 'ov-strip-valrow');
       const strong = node('strong', '', c.value);
       if (c.title) strong.title = c.title;
-      row.append(strong, node('span', 'ov-delta ' + c.deltaCls, c.delta));
+      row.append(strong);
+      if (c.delta) row.append(node('span', 'ov-delta ' + c.deltaCls, c.delta));
       cell.append(lbl, row);
       if (c.extra) {
         const extraEl = node('div', 'ov-multi-ccy', c.extra);

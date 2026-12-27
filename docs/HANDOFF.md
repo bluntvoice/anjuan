@@ -69,6 +69,11 @@ D:\CodexData\AnJuan/
 
 ## 3. 里程碑与当前待办交接
 
+### 个人昵称与工作台界面（工作树，未提交）
+- 三种角色均可通过用户中心或账号管理修改本人昵称。`PATCH /api/auth/profile` 校验账号版本并记录审计，保留现有会话。只读角色仍无法修改案件、共享设置及其他账号。
+- 顶栏使用内联铃铛图标。今日页统一「近期待办」「DDL 覆盖」，统计总览与离线报告共用窄屏筛选布局，高危分项合并至风险敞口卡底部。
+- 回归入口为 `tools/phase1/test-identity-http.js`、`tools/phase2/test-original-ui.js`、`tools/phase5/test-multi-currency.js`。实机验收时核对改名后继续操作、手机筛选展开及多币种折算展示。
+
 ### 可选服务器部署与手机访问（工作树，未提交）
 - 所有登录角色可从用户中心或关于进入 `/deploy.html`。配置模板与 Markdown 下载共用 `public/js/deploy-config.js`，不调用业务 API。调整部署参数或权限时同步检查两类生产方案、个人直连试用与匿名重定向。
 - [Ubuntu / Docker 部署指南](SERVER-DEPLOYMENT.md)涵盖 `tools/init-admin.js` 首次建号、`ANJIAN_PUBLIC_ORIGIN` 来源校验、HTTPS 反代与受限 HTTP 试用。Windows 桌面端隔离服务端变量，继续仅监听本机。未新增数据库迁移。

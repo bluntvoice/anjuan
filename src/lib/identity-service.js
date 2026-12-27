@@ -20,6 +20,13 @@ export function assertNewPassword(value) {
   const error = newPasswordError(value);
   if (error) throw identityError(400, 'password_invalid', error);
 }
+function checkedDisplayName(value, trim = false) {
+  const name = trim && typeof value === 'string' ? value.trim() : value;
+  if (typeof name !== 'string' || !name || !name.isWellFormed() || /[\x00-\x1f\x7f]/.test(value) || Array.from(name).length > 80) {
+    throw identityError(400, 'display_name_invalid', '显示名称须为 1–80 个字符');
+  }
+  return name;
+}
 export function safeUser(row) {
   if (!row) return null;
   return Object.freeze({ id: row.id, username: row.username, display_name: row.display_name, role_key: row.role_key,
@@ -64,10 +71,7 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
     if (!ROLES.has(input.role_key)) throw identityError(400, 'role_invalid', '角色不正确');
     const scope = normalizeUserScope(input, input.role_key);
     if (!storedHash) assertNewPassword(input.password);
-    const displayName = input.display_name === undefined ? username : input.display_name;
-    if (typeof displayName !== 'string' || !displayName.isWellFormed() || Array.from(displayName).length < 1 || Array.from(displayName).length > 80 || /[\x00-\x1f\x7f]/.test(displayName)) {
-      throw identityError(400, 'display_name_invalid', '显示名称须为 1–80 个字符');
-    }
+    const displayName = checkedDisplayName(input.display_name === undefined ? username : input.display_name);
     const id = crypto.randomUUID(), at = nowIso();
     try {
       db.prepare(`INSERT INTO users (id,username,username_normalized,display_name,password_hash,role_key,created_at,updated_at)
@@ -150,6 +154,19 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
       return safeUser(created);
     });
   }
+  function updateOwnDisplayName(actorId, input, { requestId, actorSessionVersion } = {}) {
+    return tx(() => {
+      const actor = assertActor(actorId, false, actorSessionVersion);
+      if (!Number.isSafeInteger(input.version) || input.version !== actor.version) {
+        throw identityError(409, 'version_conflict', '账号已变化，请刷新后重试');
+      }
+      const displayName = checkedDisplayName(input.display_name, true);
+      db.prepare('UPDATE users SET display_name=?,version=version+1,updated_at=? WHERE id=? AND version=?')
+        .run(displayName, nowIso(), actor.id, input.version);
+      log(actor, 'identity.display-name-update', actor.id, requestId);
+      return safeUser(rawUser(actor.id));
+    });
+  }
   function changeUser(actorId, targetId, input, { requestId, excludeResponse, selfPassword = false, actorSessionVersion } = {}) {
     const changed = tx(() => {
       const actor = assertActor(actorId, !selfPassword, actorSessionVersion);
@@ -189,6 +206,6 @@ export function createIdentityService(db, { clock = Date.now, onRevoke = revokeU
       VALUES ('anonymous','identity.login-fail','session',?,'anonymous',?)`)
       .run(JSON.stringify({ source: crypto.createHash('sha256').update(String(ip || '')).digest('hex') }), requestId);
   }
-  return { state, bootstrap, login, session, logout, createUser, changeUser, recordLoginFailure,
+  return { state, bootstrap, login, session, logout, createUser, updateOwnDisplayName, changeUser, recordLoginFailure,
     getUser: id => safeUser(rawUser(id)), listUsers: (actorId, expectedSessionVersion) => { assertActor(actorId, true, expectedSessionVersion); return db.prepare('SELECT * FROM users ORDER BY created_at,id').all().map(safeUser); } };
 }

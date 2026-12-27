@@ -275,6 +275,9 @@ async function integration() {
   const expectedClaimCnyFen = 120000000n + 335020000n + 69036254n + 6425000n;
   assert.equal(ovFx.summary.claim_cny.cny_fen, String(expectedClaimCnyFen));
   assert.deepEqual(ovFx.summary.claim_cny.missing, {});
+  // 敞口：CNY 400000 + USD 150000。成本：CNY 80000 + USD 13500 + HKD 6200。
+  assert.equal(ovFx.summary.exposure_cny.cny_fen, String(40000000n + 100506000n));
+  assert.equal(ovFx.summary.total_cost_cny.cny_fen, String(8000000n + 9045540n + 529995n));
 
   const fxHtml = await server.request('/api/case-overview/export.html', { cookie: admin.cookie });
   assert.equal(fxHtml.status, 200);
@@ -282,6 +285,8 @@ async function integration() {
   const fxEmbedded = JSON.parse(fxHtml.text.match(/<script type="application\/json" id="anjuan-report-data">([\s\S]*?)<\/script>/)[1]);
   assert.equal(fxEmbedded.fx.pboc_date, '2026-12-25 09:15');
   assert.equal(fxEmbedded.summary.claim_cny.cny_fen, String(expectedClaimCnyFen));
+  assert.deepEqual(fxEmbedded.summary.exposure_cny, ovFx.summary.exposure_cny);
+  assert.deepEqual(fxEmbedded.summary.total_cost_cny, ovFx.summary.total_cost_cny);
   const modelCheck = overviewModel().convertBucketToCny({ USD: '10000', VND: '1000000' }, buildOverviewFxPayload({ enabled: true, snapshot: synced.snapshot }));
   assert.equal(modelCheck.cny_fen, String(67004n + 257n));
 }

@@ -5,6 +5,7 @@ const P = {
   cases: '<path d="M4 7h16v13H4z"/><path d="M9 7V5a3 3 0 0 1 6 0v2"/><path d="M4 12h16"/>',
   calendar: '<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M8 3v4M16 3v4M4 10h16"/>',
   scale: '<path d="M12 3v18M5 21h14"/><path d="M7 6h10"/><path d="M7 6 4 12a3 3 0 0 0 6 0L7 6zM17 6l-3 6a3 3 0 0 0 6 0l-3-6z"/>',
+  bell: '<path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/>',
   alarm: '<circle cx="12" cy="13" r="7"/><path d="M12 10v3l2 2"/><path d="M5 4 3 6M19 4l2 2"/>',
   gavel: '<path d="m9 7 6 6M12 4l6 6M4 21h9"/><path d="m5 12 7-7 3 3-7 7z"/>',
   check: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m8 12 3 3 5-6"/>',

@@ -1330,6 +1330,9 @@ body:has(.login-wrap) {
 .settings-dir-ctrl { flex: 1; min-width: 0; }
 .settings-dir-ctrl input { width: 100%; min-width: 0; }
 .settings-row .btn { flex: none; }
+#profile-security-strip :is(#account-name, #account-role) { overflow-wrap: anywhere; }
+#profile-security-strip #change-display-name input { flex: 1; max-width: 320px; }
+#profile-security-strip #change-display-name label { flex: none; }
 @media (max-width: 900px) {
   .theme-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
@@ -1376,7 +1379,7 @@ main.identity {
   border-radius: 8px;
   margin: 0;
 }
-.identity :is(#create-user, #change-password, #reset-password, #users) :is(input, select) {
+.identity :is(#create-user, #change-display-name, #change-password, #reset-password, #users) :is(input, select) {
   width: 100%;
   padding: 0 11px;
   background: var(--surface-solid);
@@ -1434,6 +1437,11 @@ main.identity {
 .identity #message { overflow-wrap: anywhere; }
 .identity #message:empty { margin: 0; }
 .identity form { display: grid; gap: 12px; align-items: end; }
+.identity #change-display-name {
+  grid-template-columns: minmax(0, 240px) auto;
+  justify-content: start;
+  margin-top: 14px;
+}
 #change-password {
   grid-template-columns: minmax(180px, 240px) minmax(180px, 240px) auto;
   margin: 14px 0 0;

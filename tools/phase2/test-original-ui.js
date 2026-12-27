@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { icon } from '../../public/js/icons.js';
+import { overviewModel } from '../../public/js/overview-model.js';
+import { renderOverview } from '../../public/js/overview-render.js';
 import { Element, loadDocument } from './renderer-dom.js';
 import { CASE_TYPE_FORM_ORDER } from '../../public/js/case-types.js';
 
@@ -38,7 +42,8 @@ const reads = {
   '/case-dashboard/today': { date: now, counts: { active_cases: 2, open_tasks: 2 },
     red: [deadline], week: [], watch: [], hearings: [], today_tasks: [task], week_tasks: [],
     all_tasks: [task], no_deadline_cases: [] },
-  '/users': { users: [{ username: '合成只读', role_key: 'viewer', data_scope: 'scoped', scope_subsidiary: '甲公司', active: true }] },
+  '/users': { users: [{ id: 'admin', username: 'admin', role_key: 'admin', display_name: '合成账号', active: true },
+    { id: 'viewer', username: '合成只读', role_key: 'viewer', data_scope: 'scoped', scope_subsidiary: '甲公司', active: true }] },
   '/fx-settings': { enabled: false, fx: { enabled: false } },
   '/reminder-settings': { settings: {}, defaults: {} }, '/data-transfers': [],
 };
@@ -72,9 +77,12 @@ async function page(html, module, role, search = '', override) {
     const method = request.method ?? 'GET';
     requests.push({ method, route, query: url.search, body: request.body });
     let body;
-    if (route === '/auth/me') body = { user: { display_name: '合成账号', role_key: role, version: 1,
+    if (route === '/auth/me') body = { user: { id: role, username: role, display_name: '合成账号', role_key: role, version: 1,
       ...(role === 'editor' ? { data_scope: 'scoped', scope_subsidiary: '甲公司', scope_department: '法务部' } : {}) } };
-    else if (route === '/logout') body = { ok: true };
+    else if (route === '/auth/profile') {
+      const input = JSON.parse(request.body);
+      return Response.json({ ok: true, user: { display_name: input.display_name.trim(), version: input.version + 1 } });
+    } else if (route === '/logout') body = { ok: true };
     else if (route === '/cases/8/audit') body = {
       items: url.search ? [
         { id: 31, at: now, action: 'derive-deadline', entity: 'deadline', entity_id: 23, actor: 'synthetic' },
@@ -139,6 +147,24 @@ async function assertIntakeFolds(form, prefix) {
     assert(text(chip).startsWith('+ '));
   }
 }
+async function checkNickname(requests, identityId) {
+  const form = id('change-display-name');
+  assert.equal(form.elements.display_name.value, '合成账号');
+  for (const version of [1, 2]) {
+    const display_name = ' 法务' + version + ' ';
+    form.elements.display_name.value = display_name;
+    await form.emit('submit');
+    const saved = requests.at(-1);
+    assert.equal(saved.route, '/auth/profile');
+    assert.equal(saved.method, 'PATCH');
+    assert.deepEqual(JSON.parse(saved.body), { display_name, version });
+    assert.equal(form.elements.display_name.value, display_name.trim());
+    assert(text(id(identityId)).startsWith(display_name.trim()));
+    if (identityId === 'nav-identity') assert.equal(text(id('account-name')), display_name.trim());
+    assert.equal(text(id('toast')), '昵称已更新');
+  }
+}
+
 const scope = process.argv[2] ?? 'all';
 assert(['all', 'w1', 'w2', 'w3'].includes(scope));
 
@@ -150,6 +176,12 @@ if (scope === 'all' || scope === 'w1') {
       return { status: 201, body: { id: 10 } };
     });
     assert.deepEqual(paths(requests), ['/auth/me', ...notificationRequests, '/case-options', '/cases']);
+    if (notificationRequests.length) {
+      const notify = readFileSync(new URL('../../public/js/notify.js', import.meta.url), 'utf8');
+      assert(notify.includes("iconEl('bell')") && !notify.includes('🔔'));
+      assert(icon('bell').includes('M18 8A6 6 0 0 0 6 8'));
+      assert(document.querySelector('.notify-button svg.ic'));
+    }
     notificationRequests = [];
     assert.equal(new URLSearchParams(requests.at(-1).query).get('q'), '合成');
     assert.equal(history.url, '/cases.html?q=%E5%90%88%E6%88%90');
@@ -225,12 +257,14 @@ if (scope === 'all' || scope === 'w1') {
     const profile = await page('profile.html', 'profile', role);
     const profilePaths = role === 'admin' ? ['/auth/me', '/fx-settings', '/reminder-settings', '/data-transfers'] : ['/auth/me'];
     assert.deepEqual(paths(profile), profilePaths);
+    assert(text(id('account-role')).includes(role));
     assert.match(text(id('account-name')), /合成账号/);
+    await checkNickname(profile, 'nav-identity');
     assert.equal(id('accounts-link').getAttribute('href'), '/users.html');
     assert(document.querySelectorAll('main a').some(link => link.getAttribute('href') === '/deploy.html'));
     await document.querySelector('.topnav [aria-label="退出登录"]').emit('click');
     assert.equal(location.href, '/login.html');
-    assert.deepEqual(paths(profile), [...profilePaths, '/logout']);
+    assert.deepEqual(paths(profile), [...profilePaths, '/auth/profile', '/auth/profile', '/logout']);
     await page('about.html', 'about', role);
     const about = document.querySelector('main');
     assert.match(text(about), /六朝声/);
@@ -259,8 +293,10 @@ if (scope === 'all' || scope === 'w1') {
     assert.deepEqual(guide, [], '生成配置无需 API 请求');
     const accounts = await page('users.html', 'users', role);
     assert.deepEqual(paths(accounts), role === 'admin' ? ['/auth/me', '/users', '/case-options'] : ['/auth/me']);
+    await checkNickname(accounts, 'current');
     assert.equal(id('admin').hidden, role !== 'admin');
     if (role === 'admin') {
+      assert.match(text(id('users')), /admin \/ 法务2/);
       assert.match(text(id('users')), /限定：分子公司 · 甲公司/);
       const fields = id('create-user').elements;
       for (const roleKey of ['viewer', 'editor', 'admin']) {
@@ -539,6 +575,9 @@ if (scope === 'all' || scope === 'w3') {
     const today = await page('index.html', 'today', role);
     const expectedToday = ['/auth/me', ...notificationRequests, '/case-dashboard/today'];
     assert.deepEqual(paths(today), expectedToday);
+    assert.equal(text(id('runway-count')), '');
+    assert.match(text(id('runway-meta')), /按剩余天数升序.*1 项/);
+    assert.equal(text(id('gap-meta')), '在办案件均已设置跟进 DDL ✓');
     notificationRequests = [];
     assert.match(text(id('sec-lead')), /合成期限/);
     assert.match(text(id('sec-tasks')), /合成待办/);
@@ -575,4 +614,34 @@ if (scope === 'all' || scope === 'w3') {
   }
 }
 
+if (scope === 'all') {
+  const css = readFileSync(new URL('../../public/css/overview.css', import.meta.url), 'utf8');
+  assert.match(css, /#overview,#overview \* \{box-sizing:border-box/);
+  assert.match(css, /\.ov-filter-box :is\(input,button,select\) \{min-width:0;width:100%/);
+  for (const prefix of ['body[data-layout="mobile"]', '@media (max-width:720px)']) {
+    assert(css.includes(prefix));
+    const rules = css.slice(css.indexOf(prefix) + prefix.length).split('@media')[0];
+    assert.match(rules, /:is\(\.ov-filter-top,\.ov-filters\) \{grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
+    assert.match(rules, /\.ov-filter-top input \{grid-column:1\/-1\}/);
+  }
+  for (const [risks, note] of [
+    [['major', 'important'], '高危：重大 1 · 重要 1'],
+    [['important', 'normal'], '高危：重要 1'],
+    [['normal', 'normal'], '暂无高危案件'],
+  ]) {
+    globalThis.document = loadDocument(new URL('../../public/overview.html', import.meta.url));
+    const cases = risks.map((risk_level, i) => ({ ...caseRow, id: i + 1, risk_level, created_at: now,
+      currency: i ? 'CNY' : 'USD', claim_amount_fen: '10000', exposure_amount_fen: '5000', expense_total_fen: '2000',
+      deadlines_due_total: 0, deadlines_on_time: 0, deadlines_overdue: 0, timeline: [] }));
+    const fx = { enabled: true, ready: true, rates: { USD: { num: '7', den: '1' } } };
+    renderOverview({ cases, today: now, year: now.slice(0, 4), filters: {}, fx }, overviewModel());
+    const cells = document.querySelectorAll('.ov-strip-cell');
+    assert.equal(cells.length, 4);
+    assert.equal(text(cells[1].querySelector('strong')), '≈ ¥800.00');
+    assert.equal(text(cells[2].querySelector('.ov-strip-valrow')), '≈ ¥400.00');
+    assert.equal(text(cells[2].querySelector('.ov-strip-note')), note);
+    for (const cell of cells.slice(1, 3)) assert.match(text(cell), /折合人民币/);
+    assert.match(text(document.querySelectorAll('.ov-sub-charts .ov-card-metric').at(-1)), /≈ ¥160\.00.*折合人民币/);
+  }
+}
 console.log('Phase2 original UI synthetic DOM passed: ' + scope);

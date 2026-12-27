@@ -59,6 +59,8 @@ export class Element {
     };
   }
   set innerHTML(markup) { this.replaceChildren(); appendMarkup(this, markup); }
+  get id() { return this.getAttribute('id') || ''; }
+  set id(value) { this.setAttribute('id', value); }
   get className() { return this.getAttribute('class') || ''; }
   set className(value) { this.setAttribute('class', value); }
   get textContent() { return this.data + this.children.map(child => child.textContent).join(''); }
@@ -84,6 +86,8 @@ export class Element {
       .map(node => [node.getAttribute('name'), node]));
   }
   get isConnected() { return Boolean(this.parent); }
+  get firstChild() { return this.children[0] ?? null; }
+  get lastChild() { return this.children.at(-1) ?? null; }
   get lastElementChild() { return this.children.filter(node => node.nodeType === 1).at(-1); }
   setAttribute(name, value) {
     this.attributes.set(name, String(value));

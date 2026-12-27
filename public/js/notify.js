@@ -1,4 +1,5 @@
 import { api, el } from './api.js';
+import { iconEl } from './icons.js';
 
 const statusLabel = { delivered: '已投递', late: '停机或延迟补发', failed: '投递失败', unknown: '结果不明' };
 const notificationTime = new Intl.DateTimeFormat('zh-CN', {
@@ -11,7 +12,7 @@ export function mountNotifications(nav) {
   if (mounted) return;
   mounted = true;
   const badge = el('span', { class: 'notify-count', hidden: '' });
-  const button = el('button', { class: 'iconbtn notify-button', type: 'button', title: '提醒', 'aria-label': '提醒', 'aria-expanded': 'false' }, '🔔', badge);
+  const button = el('button', { class: 'iconbtn notify-button', type: 'button', title: '提醒', 'aria-label': '提醒', 'aria-expanded': 'false' }, iconEl('bell'), badge);
   const state = el('p', { class: 'muted', role: 'status' });
   const list = el('div', { class: 'notify-list' }, el('span', { class: 'muted' }, '暂无提醒'));
   const allRead = el('button', { class: 'btn ghost small', type: 'button' }, '全部标为已读');

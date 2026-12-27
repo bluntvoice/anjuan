@@ -7,6 +7,7 @@
 import { mountNav, ROLE_LABEL, logout } from './nav.js';
 import { setSkin, getSkin, getResolvedSkin } from './skin.js';
 import { mountProfileOperations } from './profile-operations.js';
+import { bindDisplayName } from './display-name.js';
 const user = await mountNav();
 if (user.role_key === 'admin') mountProfileOperations(document.getElementById('profile-operations'));
 
@@ -68,8 +69,11 @@ paintNow();
 new MutationObserver(paintNow).observe(document.documentElement, { attributeFilter: ['data-skin'] });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', paintNow);
 
-$('account-name').textContent = user.display_name;
-$('account-role').textContent = ROLE_LABEL[user.role_key];
+bindDisplayName($('change-display-name'), user, () => {
+  $('account-name').textContent = user.display_name;
+  $('nav-identity').textContent = `${user.display_name} · ${ROLE_LABEL[user.role_key]}`;
+});
+$('account-role').textContent = `用户名 ${user.username} · ${ROLE_LABEL[user.role_key]}`;
 $('accounts-link').textContent = user.role_key === 'admin' ? '修改密码与管理账号' : '修改本人密码';
 $('logout-btn').addEventListener('click', async event => {
   const button = event.currentTarget;

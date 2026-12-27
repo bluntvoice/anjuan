@@ -1,9 +1,10 @@
 import { fillOptions } from './case-attribution.js';
 import { el } from './api.js';
 import { newPasswordError } from './password-policy.js';
+import { bindDisplayName } from './display-name.js';
 const $ = id => document.getElementById(id);
 const roles = { admin: '管理员', editor: '编辑人员', viewer: '只读人员' };
-let current, resetTarget;
+let current, resetTarget, ownRow;
 function message(text) { $('message').textContent = text; }
 async function request(url, method = 'GET', body) {
   const response = await fetch('/api' + url, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
@@ -53,6 +54,7 @@ async function loadUsers() {
   for (const user of users) {
     const row = document.createElement('tr');
     const title = document.createElement('td'); title.textContent = [user.username, user.display_name].filter(Boolean).join(' / ');
+    if (user.id === current.id) ownRow = { user, title };
     const roleCell = document.createElement('td'), select = document.createElement('select');
     select.setAttribute('aria-label', `${user.username} 的角色`);
     for (const [key, text] of Object.entries(roles)) { const option = document.createElement('option'); option.value = key; option.textContent = text; select.append(option); }
@@ -116,6 +118,12 @@ $('cancel-reset').addEventListener('click', () => { $('reset-password').reset();
 $('refresh').addEventListener('click', () => action($('refresh'), loadUsers));
 try {
   current = (await request('/auth/me')).user;
-  $('current').textContent = `${current.display_name}（${current.username}） · ${roles[current.role_key]}`;
+  bindDisplayName($('change-display-name'), current, () => {
+    $('current').textContent = `${current.display_name}（${current.username}） · ${roles[current.role_key]}`;
+    if (ownRow) {
+      Object.assign(ownRow.user, current);
+      ownRow.title.textContent = `${current.username} / ${current.display_name}`;
+    }
+  });
   if (current.role_key === 'admin') { $('admin').hidden = false; await loadUsers(); }
 } catch (error) { message(error.message); }

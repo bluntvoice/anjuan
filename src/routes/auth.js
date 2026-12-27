@@ -48,6 +48,13 @@ r.post('/logout', handled((req, res) => {
   res.json({ ok: true });
 }));
 r.get('/auth/me', apiAuth, (req, res) => res.json({ user: req.user }));
+r.patch('/auth/profile', apiAuth, handled((req, res) => {
+  const input = fields(req.body, ['display_name', 'version']);
+  const user = identity.updateOwnDisplayName(req.user.id, input, {
+    requestId: req.requestId, actorSessionVersion: req.user.session_version,
+  });
+  res.json({ ok: true, user });
+}));
 r.post('/auth/change-password', apiAuth, handled((req, res) => {
   const input = fields(req.body, ['old_password', 'password', 'version']);
   identity.changeUser(req.user.id, req.user.id, input, { requestId: req.requestId, excludeResponse: res, selfPassword: true, actorSessionVersion: req.user.session_version });

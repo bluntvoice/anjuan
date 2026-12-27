@@ -25,7 +25,7 @@ alltasksDoor.addEventListener('toggle', () => {
   if (caret) caret.textContent = alltasksDoor.open ? '▾' : '▸';
 });
 
-// 期限缺口 = 事实条：「去补」就地展开缺口列表
+// DDL 覆盖：「去补」就地展开待补录案件
 const gapToggle = document.getElementById('today-gap-toggle');
 const gapMore = document.getElementById('sec-gap');
 if (gapToggle && gapMore) {
@@ -208,7 +208,7 @@ function gapRow(c) {
         caseLink(c.id, c.case_name), ' ',
         el('span', { class: 'case' }, `（${c.procedure}·${c.stage}）`)
       ),
-      el('div', { class: 'g2' }, '在办，但无在追期限、七日内也无开庭')
+      el('div', { class: 'g2' }, '在办中，暂未设置跟进 DDL，七日内也无开庭')
     ),
     el('a', { class: 'gap-act', href: `/case.html?id=${c.id}` }, '补录期限 →')
   );
@@ -281,17 +281,17 @@ async function load() {
 
   // 期限跑道：逾期 + 30 日内全部 pending DDL，一图看尽
   const allDl = [...d.red, ...d.week, ...d.watch];
-  document.getElementById('runway-count').textContent = allDl.length ? `${allDl.length} 条在追` : '';
+  document.getElementById('runway-count').textContent = '';
   document.getElementById('runway-meta').replaceChildren(
     '按剩余天数升序', sep(), m(`${allDl.length} 项`),
     ...(overdue ? [sep(), el('span', { class: 'm hot' }, `${overdue} 逾期`)] : [])
   );
   rwLinks = allDl.map((x) => `/case.html?id=${x.case_id}`);
   document.getElementById('sec-lead').replaceChildren(
-    allDl.length ? leadRow(allDl[0]) : el('div', { class: 'section-empty focus-empty' }, '30 日内无在追 DDL')
+    allDl.length ? leadRow(allDl[0]) : el('div', { class: 'section-empty focus-empty' }, '30 日内暂无待跟进 DDL')
   );
   document.getElementById('sec-runway').replaceChildren(
-    allDl.length > 1 ? runwayPanel(allDl.slice(1)) : el('div', { class: 'section-empty' }, '没有其他在追期限')
+    allDl.length > 1 ? runwayPanel(allDl.slice(1)) : el('div', { class: 'section-empty' }, '暂无其他近期 DDL')
   );
 
   // 未来 14 日
@@ -328,17 +328,17 @@ async function load() {
   document.getElementById('alltasks-meta').textContent = `全部 ${d.all_tasks.length} 条 · 逾期 ${allOverdue}`;
   fill('sec-alltasks', d.all_tasks.map((t) => taskRow(t, today)), '没有未结待办');
 
-  // 期限缺口（事实条）：0 处时显示健康文案、隐藏「去补」；有缺口时给案名摘要
+  // DDL 覆盖：按待补录案件数切换摘要和「去补」入口
   const gapCount = d.no_deadline_cases.length;
   const gapFact = document.getElementById('gap-meta');
   const gapBtn = document.getElementById('today-gap-toggle');
   if (gapFact) {
     gapFact.textContent = gapCount
-      ? `缺口 ${gapCount} 处 · ${d.no_deadline_cases.slice(0, 2).map((c) => c.case_name || c.name || '未命名').join(' · ')}${gapCount > 2 ? ' 等' : ''}`
-      : '每个在办案件都有在追期限 ✓';
+      ? `待补录 ${gapCount} 案 · ${d.no_deadline_cases.slice(0, 2).map((c) => c.case_name || c.name || '未命名').join(' · ')}${gapCount > 2 ? ' 等' : ''}`
+      : '在办案件均已设置跟进 DDL ✓';
   }
   if (gapBtn) gapBtn.hidden = !gapCount;
-  fill('sec-gap', d.no_deadline_cases.map(gapRow), '每个在办案件都有在追期限 ✓');
+  fill('sec-gap', d.no_deadline_cases.map(gapRow), '在办案件均已设置跟进 DDL ✓');
 
 }
 

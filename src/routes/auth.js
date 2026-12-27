@@ -14,13 +14,18 @@ export function fields(body, allowed) {
 }
 export function handled(work) {
   return (req, res, next) => {
-    try { work(req, res); }
-    catch (error) {
-      if (Number.isInteger(error.status) && error.status >= 400 && error.status < 500) {
+    const onError = (error) => {
+      if (Number.isInteger(error?.status) && error.status >= 400 && error.status < 500) {
         return res.status(error.status).json({ error: error.message, code: error.code,
           ...(error.code === 'provenance_blocked' ? { errors: error.errors } : {}) });
       }
       next(error);
+    };
+    try {
+      const result = work(req, res);
+      if (result && typeof result.then === 'function') result.catch(onError);
+    } catch (error) {
+      onError(error);
     }
   };
 }

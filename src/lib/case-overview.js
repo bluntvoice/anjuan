@@ -11,7 +11,7 @@ const timelineSources = [
   ['tasks', 'task', 'due_on'], ['worklog', 'log', 'worked_on'],
 ];
 
-export function caseOverview(db, user, filters = {}) {
+export function caseOverview(db, user, filters = {}, { fx = { enabled: false } } = {}) {
   const selected = {};
   for (const key of [...Object.keys(model.dimensions), 'q']) {
     if (!Object.hasOwn(filters, key)) continue;
@@ -90,7 +90,7 @@ export function caseOverview(db, user, filters = {}) {
   const scope_label = isGlobalScope(user) ? '全集团（全部案件）' : '限定范围：' +
     [user.scope_subsidiary && '分子公司 · ' + user.scope_subsidiary, user.scope_department && '部门 · ' + user.scope_department]
       .filter(Boolean).join(' / ');
-  return { scope_label, today, year, filters: selected, ...model.aggregate(rows, year), cases: rows };
+  return { scope_label, today, year, filters: selected, fx, ...model.aggregate(rows, year, fx), cases: rows };
 }
 
 export function overviewCsv(data) {

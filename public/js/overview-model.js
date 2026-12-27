@@ -79,7 +79,49 @@ export function overviewModel() {
     }
     return serializeBucket(map);
   }
-  function aggregate(rows, year) {
+  function convertFenToCny(fen, code, fx) {
+    if (!fx?.enabled || !fx.rates) return null;
+    const ccy = code || 'CNY';
+    const amount = BigInt(fen ?? 0);
+    if (ccy === 'CNY') return amount;
+    const rate = fx.rates[ccy];
+    if (!rate) return null;
+    const num = BigInt(rate.num);
+    const den = BigInt(rate.den);
+    if (den <= 0n || num <= 0n) return null;
+    const neg = amount < 0n;
+    const abs = neg ? -amount : amount;
+    const converted = (abs * num + den / 2n) / den;
+    return neg ? -converted : converted;
+  }
+  function convertBucketToCny(bucket, fx) {
+    if (!fx?.enabled || !fx.rates) return null;
+    let total = 0n;
+    let convertedForeign = false;
+    let usedPboc = false;
+    let usedBoc = false;
+    const missing = {};
+    for (const code of sortCodes(Object.keys(bucket || {}))) {
+      const val = BigInt(bucket[code] ?? 0);
+      if (val <= 0n) continue;
+      if (code === 'CNY') {
+        total += val;
+        continue;
+      }
+      const rate = fx.rates[code];
+      const cny = convertFenToCny(val, code, fx);
+      if (cny == null) {
+        missing[code] = String(val);
+      } else {
+        total += cny;
+        convertedForeign = true;
+        if (rate?.source === 'boc') usedBoc = true;
+        else usedPboc = true;
+      }
+    }
+    return { cny_fen: String(total), missing, converted_foreign: convertedForeign, used_pboc: usedPboc, used_boc: usedBoc };
+  }
+  function aggregate(rows, year, fx = null) {
     const sum = (items, field) => String(items.reduce((n, c) => n + BigInt(c[field] ?? 0), 0n));
     const sumByCurrency = (items, field) => {
       const map = new Map();
@@ -147,6 +189,33 @@ export function overviewModel() {
     summary.total_cost_by_currency = addBuckets(summary.lawyer_fee_payable_by_currency, summary.expense_total_by_currency);
     summary.total_cost_paid_by_currency = addBuckets(summary.lawyer_fee_paid_by_currency, summary.expense_paid_by_currency);
     summary.total_cost_unpaid_by_currency = addBuckets(summary.lawyer_fee_unpaid_by_currency, summary.expense_unpaid_by_currency);
+    if (fx?.enabled && fx.rates) {
+      for (const [key, src] of [
+        ['claim_cny', summary.claim_by_currency],
+        ['active_claim_cny', summary.active_claim_by_currency],
+        ['award_cny', summary.award_by_currency],
+        ['settled_cny', summary.settled_by_currency],
+        ['exposure_cny', summary.exposure_by_currency],
+        ['lawyer_fee_payable_cny', summary.lawyer_fee_payable_by_currency],
+        ['lawyer_fee_paid_cny', summary.lawyer_fee_paid_by_currency],
+        ['lawyer_fee_unpaid_cny', summary.lawyer_fee_unpaid_by_currency],
+        ['expense_total_cny', summary.expense_total_by_currency],
+        ['expense_paid_cny', summary.expense_paid_by_currency],
+        ['expense_unpaid_cny', summary.expense_unpaid_by_currency],
+        ['total_cost_cny', summary.total_cost_by_currency],
+        ['total_cost_paid_cny', summary.total_cost_paid_by_currency],
+        ['total_cost_unpaid_cny', summary.total_cost_unpaid_by_currency],
+      ]) {
+        summary[key] = convertBucketToCny(src, fx);
+      }
+      const allBuckets = [
+        summary.claim_cny, summary.award_cny, summary.settled_cny, summary.exposure_cny,
+        summary.lawyer_fee_payable_cny, summary.expense_total_cny,
+      ].filter(Boolean);
+      summary.fx_converted_any = allBuckets.some(b => b.converted_foreign);
+      summary.fx_used_pboc = allBuckets.some(b => b.used_pboc);
+      summary.fx_used_boc = allBuckets.some(b => b.used_boc);
+    }
 
     function groups(key, source = rows) {
       const buckets = new Map();
@@ -155,26 +224,40 @@ export function overviewModel() {
         if (!buckets.has(val)) buckets.set(val, []);
         buckets.get(val).push(c);
       }
-      return [...buckets].map(([value, cases]) => ({
-        label: key === 'currency' ? currencyMeta(value).optionLabel : (value || '未填写'),
-        value, total: cases.length, count: cases.length,
-        active: cases.filter(c => c.status === 'active').length,
-        closed: cases.filter(c => c.status === 'closed').length,
-        claim_fen: claim(cases), fee_fen: sum(cases, 'lawyer_fee_payable_fen'), expense_fen: sum(cases, 'expense_total_fen'),
-        claim_by_currency: sumByCurrency(cases, 'claim_amount_fen'),
-        fee_by_currency: mergeMaps(cases, 'lawyer_fee_payable_by_currency', 'lawyer_fee_payable_fen'),
-        expense_by_currency: mergeMaps(cases, 'expense_total_by_currency', 'expense_total_fen'),
-      })).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh'));
+      return [...buckets].map(([value, cases]) => {
+        const claimByCcy = sumByCurrency(cases, 'claim_amount_fen');
+        const feeByCcy = mergeMaps(cases, 'lawyer_fee_payable_by_currency', 'lawyer_fee_payable_fen');
+        const expByCcy = mergeMaps(cases, 'expense_total_by_currency', 'expense_total_fen');
+        return {
+          label: key === 'currency' ? currencyMeta(value).optionLabel : (value || '未填写'),
+          value, total: cases.length, count: cases.length,
+          active: cases.filter(c => c.status === 'active').length,
+          closed: cases.filter(c => c.status === 'closed').length,
+          claim_fen: claim(cases), fee_fen: sum(cases, 'lawyer_fee_payable_fen'), expense_fen: sum(cases, 'expense_total_fen'),
+          claim_by_currency: claimByCcy,
+          fee_by_currency: feeByCcy,
+          expense_by_currency: expByCcy,
+          ...(fx?.enabled && fx.rates ? {
+            claim_cny: convertBucketToCny(claimByCcy, fx),
+            fee_cny: convertBucketToCny(feeByCcy, fx),
+            expense_cny: convertBucketToCny(expByCcy, fx),
+          } : {}),
+        };
+      }).sort((a, b) => b.total - a.total || a.label.localeCompare(b.label, 'zh'));
     }
     const distribution = (field, labels) => Object.entries(labels).map(([key, label]) => {
       const cases = rows.filter(c => c[field] === key);
-      return { key, label, count: cases.length, claim_fen: claim(cases), claim_by_currency: sumByCurrency(cases, 'claim_amount_fen') };
+      const claimByCcy = sumByCurrency(cases, 'claim_amount_fen');
+      return { key, label, count: cases.length, claim_fen: claim(cases), claim_by_currency: claimByCcy,
+        ...(fx?.enabled && fx.rates ? { claim_cny: convertBucketToCny(claimByCcy, fx) } : {}) };
     });
     const monthly_trend = Array.from({ length: 12 }, (_, i) => {
       const month = year + '-' + String(i + 1).padStart(2, '0');
       const incoming = rows.filter(c => opened(c).startsWith(month));
+      const claimByCcy = sumByCurrency(incoming, 'claim_amount_fen');
       return { month, opened: incoming.length, closed: finished.filter(c => closed(c).startsWith(month)).length,
-        claim_fen: claim(incoming), claim_by_currency: sumByCurrency(incoming, 'claim_amount_fen') };
+        claim_fen: claim(incoming), claim_by_currency: claimByCcy,
+        ...(fx?.enabled && fx.rates ? { claim_cny: convertBucketToCny(claimByCcy, fx) } : {}) };
     });
     return { summary, charts: {
       by_subsidiary: groups('subsidiary'), by_department: groups('department'),
@@ -184,5 +267,5 @@ export function overviewModel() {
       by_inhouse_lead: groups('inhouse_lead'), by_law_firm: groups('law_firm'), monthly_trend,
     } };
   }
-  return { dimensions, columns, currencies, currencyMeta, currencySymbol, sortCodes, yuan, display, matches, years, aggregate };
+  return { dimensions, columns, currencies, currencyMeta, currencySymbol, sortCodes, convertFenToCny, convertBucketToCny, yuan, display, matches, years, aggregate };
 }

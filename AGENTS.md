@@ -7,7 +7,7 @@
 - 修改功能前，先阅读 `docs/PRD.md`、`docs/HANDOFF.md` 与 `docs/WINDOWS-RELEASING.md`，不得把 PRD 中“本版本不包含”或“后续可评估”内容当作当前需求实现。
 - 功能、术语、安装、迁移、开源署名或发布行为发生变化时，同步检查 `README.md`、`docs/PRD.md`、`docs/HANDOFF.md`、`docs/WINDOWS-RELEASING.md` 与 `ACKNOWLEDGEMENTS.md` 是否需要更新。
 - 当前关键文档：
-  - `docs/PRD.md`：界定产品范围与非目标，统一使用“DDL”“统计总览”“人员分工”“承办律所”，坚持 100% 离线、零外联，不内置 DSH，不接入上游自动更新。
+  - `docs/PRD.md`：界定产品范围与非目标，统一使用“DDL”“统计总览”“人员分工”“承办律所”，坚持默认 100% 离线零外联（仅管理员主动开启官方汇率换算开关时，允许向中国外汇交易中心与中国银行发起只读汇率查询），不内置 DSH，不接入上游自动更新。
   - `docs/HANDOFF.md`：记录当前分支进度、待验收清单与跨会话交接边界。
   - `docs/WINDOWS-RELEASING.md`：规定 Windows x64 本地多人版构建、发布门禁、AGPL-3.0 对应源码归档与人工实机验收清单。
   - `ACKNOWLEDGEMENTS.md`：案卷采用 `AGPL-3.0-only`，作者六朝声，`bluntvoice/anjuan` fork 自 `zj-ai-lab/anqi`，案件看板与溯源护栏借鉴 `MiaoQichuan/new-litigation-visualization` v3.1.0。
@@ -24,7 +24,7 @@
 ## 3. 架构、数据与前端红线
 
 - 为保持兼容，严禁擅自更改历史内部标识 `anjian`（npm 包名、`ANJIAN_*`、`anjian.db`、`localStorage` 键）。
-- 保持前端零构建、100% 离线、零外联，不引入非必要依赖，不恢复内置 DSH（`src/agent/`、`@deepseek-ai/dsh-*`）。
+- 保持前端零构建、默认 100% 离线零外联（唯一允许的可选联网能力为默认关闭的官方汇率只读查询，严格限定中国外汇交易中心 `www.chinamoney.com.cn` 与中国银行 `www.boc.cn` 两个官方源并本地缓存），不引入非必要依赖，不恢复内置 DSH（`src/agent/`、`@deepseek-ai/dsh-*`）。
 - 禁止修改上游迁移 `src/migrations/001..032`（`user_version = 32`）及已落地的 `src/local-migrations/001..008`（SHA-256 校验）。
 - 表结构变更必须从 `src/local-migrations/009_*.sql` 起按序新增迁移，为已有数据提供无损默认值。
 - 金额一律以整数分存储和计算（`INTEGER` / `BigInt`），严禁浮点运算或 `eval`。

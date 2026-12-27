@@ -8,6 +8,8 @@ import { startIdentityServer } from '../phase1/http-fixture.js';
 import { TestResources } from '../phase1/test-resources.js';
 import { runLocalMigrations } from '../../src/lib/local-migrations.js';
 import { CURRENCY_CODES } from '../../public/js/currency.js';
+import { parseBocVndHtml, parsePbocCcpr, syncOfficialFxRates, buildOverviewFxPayload, setFxEnabled } from '../../src/lib/fx-rates.js';
+import { overviewModel } from '../../public/js/overview-model.js';
 
 const resources = new TestResources(import.meta.url);
 const root = resources.directory(fs.mkdtempSync(path.join(os.tmpdir(), 'anjuan-currency-')));
@@ -194,6 +196,94 @@ async function integration() {
   assert(csv.text.includes('VND ₫ · 越南盾'));
   assert(csv.text.includes('CNY 80000.00 + USD 10000.00'));
   assert(csv.text.includes('USD 3500.00 + HKD 6200.00'));
+
+  // 默认关闭汇率联网，refresh 返回 403 fx_disabled
+  const fxInit = await api(admin, '/fx-settings');
+  assert.equal(fxInit.enabled, false);
+  await api(admin, '/fx-rates/refresh', 'POST', {}, 403, 'fx_disabled');
+  assert.equal(ov.fx.enabled, false);
+
+  // 非管理员无权读写 fx-settings
+  await api(admin, '/users', 'POST', { username: 'CcyViewer', password, role_key: 'viewer' }, 201);
+  const viewerLogin = await server.request('/api/login', { method: 'POST', body: { username: 'CcyViewer', password } });
+  const viewer = { cookie: viewerLogin.cookie };
+  await api(viewer, '/fx-settings', 'GET', undefined, 403);
+  await api(viewer, '/fx-settings', 'PUT', { enabled: true }, 403);
+
+  // 解析人行中间价 + 中行越南盾折算价 + BigInt 精确折算 + 离线缓存回退（零真实外联）
+  const mockPboc = {
+    data: { lastDate: '2026-12-25 09:15' },
+    records: [
+      { vrtEName: 'USD/CNY', price: '6.7004' },
+      { vrtEName: 'EUR/CNY', price: '7.1619' },
+      { vrtEName: '100JPY/CNY', price: '4.1342' },
+      { vrtEName: 'HKD/CNY', price: '0.85483' },
+      { vrtEName: 'GBP/CNY', price: '8.5541' },
+      { vrtEName: 'SGD/CNY', price: '5.1491' },
+      { vrtEName: 'AUD/CNY', price: '4.3628' },
+      { vrtEName: 'CHF/CNY', price: '7.7482' },
+      { vrtEName: 'CNY/KRW', price: '199.57' },
+      { vrtEName: 'CNY/THB', price: '5.0698' },
+    ],
+  };
+  const mockBocHtml = `<table><tr data-currency='越南盾'><td>越南盾</td><td></td><td>0.0245</td><td></td><td>0.0271</td><td>0.0257</td><td class="pjrq">2026/12/27 10:30:00</td></tr></table>`;
+  const parsedPboc = parsePbocCcpr(mockPboc);
+  assert.equal(parsedPboc.pbocDate, '2026-12-25 09:15');
+  assert.deepEqual([parsedPboc.rates.USD.num, parsedPboc.rates.USD.den], ['67004', '10000']);
+  assert.deepEqual([parsedPboc.rates.JPY.num, parsedPboc.rates.JPY.den], ['41342', '1000000']);
+  assert.deepEqual([parsedPboc.rates.THB.num, parsedPboc.rates.THB.den], ['10000', '50698']);
+  const parsedBoc = parseBocVndHtml(mockBocHtml);
+  assert.equal(parsedBoc.bocDate, '2026-12-27 10:30');
+  assert.deepEqual([parsedBoc.rate.num, parsedBoc.rate.den], ['257', '1000000']);
+
+  const liveDb = resources.database(new Database(server.database));
+  setFxEnabled(liveDb, true, 'test-admin');
+  const synced = await syncOfficialFxRates(liveDb, {
+    today: '2026-12-27',
+    force: true,
+    fetcher: async (url) => {
+      if (url.includes('chinamoney.com.cn')) return new Response(JSON.stringify(mockPboc), { status: 200 });
+      if (url.includes('boc.cn')) return new Response(mockBocHtml, { status: 200 });
+      throw new Error('unexpected url: ' + url);
+    },
+  });
+  assert.equal(synced.fresh, true);
+  assert.equal(synced.sync_error, '');
+  assert.equal(synced.snapshot.rates.VND.source, 'boc');
+
+  // 断网兜底：保留上次缓存不丢失
+  const offlineFallback = await syncOfficialFxRates(liveDb, {
+    today: '2026-12-28',
+    force: true,
+    fetcher: async () => { throw new Error('offline'); },
+  });
+  assert.equal(offlineFallback.fresh, false);
+  assert(offlineFallback.sync_error.includes('同步失败'));
+  assert.equal(offlineFallback.snapshot.rates.USD.quote, '1USD=6.7004CNY');
+  liveDb.close();
+
+  // 开启汇率并已缓存快照后，统计总览自动按 BigInt 折合人民币且离线导出零 URL
+  const ovFx = await api(admin, '/case-overview');
+  assert.equal(ovFx.fx.enabled, true);
+  assert.equal(ovFx.fx.ready, true);
+  assert.equal(ovFx.fx.pboc_date, '2026-12-25 09:15');
+  assert.equal(ovFx.fx.boc_date, '2026-12-27 10:30');
+  assert.equal(ovFx.summary.fx_converted_any, true);
+  assert.equal(ovFx.summary.fx_used_pboc, true);
+  assert.equal(ovFx.summary.fx_used_boc, true);
+  // 校验精确 BigInt 折算：CNY 1,200,000 + USD 500,000*6.7004 (3,350,200) + THB 3,500,000/5.0698 (690,362.54) + VND 250,000,000*0.000257 (64,250)
+  const expectedClaimCnyFen = 120000000n + 335020000n + 69036254n + 6425000n;
+  assert.equal(ovFx.summary.claim_cny.cny_fen, String(expectedClaimCnyFen));
+  assert.deepEqual(ovFx.summary.claim_cny.missing, {});
+
+  const fxHtml = await server.request('/api/case-overview/export.html', { cookie: admin.cookie });
+  assert.equal(fxHtml.status, 200);
+  assert.doesNotMatch(fxHtml.text, /https?:\/\/|innerHTML|<img|<link|<script src=/i);
+  const fxEmbedded = JSON.parse(fxHtml.text.match(/<script type="application\/json" id="anjuan-report-data">([\s\S]*?)<\/script>/)[1]);
+  assert.equal(fxEmbedded.fx.pboc_date, '2026-12-25 09:15');
+  assert.equal(fxEmbedded.summary.claim_cny.cny_fen, String(expectedClaimCnyFen));
+  const modelCheck = overviewModel().convertBucketToCny({ USD: '10000', VND: '1000000' }, buildOverviewFxPayload({ enabled: true, snapshot: synced.snapshot }));
+  assert.equal(modelCheck.cny_fen, String(67004n + 257n));
 }
 
 try {

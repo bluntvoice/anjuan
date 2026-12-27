@@ -1,5 +1,6 @@
 import { api, el } from './api.js';
 import { showBeijingTime } from './notify.js';
+import { CURRENCIES } from './currency.js';
 
 const timeFields = [
   ['remind_hearing_eve_time', '开庭前一天'],
@@ -182,6 +183,93 @@ function transferPanel() {
     el('h3', {}, '创建备份'), backup, el('h3', {}, '从备份恢复'), restore, el('h3', {}, '操作记录'), jobs);
 }
 
+function fxPanel() {
+  const enabled = el('input', { name: 'fx_enabled', type: 'checkbox' });
+  const save = el('button', { class: 'btn', type: 'submit', disabled: '' }, '保存汇率设置');
+  const sync = el('button', { class: 'btn ghost', type: 'button', disabled: '' }, '立即同步今日汇率');
+  const state = el('div', { role: 'status', class: 'muted' });
+  const ratesBody = el('div', { class: 'fx-rate-grid' });
+  const ratesFold = el('details', { class: 'fx-rate-fold', hidden: '' },
+    el('summary', {}, '查看已缓存官方汇率明细'),
+    ratesBody,
+  );
+  const form = el('form', {},
+    settingRow('允许联网查询官方汇率并在统计总览按人民币折算总金额', enabled),
+    el('div', { class: 'settings-actions' }, save, sync, state),
+    ratesFold,
+  );
+  let current = false;
+
+  function render(result) {
+    current = Boolean(result.enabled);
+    enabled.checked = current;
+    save.disabled = false;
+    sync.disabled = !current;
+    const fx = result.fx || {};
+    if (!current) {
+      state.textContent = '当前已关闭（软件保持 100% 离线零外联）';
+    } else if (fx.ready) {
+      const parts = [];
+      if (fx.pboc_date) parts.push('人行中间价 ' + fx.pboc_date);
+      if (fx.boc_date) parts.push('中行越南盾折算价 ' + fx.boc_date);
+      if (fx.sync_error) parts.push(fx.sync_error);
+      state.textContent = parts.join(' · ') || '已开启并缓存汇率';
+    } else {
+      state.textContent = fx.sync_error || '已开启，点击「立即同步今日汇率」或打开统计总览时自动获取';
+    }
+    const rates = fx.rates;
+    if (rates && Object.keys(rates).length > 1) {
+      ratesFold.hidden = false;
+      const items = CURRENCIES.filter(c => c.code !== 'CNY' && rates[c.code]).map(c => {
+        const r = rates[c.code];
+        return el('div', { class: 'fx-rate-item' },
+          el('span', { class: 'fx-rate-code' }, c.code + ' · ' + c.name),
+          el('b', { class: 'fx-rate-val' }, r.quote),
+          el('small', { class: 'muted' }, r.source === 'boc' ? '中行折算价' : '人行中间价'),
+        );
+      });
+      ratesBody.replaceChildren(...items);
+    } else {
+      ratesFold.hidden = true;
+    }
+  }
+
+  api('/fx-settings').then(render).catch(() => { state.textContent = '无法读取汇率设置'; });
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = sync.disabled = true;
+    state.textContent = enabled.checked ? '正在保存并同步官方汇率…' : '正在保存…';
+    try {
+      const result = await api('/fx-settings', { method: 'PUT', body: { enabled: enabled.checked } });
+      render(result);
+    } catch (error) {
+      state.textContent = error.message || '保存失败';
+      save.disabled = false;
+      sync.disabled = !current;
+    }
+  });
+
+  sync.addEventListener('click', async () => {
+    save.disabled = sync.disabled = true;
+    state.textContent = '正在向中国外汇交易中心与中国银行同步最新汇率…';
+    try {
+      const result = await api('/fx-rates/refresh', { method: 'POST', body: {} });
+      render(result);
+    } catch (error) {
+      state.textContent = error.message || '同步失败';
+      save.disabled = false;
+      sync.disabled = !current;
+    }
+  });
+
+  return section(
+    '多币种汇率换算（可选联网）',
+    '默认关闭，保持 100% 离线零外联。开启后，仅在每日首次打开统计总览或手动点击同步时，向中国人民银行授权中国外汇交易中心（10 种外币中间价）与中国银行外汇牌价（越南盾折算价）发起只读查询并缓存到本地。',
+    form,
+  );
+}
+
 export function mountProfileOperations(target) {
-  target.replaceChildren(settingsPanel(), transferPanel());
+  target.replaceChildren(fxPanel(), settingsPanel(), transferPanel());
 }

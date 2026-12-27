@@ -11,6 +11,7 @@ import { upsertContactRecord } from './contacts.js';
 import { createFactRecord, updateFactRecord } from './legalrag.js';
 import { caseOverview, overviewCsv } from '../lib/case-overview.js';
 import { overviewHtml } from '../lib/overview-export-html.js';
+import { buildOverviewFxPayload, readFxState, setFxEnabled, syncOfficialFxRates } from '../lib/fx-rates.js';
 import * as board from '../lib/fact-chronology.js';
 import { chronologyHtml, chronologyCsp } from '../lib/fact-chronology-export.js';
 import { mustCase, openCaseFile } from './files.js';
@@ -19,13 +20,58 @@ import records from './phase2-records.js';
 const r = Router();
 r.use(records);
 
+const requireAdmin = (req) => {
+  if (req.user?.role_key !== 'admin') throw identityError(403, 'fx_admin_required', '仅管理员可配置汇率设置');
+};
+
+r.get('/fx-settings', caseRead, handled((req, res) => {
+  requireAdmin(req);
+  const state = readFxState(db);
+  res.json({ enabled: state.enabled, fx: buildOverviewFxPayload(state) });
+}));
+
+r.put('/fx-settings', caseRead, handled(async (req, res) => {
+  requireAdmin(req);
+  const body = req.body;
+  if (!body || typeof body !== 'object' || Array.isArray(body) || typeof body.enabled !== 'boolean') {
+    throw identityError(400, 'fx_settings_invalid', '汇率配置参数无效');
+  }
+  const actor = req.user?.id || req.actor;
+  let state = db.transaction(() => setFxEnabled(db, body.enabled, actor))();
+  let syncError = '';
+  if (body.enabled && body.sync !== false && process.env.NODE_ENV !== 'test') {
+    const synced = await syncOfficialFxRates(db, { force: false });
+    state = { enabled: state.enabled, snapshot: synced.snapshot };
+    syncError = synced.sync_error;
+  }
+  res.json({ enabled: state.enabled, fx: buildOverviewFxPayload(state, { syncError }) });
+}));
+
+r.post('/fx-rates/refresh', caseRead, handled(async (req, res) => {
+  const current = readFxState(db);
+  if (!current.enabled) {
+    throw identityError(403, 'fx_disabled', '尚未开启官方汇率联网换算，请管理员先在用户中心开启');
+  }
+  const synced = await syncOfficialFxRates(db, { force: true });
+  const fx = buildOverviewFxPayload({ enabled: true, snapshot: synced.snapshot }, { syncError: synced.sync_error });
+  res.json({ enabled: true, fx, refreshed: synced.fresh });
+}));
+
 for (const format of ['', 'html', 'csv']) {
-  r.get('/case-overview' + (format ? '/export.' + format : ''), caseRead, handled((req, res) => {
+  r.get('/case-overview' + (format ? '/export.' + format : ''), caseRead, handled(async (req, res) => {
     const layout = format === 'html' && req.query.layout !== undefined ? req.query.layout : 'auto';
     if (format === 'html' && (typeof layout !== 'string' || !['auto', 'desktop', 'mobile'].includes(layout))) {
       throw identityError(400, 'layout_invalid', '导出排版模式无效');
     }
-    const data = db.transaction(() => caseOverview(db, req.user, req.query))();
+    let fxState = readFxState(db);
+    let syncError = '';
+    if (!format && fxState.enabled && process.env.NODE_ENV !== 'test') {
+      const synced = await syncOfficialFxRates(db, { force: false });
+      fxState = { enabled: fxState.enabled, snapshot: synced.snapshot };
+      syncError = synced.sync_error;
+    }
+    const fx = buildOverviewFxPayload(fxState, { syncError });
+    const data = db.transaction(() => caseOverview(db, req.user, req.query, { fx }))();
     res.set('Cache-Control', 'no-store');
     if (!format) return res.json(data);
     const suffix = format === 'html' && layout === 'mobile' ? '-mobile' : '';

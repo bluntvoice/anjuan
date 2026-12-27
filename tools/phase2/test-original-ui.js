@@ -39,6 +39,7 @@ const reads = {
     red: [deadline], week: [], watch: [], hearings: [], today_tasks: [task], week_tasks: [],
     all_tasks: [task], no_deadline_cases: [] },
   '/users': { users: [{ username: '合成只读', role_key: 'viewer', data_scope: 'scoped', scope_subsidiary: '甲公司', active: true }] },
+  '/fx-settings': { enabled: false, fx: { enabled: false } },
   '/reminder-settings': { settings: {}, defaults: {} }, '/data-transfers': [],
 };
 
@@ -222,7 +223,7 @@ if (scope === 'all' || scope === 'w1') {
     } else assert(!form.listeners.has('submit'));
     assert(document.querySelector('.topnav [aria-label="退出登录"]'));
     const profile = await page('profile.html', 'profile', role);
-    const profilePaths = role === 'admin' ? ['/auth/me', '/reminder-settings', '/data-transfers'] : ['/auth/me'];
+    const profilePaths = role === 'admin' ? ['/auth/me', '/fx-settings', '/reminder-settings', '/data-transfers'] : ['/auth/me'];
     assert.deepEqual(paths(profile), profilePaths);
     assert.match(text(id('account-name')), /合成账号/);
     assert.equal(id('accounts-link').getAttribute('href'), '/users.html');

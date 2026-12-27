@@ -1,6 +1,8 @@
 // Serialized into offline exports. All case data goes through DOM text nodes.
 export function renderOverview(data, model, live) {
-  const { display, dimensions, columns, matches, years, aggregate, currencyMeta, currencySymbol, sortCodes } = model;
+  const { display, dimensions, columns, matches, years, aggregate, currencyMeta, currencySymbol, sortCodes, convertFenToCny } = model;
+  const fx = data.fx || { enabled: false };
+  const fxReady = Boolean(fx.enabled && fx.ready && fx.rates);
   const root = document.getElementById('overview');
   const node = (tag, cls, text) => {
     const el = document.createElement(tag);
@@ -67,6 +69,40 @@ export function renderOverview(data, model, live) {
     const fullCompact = entries.map(([c, v]) => compactMoney(v, c)).join(' + ');
     const fullExact = entries.map(([c, v]) => exactMoney(v, c)).join(' + ');
     return { entries, primaryCode, primaryFen, primaryText, extraText, fullCompact, fullExact, isMulti };
+  };
+  const resolveFxMetric = (cnyInfo, bucket, fallbackFen = '0', fallbackCode = 'CNY') => {
+    const raw = splitBucket(bucket, fallbackFen, fallbackCode);
+    if (!fxReady || !cnyInfo) {
+      return { ...raw, converted: false, cnyFen: raw.primaryFen, missingText: '' };
+    }
+    const missingEntries = bucketEntries(cnyInfo.missing);
+    const missingCompact = missingEntries.map(([c, v]) => compactMoney(v, c)).join(' · ');
+    const missingExact = missingEntries.map(([c, v]) => exactMoney(v, c)).join(' + ');
+    const converted = Boolean(cnyInfo.converted_foreign);
+    const prefix = converted ? '≈ ' : '';
+    const mainCompact = prefix + compactMoney(cnyInfo.cny_fen, 'CNY');
+    const mainExact = prefix + exactMoney(cnyInfo.cny_fen, 'CNY');
+    const fullCompact = missingCompact ? (mainCompact + ' + ' + missingCompact) : mainCompact;
+    const fullExact = missingExact ? (mainExact + ' + ' + missingExact) : mainExact;
+    const extraParts = [];
+    if (missingCompact) extraParts.push('未折算 ' + missingCompact);
+    if (converted && raw.entries.length) extraParts.push('原币 ' + raw.fullCompact);
+    return {
+      entries: raw.entries,
+      primaryCode: 'CNY',
+      primaryFen: BigInt(cnyInfo.cny_fen),
+      cnyFen: BigInt(cnyInfo.cny_fen),
+      primaryText: mainCompact,
+      extraText: extraParts.join(' · '),
+      fullCompact,
+      fullExact: converted && raw.entries.length ? (fullExact + '（原币：' + raw.fullExact + '）') : fullExact,
+      rawCompact: raw.fullCompact,
+      rawExact: raw.fullExact,
+      isMulti: missingEntries.length > 0,
+      converted,
+      hasMissing: missingEntries.length > 0,
+      missingCompact,
+    };
   };
   const caseFeeBucketKey = {
     lawyer_fee_payable_fen: 'lawyer_fee_payable_by_currency',
@@ -170,6 +206,15 @@ export function renderOverview(data, model, live) {
   switcher.append(btnDesktop, btnMobile);
   actions.append(scopePill, switcher);
   if (live) {
+    if (fx.enabled && live.refreshFx) {
+      const fxBtn = button('刷新汇率', async () => {
+        fxBtn.disabled = true;
+        fxBtn.textContent = '同步中…';
+        try { await live.refreshFx(); }
+        catch { fxBtn.disabled = false; fxBtn.textContent = '刷新汇率'; }
+      }, 'ov-outline-btn');
+      actions.append(fxBtn);
+    }
     actions.append(
       button('导出电脑版 (HTML)', () => live.download('html', filters, 'auto'), 'ov-primary'),
       button('导出手机版 (HTML)', () => live.download('html', filters, 'mobile'), 'ov-outline-btn'),
@@ -224,9 +269,8 @@ export function renderOverview(data, model, live) {
     root.append(node('p', 'ov-export-scope', '导出筛选范围：' +
       Object.entries(data.filters).map(([k, v]) => labelFor(k, v)).join(' / ')));
   }
-  root.append(filterWrap, pills, kpiStrip, heroCharts, subCharts, briefBox, digest, node('p', 'ov-caption',
-    '口径说明：多币种金额按原币分币种汇总，不自动折算汇率；期限达标率按已完成、已错过及逾期未完成的约束性期限计算（排除放弃项）；未填收案日按建档日归入年度趋势；律师费仅统计已登记应付条款；点击图表项、分类标签或负责人行均可实时联动筛选。'),
-  ledger);
+  const captionEl = node('p', 'ov-caption', '');
+  root.append(filterWrap, pills, kpiStrip, heroCharts, subCharts, briefBox, digest, captionEl, ledger);
 
   function change(key, value) {
     if (value === undefined) delete filters[key];
@@ -250,11 +294,11 @@ export function renderOverview(data, model, live) {
   // 一、顶栏一体式 4 列细竖线指标条（对标参考图顶部 KPI Strip）
   function renderKpiStrip(s) {
     const baseCcy = filters.currency || s.currencies_present?.[0] || 'CNY';
-    const claim = splitBucket(s.claim_by_currency, s.total_claim_fen, baseCcy);
-    const activeClaim = splitBucket(s.active_claim_by_currency, s.active_claim_fen, baseCcy);
-    const settled = splitBucket(s.settled_by_currency, s.total_settled_fen, baseCcy);
-    const award = splitBucket(s.award_by_currency, s.total_award_fen, baseCcy);
-    const exposure = splitBucket(s.exposure_by_currency, s.total_exposure_fen, baseCcy);
+    const claim = resolveFxMetric(s.claim_cny, s.claim_by_currency, s.total_claim_fen, baseCcy);
+    const activeClaim = resolveFxMetric(s.active_claim_cny, s.active_claim_by_currency, s.active_claim_fen, baseCcy);
+    const settled = resolveFxMetric(s.settled_cny, s.settled_by_currency, s.total_settled_fen, baseCcy);
+    const award = resolveFxMetric(s.award_cny, s.award_by_currency, s.total_award_fen, baseCcy);
+    const exposure = resolveFxMetric(s.exposure_cny, s.exposure_by_currency, s.total_exposure_fen, baseCcy);
     const sameClaimExp = !claim.isMulti && !exposure.isMulti && claim.primaryCode === exposure.primaryCode;
     const sameAwardSettled = !award.isMulti && !settled.isMulti && award.primaryCode === settled.primaryCode;
     const activePct = pct(s.active_cases, s.total_cases);
@@ -268,13 +312,13 @@ export function renderOverview(data, model, live) {
         note: '在办 ' + s.active_cases + ' · 已结 ' + s.closed_cases + (s.shelved_cases ? ' · 搁置 ' + s.shelved_cases : ''),
       },
       {
-        icon: 'money', label: '诉讼标的额', value: claim.primaryText, extra: claim.extraText,
+        icon: 'money', label: claim.converted ? '诉讼标的额（折合人民币）' : '诉讼标的额', value: claim.primaryText, extra: claim.extraText,
         title: '总标的：' + claim.fullExact + ' / 在办：' + activeClaim.fullExact,
         delta: claim.isMulti ? (claim.entries.length + ' 种币种') : ('在办 ' + activeClaim.fullCompact), deltaCls: 'is-neutral',
         note: '已回款 ' + settled.fullCompact + (settledRatio != null ? '（' + settledRatio + '%）' : ''),
       },
       {
-        icon: 'shield', label: '风险敞口与高危', value: exposure.primaryText, extra: exposure.extraText,
+        icon: 'shield', label: exposure.converted ? '风险敞口（折合人民币）' : '风险敞口与高危', value: exposure.primaryText, extra: exposure.extraText,
         title: '精确敞口：' + exposure.fullExact + ' / 裁判调解：' + award.fullExact,
         delta: s.major_risk_cases ? ('重大 ' + s.major_risk_cases + ' 件') : '无重大风险',
         deltaCls: s.major_risk_cases ? 'is-down' : 'is-up',
@@ -382,7 +426,8 @@ export function renderOverview(data, model, live) {
       if (g.opened > 0) {
         const baseCcy = filters.currency || s.currencies_present?.[0] || 'CNY';
         const dotO = svg('circle', { cx: openedPts[i][0], cy: openedPts[i][1], r: 4, fill: 'var(--surface-solid)', stroke: 'var(--ov-ink-line)', 'stroke-width': 2.2 });
-        dotO.append(svg('title', {}, g.month + ' 新收 ' + g.opened + ' 件（标的 ' + splitBucket(g.claim_by_currency, g.claim_fen, baseCcy).fullCompact + '）'));
+        const monthClaim = resolveFxMetric(g.claim_cny, g.claim_by_currency, g.claim_fen, baseCcy);
+        dotO.append(svg('title', {}, g.month + ' 新收 ' + g.opened + ' 件（标的 ' + monthClaim.fullCompact + '）'));
         chart.append(dotO);
       }
     });
@@ -393,16 +438,20 @@ export function renderOverview(data, model, live) {
   // 三、主行右图：彩色双层排名前置条形图（对标参考图 Popular Product）
   function renderSubsidiaryRankCard(list, totalCases, s) {
     const claimCodes = bucketEntries(s.claim_by_currency).map(([code]) => code);
-    const multiCcy = claimCodes.length > 1;
-    const baseCcy = filters.currency || claimCodes[0] || s.currencies_present?.[0] || 'CNY';
+    const fxUnified = fxReady && s.claim_cny && !bucketEntries(s.claim_cny.missing).length;
+    const multiCcy = claimCodes.length > 1 && !fxUnified;
+    const baseCcy = fxUnified ? 'CNY' : (filters.currency || claimCodes[0] || s.currencies_present?.[0] || 'CNY');
     const box = node('section', 'ov-panel ov-hero-right');
     const rightLegend = node('div', 'ov-dot-legend');
-    rightLegend.append(node('span', 'ov-dl-item', multiCcy ? '多币种按件数排位 · 文字分币展示' : '上条 标的 · 下灰条 件数'));
+    rightLegend.append(node('span', 'ov-dl-item',
+      fxUnified && s.claim_cny?.converted_foreign ? '上条 折合人民币标的 · 下灰条 件数'
+        : multiCcy ? '多币种按件数排位 · 文字分币展示' : '上条 标的 · 下灰条 件数'));
     box.append(makeCardHead('rank', '分子公司分布', rightLegend));
 
     const palette = ['var(--ov-p-amber)', 'var(--ov-p-violet)', 'var(--ov-p-coral)', 'var(--ov-p-sage)', 'var(--ov-p-blue)'];
     const wrap = node('div', 'ov-rank-list');
-    const maxClaim = Math.max(1, ...list.map(g => Number(g.claim_fen)));
+    const rankFenOf = g => fxUnified ? BigInt(g.claim_cny?.cny_fen ?? 0) : BigInt(g.claim_fen ?? 0);
+    const maxClaim = Math.max(1, ...list.map(g => Number(rankFenOf(g))));
     const maxCount = Math.max(1, ...list.map(g => g.total));
 
     if (!list.length) {
@@ -410,11 +459,11 @@ export function renderOverview(data, model, live) {
     } else {
       const sorted = [...list].sort((a, b) => multiCcy
         ? (b.total - a.total || a.label.localeCompare(b.label, 'zh'))
-        : (BigInt(b.claim_fen) > BigInt(a.claim_fen) ? 1 : BigInt(b.claim_fen) < BigInt(a.claim_fen) ? -1 : b.total - a.total));
+        : (rankFenOf(b) > rankFenOf(a) ? 1 : rankFenOf(b) < rankFenOf(a) ? -1 : b.total - a.total));
       sorted.forEach((g, idx) => {
         const color = palette[idx % palette.length];
         const share = pct(g.total, totalCases);
-        const claim = splitBucket(g.claim_by_currency, g.claim_fen, baseCcy);
+        const claim = resolveFxMetric(g.claim_cny, g.claim_by_currency, g.claim_fen, baseCcy);
         const row = button('', () => toggle('subsidiary', g.value), 'ov-rank-item');
         row.setAttribute('aria-pressed', String(filters.subsidiary === g.value));
         row.title = g.label + '：' + g.total + ' 件（' + share + '%），标的 ' + claim.fullExact;
@@ -425,7 +474,8 @@ export function renderOverview(data, model, live) {
           node('span', 'ov-rank-val', claim.fullCompact + ' · ' + g.total + ' 件'),
         );
         const cntW = Math.max(6, Math.round(100 * g.total / maxCount));
-        const barW = multiCcy ? cntW : (BigInt(g.claim_fen) > 0n ? Math.max(6, Math.round(100 * Number(g.claim_fen) / maxClaim)) : 0);
+        const valFen = rankFenOf(g);
+        const barW = multiCcy ? cntW : (valFen > 0n ? Math.max(6, Math.round(100 * Number(valFen) / maxClaim)) : 0);
         const track = node('div', 'ov-rank-bars');
         const mainBar = node('i', 'ov-rank-main');
         mainBar.style.width = barW + '%';
@@ -443,7 +493,7 @@ export function renderOverview(data, model, live) {
     const scale = node('div', 'ov-rank-scale');
     scale.append(
       node('span', '', '0'),
-      node('span', '', multiCcy ? '按案件件数归一化' : '按最高标的归一化'),
+      node('span', '', multiCcy ? '按案件件数归一化' : (fxUnified && s.claim_cny?.converted_foreign ? '按折合人民币最高标的归一化' : '按最高标的归一化')),
       node('span', '', multiCcy ? (maxCount + ' 件') : compactMoney(String(maxClaim), baseCcy)),
     );
     box.append(wrap, scale);
@@ -452,45 +502,54 @@ export function renderOverview(data, model, live) {
 
   // 四、次行 3 张对标卡片：案件标的对比（含均值虚线）/ 案件状态与风险 / 办案成本与执行
   function renderClaimComparisonCard(rows, s) {
+    const FX_ALL = '__FX_CNY__';
     const withClaim = rows.filter(c => c.claim_amount_fen != null);
     const availableCcys = sortCodes(new Set(withClaim.map(c => c.currency || 'CNY')));
-    const activeCcy = availableCcys.includes(compareCurrency)
+    const canFxCompare = fxReady && availableCcys.length > 1 && withClaim.every(c => convertFenToCny(c.claim_amount_fen, c.currency || 'CNY', fx) != null);
+    const validChoices = canFxCompare ? [FX_ALL, ...availableCcys] : availableCcys;
+    const activeChoice = validChoices.includes(compareCurrency)
       ? compareCurrency
-      : (availableCcys[0] || filters.currency || s.currencies_present?.[0] || 'CNY');
-    compareCurrency = activeCcy;
+      : (validChoices[0] || filters.currency || s.currencies_present?.[0] || 'CNY');
+    compareCurrency = activeChoice;
+    const fxMode = activeChoice === FX_ALL;
+    const displayCcy = fxMode ? 'CNY' : activeChoice;
 
     const box = node('section', 'ov-panel');
     let selector = null;
-    if (availableCcys.length > 1) {
+    if (validChoices.length > 1) {
       selector = node('select', 'ov-inline-select');
       selector.setAttribute('aria-label', '选择对比币种');
-      for (const code of availableCcys) {
-        const opt = node('option', '', currencyMeta(code).shortLabel);
+      for (const code of validChoices) {
+        const opt = node('option', '', code === FX_ALL ? '折合人民币 (CNY)' : currencyMeta(code).shortLabel);
         opt.value = code;
-        if (code === activeCcy) opt.selected = true;
+        if (code === activeChoice) opt.selected = true;
         selector.append(opt);
       }
       selector.onchange = () => { compareCurrency = selector.value; draw(); };
     }
     box.append(makeCardHead('money', '案件标的对比', selector));
 
-    const scopedRows = availableCcys.length > 1
-      ? rows.filter(c => (c.currency || 'CNY') === activeCcy)
-      : rows;
-    const totalFen = scopedRows.reduce((n, c) => n + BigInt(c.claim_amount_fen ?? 0), 0n);
+    const scopedRows = fxMode || availableCcys.length <= 1
+      ? rows
+      : rows.filter(c => (c.currency || 'CNY') === activeChoice);
+    const fenOf = c => {
+      if (c.claim_amount_fen == null) return null;
+      return fxMode ? convertFenToCny(c.claim_amount_fen, c.currency || 'CNY', fx) : BigInt(c.claim_amount_fen);
+    };
+    const totalFen = scopedRows.reduce((n, c) => n + (fenOf(c) ?? 0n), 0n);
     const avgFen = scopedRows.length ? String(totalFen / BigInt(scopedRows.length)) : '0';
     const metric = node('div', 'ov-card-metric');
-    const valEl = node('strong', '', compactMoney(avgFen, activeCcy));
-    valEl.title = '案均标的额：' + exactMoney(avgFen, activeCcy);
+    const valEl = node('strong', '', (fxMode ? '≈ ' : '') + compactMoney(avgFen, displayCcy));
+    valEl.title = '案均标的额：' + (fxMode ? '≈ ' : '') + exactMoney(avgFen, displayCcy);
     metric.append(
       valEl,
-      node('span', 'ov-delta is-neutral', availableCcys.length > 1 ? (activeCcy + ' 案均标的') : '案均标的'),
+      node('span', 'ov-delta is-neutral', fxMode ? '折合人民币案均' : (availableCcys.length > 1 ? (displayCcy + ' 案均标的') : '案均标的')),
       node('small', '', '共 ' + scopedRows.length + ' 件'),
     );
     box.append(metric);
 
-    const ranked = scopedRows.filter(c => c.claim_amount_fen != null)
-      .sort((a, b) => (BigInt(b.claim_amount_fen) > BigInt(a.claim_amount_fen) ? 1 : -1))
+    const ranked = scopedRows.map(c => ({ c, fen: fenOf(c) })).filter(x => x.fen != null)
+      .sort((a, b) => (b.fen > a.fen ? 1 : -1))
       .slice(0, 8);
     if (!ranked.length) {
       box.append(node('p', 'ov-empty', '尚未登记标的额'));
@@ -498,27 +557,31 @@ export function renderOverview(data, model, live) {
     }
     const w = 340, h = 158, left = 12, right = 296, top = 16, bottom = 132;
     const plotH = bottom - top;
-    const peak = Math.max(1, ...ranked.map(c => Number(c.claim_amount_fen)));
+    const peak = Math.max(1, ...ranked.map(x => Number(x.fen)));
     const avgY = bottom - (Number(avgFen) * plotH / peak);
-    const sym = currencySymbol(activeCcy);
+    const sym = currencySymbol(displayCcy);
     const chart = svg('svg', { viewBox: '0 0 ' + w + ' ' + h, class: 'ov-mini-chart' });
 
     for (const frac of [0, 0.5, 1]) {
       const y = bottom - frac * plotH;
       chart.append(
         svg('line', { x1: left, y1: y, x2: right, y2: y, stroke: 'var(--ov-grid)', 'stroke-width': 1 }),
-        svg('text', { x: w - 4, y: y + 3.5, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10 }, frac === 0 ? '0' : compactMoney(String(Math.round(peak * frac)), activeCcy).replace(sym, '')),
+        svg('text', { x: w - 4, y: y + 3.5, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10 }, frac === 0 ? '0' : compactMoney(String(Math.round(peak * frac)), displayCcy).replace(sym, '')),
       );
     }
 
     const slot = (right - left) / Math.max(1, ranked.length);
     const bw = Math.min(26, Math.max(10, slot * 0.52));
-    ranked.forEach((c, i) => {
+    ranked.forEach(({ c, fen }, i) => {
       const cx = left + slot * (i + 0.5);
-      const bh = Math.max(6, Number(c.claim_amount_fen) * plotH / peak);
+      const bh = Math.max(6, Number(fen) * plotH / peak);
       const fill = c.risk_level === 'major' ? 'var(--ov-p-amber)' : 'var(--ov-p-amber-soft)';
       const rect = svg('rect', { x: cx - bw / 2, y: bottom - bh, width: bw, height: bh, rx: 4, fill, class: 'ov-click-bar' });
-      rect.append(svg('title', {}, c.name + '：标的 ' + exactMoney(c.claim_amount_fen, activeCcy)));
+      const origCcy = c.currency || 'CNY';
+      const tip = fxMode && origCcy !== 'CNY'
+        ? c.name + '：折合 ≈ ' + exactMoney(fen, 'CNY') + '（原币 ' + exactMoney(c.claim_amount_fen, origCcy) + '）'
+        : c.name + '：标的 ' + exactMoney(c.claim_amount_fen, origCcy);
+      rect.append(svg('title', {}, tip));
       rect.addEventListener('click', () => openCase(c));
       chart.append(rect);
       const lead = [...(c.subsidiary || c.name)].slice(0, 2).join('');
@@ -587,8 +650,8 @@ export function renderOverview(data, model, live) {
     const box = node('section', 'ov-panel');
     const totalCostFen = String(BigInt(s.lawyer_fee_payable_fen) + BigInt(s.expense_total_fen));
     const totalPaidFen = String(BigInt(s.lawyer_fee_paid_fen) + BigInt(s.expense_paid_fen));
-    const totalCost = splitBucket(s.total_cost_by_currency, totalCostFen, baseCcy);
-    const totalPaid = splitBucket(s.total_cost_paid_by_currency, totalPaidFen, baseCcy);
+    const totalCost = resolveFxMetric(s.total_cost_cny, s.total_cost_by_currency, totalCostFen, baseCcy);
+    const totalPaid = resolveFxMetric(s.total_cost_paid_cny, s.total_cost_paid_by_currency, totalPaidFen, baseCcy);
     const totalPct = !totalCost.isMulti && !totalPaid.isMulti && totalCost.primaryCode === totalPaid.primaryCode
       ? ratioPct(totalPaid.primaryFen, totalCost.primaryFen) : null;
 
@@ -605,7 +668,7 @@ export function renderOverview(data, model, live) {
       totalEl,
       node('span', 'ov-delta ' + (totalCost.isMulti ? 'is-neutral' : 'is-up'),
         totalCost.isMulti ? '按原币分计' : (totalPct != null ? ('已付 ' + totalPct + '%') : '暂未登记')),
-      node('small', '', '律师费 + 案件费用'),
+      node('small', '', totalCost.converted ? '折合人民币 · 律师费 + 案件费用' : '律师费 + 案件费用'),
     );
     box.append(metric);
     if (totalCost.extraText) {
@@ -617,16 +680,19 @@ export function renderOverview(data, model, live) {
     const rows = [
       {
         label: '应付律师费',
+        totalCny: s.lawyer_fee_payable_cny, paidCny: s.lawyer_fee_paid_cny, unpaidCny: s.lawyer_fee_unpaid_cny,
         totalMap: s.lawyer_fee_payable_by_currency, paidMap: s.lawyer_fee_paid_by_currency, unpaidMap: s.lawyer_fee_unpaid_by_currency,
         totalFen: s.lawyer_fee_payable_fen, paidFen: s.lawyer_fee_paid_fen, unpaidFen: s.lawyer_fee_unpaid_fen,
       },
       {
         label: '案件费用',
+        totalCny: s.expense_total_cny, paidCny: s.expense_paid_cny, unpaidCny: s.expense_unpaid_cny,
         totalMap: s.expense_total_by_currency, paidMap: s.expense_paid_by_currency, unpaidMap: s.expense_unpaid_by_currency,
         totalFen: s.expense_total_fen, paidFen: s.expense_paid_fen, unpaidFen: s.expense_unpaid_fen,
       },
       {
         label: '已回款 / 赔付',
+        totalCny: s.award_cny, paidCny: s.settled_cny, unpaidCny: null,
         totalMap: s.award_by_currency, paidMap: s.settled_by_currency, unpaidMap: null,
         totalFen: s.total_award_fen, paidFen: s.total_settled_fen, unpaidFen: '0',
         alt: true,
@@ -634,6 +700,8 @@ export function renderOverview(data, model, live) {
     ];
     const list = node('div', 'ov-cost-bars');
     for (const r of rows) {
+      const canFxRow = fxReady && r.totalCny && r.paidCny
+        && !bucketEntries(r.totalCny.missing).length && !bucketEntries(r.paidCny.missing).length;
       const codes = sortCodes(new Set([
         ...Object.keys(r.totalMap || {}),
         ...Object.keys(r.paidMap || {}),
@@ -641,7 +709,28 @@ export function renderOverview(data, model, live) {
       ])).filter(code => BigInt(r.totalMap?.[code] ?? 0) > 0n || BigInt(r.paidMap?.[code] ?? 0) > 0n || BigInt(r.unpaidMap?.[code] ?? 0) > 0n);
 
       const item = node('div', 'ov-cost-item');
-      if (codes.length <= 1) {
+      if (canFxRow) {
+        const tot = BigInt(r.totalCny.cny_fen);
+        const pd = BigInt(r.paidCny.cny_fen);
+        const unp = r.unpaidCny ? BigInt(r.unpaidCny.cny_fen) : (tot > pd ? tot - pd : 0n);
+        const p = ratioPct(pd, tot);
+        const conv = r.totalCny.converted_foreign || r.paidCny.converted_foreign;
+        const pfx = conv ? '≈ ' : '';
+        const rawTotal = splitBucket(r.alt ? r.paidMap : r.totalMap, r.alt ? r.paidFen : r.totalFen, baseCcy);
+        const top = node('div', 'ov-cost-top');
+        top.append(node('span', '', r.label), node('b', '', pfx + compactMoney(r.alt ? pd : tot, 'CNY')));
+        if (conv && rawTotal.entries.length) top.title = '原币：' + rawTotal.fullExact;
+        const track = node('div', 'ov-cost-track');
+        const fill = node('i', r.alt ? 'is-sage' : 'is-ink');
+        fill.style.width = (p == null ? 0 : p) + '%';
+        track.append(fill);
+        const sub = node('div', 'ov-cost-sub');
+        sub.append(
+          node('small', '', r.alt ? ('裁判/调解 ' + pfx + compactMoney(tot, 'CNY')) : ('已付 ' + pfx + compactMoney(pd, 'CNY'))),
+          node('small', '', r.alt ? (p != null ? '回款率 ' + p + '%' : '—') : ('未付 ' + pfx + compactMoney(unp, 'CNY'))),
+        );
+        item.append(top, track, sub);
+      } else if (codes.length <= 1) {
         const ccy = codes[0] || baseCcy;
         const tot = BigInt(r.totalMap?.[ccy] ?? r.totalFen ?? 0);
         const pd = BigInt(r.paidMap?.[ccy] ?? r.paidFen ?? 0);
@@ -764,7 +853,9 @@ export function renderOverview(data, model, live) {
       if (!items.length) wrap.append(node('small', '', '暂无数据'));
       else {
         for (const item of items) {
-          const claim = splitBucket(item.claim_by_currency, item.claim_fen, filterKey === 'currency' ? item.value : baseCcy);
+          const claim = filterKey === 'currency'
+            ? splitBucket(item.claim_by_currency, item.claim_fen, item.value)
+            : resolveFxMetric(item.claim_cny, item.claim_by_currency, item.claim_fen, baseCcy);
           const chip = filterKey
             ? button('', () => toggle(filterKey, item.value), 'ov-stat-chip')
             : node('div', 'ov-stat-chip is-static');
@@ -796,8 +887,8 @@ export function renderOverview(data, model, live) {
     if (!list.length) wrap.append(node('p', 'ov-empty', '暂无登记记录'));
     else {
       for (const g of list) {
-        const claim = splitBucket(g.claim_by_currency, g.claim_fen, baseCcy);
-        const fee = splitBucket(g.fee_by_currency, g.fee_fen, baseCcy);
+        const claim = resolveFxMetric(g.claim_cny, g.claim_by_currency, g.claim_fen, baseCcy);
+        const fee = resolveFxMetric(g.fee_cny, g.fee_by_currency, g.fee_fen, baseCcy);
         const row = button('', () => toggle(filterKey, g.value), 'ov-roster-row');
         row.setAttribute('aria-pressed', String(filters[filterKey] === g.value));
         row.title = g.label + '：共 ' + g.total + ' 件（在办 ' + g.active + ' / 已结 ' + g.closed + '），标的 ' + claim.fullExact;
@@ -1017,14 +1108,33 @@ export function renderOverview(data, model, live) {
       button(labelFor(key, value) + ' ×', () => change(key, undefined))));
     const rows = data.cases.filter(c => matches(c, filters));
     const year = filters.year || data.year;
-    const { summary: s, charts: g } = aggregate(rows, year);
+    const { summary: s, charts: g } = aggregate(rows, year, fx);
     const allCcys = sortCodes(new Set([
       ...(s.currencies_present || []),
       ...Object.keys(s.total_cost_by_currency || {}),
     ]));
-    unitNote.textContent = allCcys.length > 1
-      ? ('多币种按原币分计（' + allCcys.join(' / ') + '）')
-      : (allCcys[0] && allCcys[0] !== 'CNY' ? ('币种：' + currencyMeta(allCcys[0]).optionLabel) : '金额单位：元 / 万元');
+    if (fxReady && s.fx_converted_any) {
+      const fxDate = fx.pboc_date || fx.synced_day || data.today;
+      unitNote.textContent = '已按官方汇率折合人民币（' + fxDate + (fx.stale ? ' · 离线缓存' : '') + '）';
+    } else if (fx.enabled && !fxReady && allCcys.some(c => c !== 'CNY')) {
+      unitNote.textContent = '汇率暂未同步，按原币分计（' + allCcys.join(' / ') + '）';
+    } else {
+      unitNote.textContent = allCcys.length > 1
+        ? ('多币种按原币分计（' + allCcys.join(' / ') + '）')
+        : (allCcys[0] && allCcys[0] !== 'CNY' ? ('币种：' + currencyMeta(allCcys[0]).optionLabel) : '金额单位：元 / 万元');
+    }
+
+    const baseCaption = '期限达标率按已完成、已错过及逾期未完成的约束性期限计算（排除放弃项）；未填收案日按建档日归入年度趋势；律师费仅统计已登记应付条款；点击图表项、分类标签或负责人行均可实时联动筛选。';
+    if (fxReady && s.fx_converted_any) {
+      const pbocPart = '中国人民银行授权中国外汇交易中心公布的 ' + (fx.pboc_date || fx.synced_day || data.today) + ' 人民币汇率中间价';
+      const bocPart = s.fx_used_boc && fx.boc_date
+        ? '（越南盾参考中国银行 ' + fx.boc_date + ' 外汇牌价中行折算价）'
+        : (s.fx_used_boc ? '（越南盾参考中国银行外汇牌价中行折算价）' : '');
+      const sourceText = s.fx_used_pboc ? (pbocPart + bocPart) : ('中国银行 ' + (fx.boc_date || fx.synced_day || data.today) + ' 外汇牌价中行折算价');
+      captionEl.textContent = '口径说明：统计总览汇总金额已按' + sourceText + '折合为人民币（CNY）计算，仅作管理统计参考；下方案件台账保留各案原币金额。' + baseCaption;
+    } else {
+      captionEl.textContent = '口径说明：多币种金额按原币分币种汇总，不自动折算汇率；' + baseCaption;
+    }
 
     renderKpiStrip(s);
     heroCharts.replaceChildren(

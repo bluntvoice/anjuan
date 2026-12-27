@@ -49,7 +49,7 @@ export function recordApprovedRetirement(retainedFunction) {
 export async function verifyF2ProductionContract(resources) {
   assertF1Environment();
   for (const source of [null, 'electron-auto']) {
-    const obsoletePassword = crypto.randomBytes(24).toString('base64');
+    const obsoletePassword = crypto.randomBytes(12).toString('base64');
     const server = await startIdentityServer({ r2InternalKeySource: source,
       r2LegacyCredentials: { username: 'F2ObsoleteAccount', hash: passwordHash.hashPassword(obsoletePassword) } });
     let stopped = false;
@@ -75,7 +75,7 @@ export async function verifyF2ProductionContract(resources) {
     await expect('legacy static cookie denied', '/api/auth/me', { cookie: 'anjian_token=' + server.staticToken }, 401);
     await expect('legacy session cookie denied', '/api/auth/me', { cookie: 'anjian_sess=' + server.staticToken }, 401);
     await expect('legacy environment login denied', '/api/login', { method: 'POST', body: { username: 'F2ObsoleteAccount', password: obsoletePassword } }, 401);
-    const password = crypto.randomBytes(24).toString('base64');
+    const password = crypto.randomBytes(12).toString('base64');
     await expect('synthetic DB bootstrap', '/api/bootstrap/initialize', { method: 'POST',
       headers: { 'X-Anjuan-Bootstrap': server.key }, body: { username: 'F2SyntheticAdmin', password } }, 201);
     const login = await expect('synthetic DB login', '/api/login', { method: 'POST', body: { username: 'F2SyntheticAdmin', password } }, 200);

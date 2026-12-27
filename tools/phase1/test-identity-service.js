@@ -9,12 +9,16 @@ let revoked = [];
 const { db, identity } = memoryIdentity({ clock: () => clock, onRevoke: id => revoked.push(id) });
 const legacy = memoryIdentity({ legacyDatabase: true });
 const failed = memoryIdentity();
-const password = crypto.randomBytes(24).toString('base64');
+const password = crypto.randomBytes(12).toString('base64');
 try {
   for (const unit of ['a', '中', '😀', ' ']) {
-    for (const size of [11, 12, 128, 129]) assert.equal(Boolean(newPasswordError(unit.repeat(size))), size < 12 || size > 128);
+    for (const size of [7, 8, 20, 21]) {
+      assert.equal(newPasswordError(unit.repeat(size)), size < 8 || size > 20 ? '密码长度须为 8–20 个字符' : '');
+    }
   }
-  assert(newPasswordError('\ud800'.repeat(12)));
+  for (const surrogate of ['\ud800', '\udc00']) {
+    assert.equal(newPasswordError(surrogate.repeat(8)), '请输入有效的 Unicode 密码');
+  }
   const padded = '  ' + '中😀'.repeat(6) + '  ';
   const admin = identity.bootstrap({ username: 'Admin', password: padded });
   assert.match(admin.id, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -81,6 +85,12 @@ try {
   assert.throws(() => legacy.identity.bootstrap({ old_password: 'wrong', confirm_legacy: true }, { legacy: { user: 'Legacy', passHash: oldHash } }), /原账号凭据/);
   const migrated = legacy.identity.bootstrap({ old_password: oldPassword, confirm_legacy: true }, { legacy: { user: 'Legacy', passHash: oldHash } });
   assert.equal(legacy.identity.login('legacy', oldPassword).user.id, migrated.id);
+  // Simulate an existing account with a password at the previous maximum.
+  const longPassword = '长'.repeat(128);
+  db.prepare('UPDATE users SET password_hash=? WHERE id=?').run(passwordHash.hashPassword(longPassword), viewer.id);
+  assert.equal(identity.login('viewer', longPassword).user.id, viewer.id);
+  identity.changeUser(viewer.id, viewer.id, { version: before.version, old_password: longPassword, password }, { selfPassword: true });
+  assert.equal(identity.login('viewer', password).user.id, viewer.id);
   failed.db.exec("CREATE TEMP TRIGGER fail_first_audit BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT,'first-audit-failure'); END;");
   assert.throws(() => failed.identity.bootstrap({ username: 'First', password }), /first-audit-failure/);
   assert.equal(failed.db.prepare('SELECT count(*) AS n FROM users').get().n, 0);

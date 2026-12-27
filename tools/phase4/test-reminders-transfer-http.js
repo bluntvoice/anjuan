@@ -14,7 +14,7 @@ const resources = new TestResources(import.meta.url);
 const root = resources.directory(fs.mkdtempSync(path.join(os.tmpdir(), 'a4-')));
 const use = name => { const directory = path.join(root, name); fs.mkdirSync(directory); return directory; }
 const live = use('live'), backups = use('backup'), restores = use('restore');
-const password = crypto.randomBytes(24).toString('base64');
+const password = crypto.randomBytes(12).toString('base64');
 const checks = [];
 const loginBody = username => ({ username, password });
 let failure;

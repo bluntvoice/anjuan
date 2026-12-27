@@ -13,7 +13,7 @@ process.env.NODE_ENV = 'production'; process.env.HOST = '127.0.0.1'; delete proc
 const { db } = await import('../../src/db.js');
 const { identity } = await import('../../src/lib/identity.js');
 const { apiAuth } = await import('../../src/middleware/auth.js');
-const password = crypto.randomBytes(24).toString('base64');
+const password = crypto.randomBytes(12).toString('base64');
 const admin = identity.bootstrap({ username: 'Admin', password });
 const other = identity.createUser(admin.id, { username: 'Other', role_key: 'viewer', password });
 const app = express();

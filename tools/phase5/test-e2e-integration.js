@@ -19,7 +19,7 @@ const mkdir = name => {
 const liveDir = mkdir('live');
 const backupParent = mkdir('backups');
 const restoreParent = mkdir('restores');
-const password = crypto.randomBytes(24).toString('base64');
+const password = crypto.randomBytes(12).toString('base64');
 const checks = [];
 let failure;
 

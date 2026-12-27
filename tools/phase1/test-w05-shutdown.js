@@ -18,7 +18,7 @@ try {
   const backend = await startIdentityServer({ database: path.join(dataDir, 'anjian.db') }); let stopped = false;
   const stop = async () => { if (!stopped) { await backend.stop(); await assert.rejects(f2Request(backend.address, '/healthz'), e => e.code === 'ECONNREFUSED'); stopped = true; } return { pid: backend.child.pid, address: backend.address, exitCode: backend.child.exitCode, signal: backend.child.signalCode, portReleased: true }; };
   resources.cleanup('W05 IPC backend exit + port', stop, 20); resources.directory(backend.root);
-  const result = await f2Request(backend.address, '/api/bootstrap/initialize', { method: 'POST', headers: { 'X-Anjuan-Bootstrap': backend.key }, body: { username: 'NormalExitSynthetic', password: crypto.randomBytes(24).toString('base64') } }); assert.equal(result.status, 201);
+  const result = await f2Request(backend.address, '/api/bootstrap/initialize', { method: 'POST', headers: { 'X-Anjuan-Bootstrap': backend.key }, body: { username: 'NormalExitSynthetic', password: crypto.randomBytes(12).toString('base64') } }); assert.equal(result.status, 201);
   const exit = once(backend.child, 'exit'); backend.child.send({ type: 'anjuan:shutdown' });
   const [code, signal] = await bounded(exit, 'normal IPC exit', 10000); assert.equal(code, 0); assert.equal(signal, null);
   await stop(); assert(fs.readFileSync(path.join(backend.root, 'server-output.log'), 'utf8').includes('received IPC'));

@@ -13,7 +13,7 @@ import { startIdentityServer } from '../phase1/http-fixture.js';
 import { TestResources, bounded } from '../phase1/test-resources.js';
 
 const resources = new TestResources(import.meta.url);
-const password = () => crypto.randomBytes(25).toString('base64');
+const password = () => crypto.randomBytes(12).toString('base64');
 let error;
 const result = { runtime: process.versions.electron || process.version, node: process.versions.node, assertions: [] };
 

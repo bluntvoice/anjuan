@@ -12,11 +12,11 @@ assert([33, 63, 95].includes(id), 'explicit original case ID required');
 const resources = new TestResources(import.meta.url);
 let primaryError;
 try {
-  const obsoletePassword = crypto.randomBytes(24).toString('base64');
+  const obsoletePassword = crypto.randomBytes(12).toString('base64');
   const server = await startIdentityServer({ r2LegacyCredentials: { username: 'ObsoleteEnvAccount', hash: passwordHash.hashPassword(obsoletePassword) } });
   resources.cleanup('production backend exit + loopback port release', () => server.stop(), 20);
   const db = resources.database(new Database(server.database));
-  const password = crypto.randomBytes(24).toString('base64');
+  const password = crypto.randomBytes(12).toString('base64');
   const rows = [];
   async function expect(label, route, options, status, code) {
     const response = await server.request(route, options);

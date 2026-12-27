@@ -91,7 +91,7 @@ try {
   };
   resources.cleanup('W04 production backend and port', stop, 20); resources.directory(backend.root);
   const productionDb = resources.database(new Database(backend.database));
-  const password = crypto.randomBytes(24).toString('base64');
+  const password = crypto.randomBytes(12).toString('base64');
   const init = await request('/api/bootstrap/initialize', { method: 'POST', headers: { 'X-Anjuan-Bootstrap': backend.key }, body: { username: 'W04SyntheticAdmin', password } });
   assert.equal(init.status, 201);
   const login = await request('/api/login', { method: 'POST', body: { username: 'W04SyntheticAdmin', password } }); assert.equal(login.status, 200); assert(login.cookie);

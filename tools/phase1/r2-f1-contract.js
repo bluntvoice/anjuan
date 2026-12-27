@@ -47,7 +47,7 @@ export function assertSQLite(db) {
 
 export async function verifyProductionContract(id, resources) {
   assertF1Environment();
-  const obsoletePassword = crypto.randomBytes(24).toString('base64');
+  const obsoletePassword = crypto.randomBytes(12).toString('base64');
   const server = await startIdentityServer({ r2LegacyCredentials: {
     username: 'F1ObsoleteAccount', hash: passwordHash.hashPassword(obsoletePassword),
   } });
@@ -85,7 +85,7 @@ export async function verifyProductionContract(id, resources) {
     rows.push({ label, route, status, code: response.json?.code || null });
     return response;
   }
-  const password = crypto.randomBytes(24).toString('base64');
+  const password = crypto.randomBytes(12).toString('base64');
   await expect('anonymous identity denied', '/api/auth/me', {}, 401);
   await expect('old static cookie denied', '/api/auth/me', { cookie: 'anjian_token=' + server.staticToken }, 401);
   await expect('old session cookie denied', '/api/auth/me', { cookie: 'anjian_sess=' + server.staticToken }, 401);

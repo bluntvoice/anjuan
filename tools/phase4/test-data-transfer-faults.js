@@ -20,7 +20,7 @@ const { db } = await import('../../src/db.js');
 const { identity } = await import('../../src/lib/identity.js');
 const { createDataTransfer } = await import('../../src/lib/data-transfer.js');
 resources.database(db);
-const password = crypto.randomBytes(24).toString('base64');
+const password = crypto.randomBytes(12).toString('base64');
 identity.bootstrap({ username:'SyntheticAdmin', password });
 db.prepare("INSERT INTO cases(name,folder_path) VALUES ('合成案件','case')").run();
 db.prepare("INSERT INTO attachments(case_id,rel_path,filename) VALUES (1,'attachment.txt','attachment.txt')").run();

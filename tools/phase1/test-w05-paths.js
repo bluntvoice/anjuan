@@ -45,7 +45,7 @@ try {
   atomic.atomicJson(config, { dataDir, bootstrapPending: true }); assertPrivateWindowsAcl(config);
   process.env.DB_PATH = path.join(dataDir, 'anjian.db');
   const { db } = await import('../../src/db.js'); resources.database(db);
-  const password = crypto.randomBytes(24).toString('base64');
+  const password = crypto.randomBytes(12).toString('base64');
   const identity = createIdentityService(db); identity.bootstrap({ username: 'W05Synthetic', password });
   assert.equal(db.prepare('SELECT count(*) n FROM users').get().n, 1);
   assert(fs.existsSync(db.name + '-wal')); assert(fs.existsSync(db.name + '-shm'));

@@ -14,7 +14,7 @@ const folder = name => {
   fs.mkdirSync(dir);
   return dir;
 };
-const password = crypto.randomBytes(24).toString('base64');
+const password = crypto.randomBytes(12).toString('base64');
 const scopeA = { data_scope: 'scoped', scope_subsidiary: '公司A' };
 let failure;
 

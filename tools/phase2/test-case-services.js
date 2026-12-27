@@ -27,7 +27,7 @@ try {
   old.pragma('user_version=32');
   assert.deepEqual(runLocalMigrations(old, { directory: oldMigrations }), ['001_identity.sql']);
   const account = createIdentityService(old);
-  const password = crypto.randomBytes(25).toString('base64');
+  const password = crypto.randomBytes(12).toString('base64');
   const admin = account.bootstrap({ username: 'SvcSyntheticAdmin', display_name: '合成管理', password });
   const viewer = account.createUser(admin.id, { username: 'SvcSyntheticViewer', display_name: '合成查阅', role_key: 'viewer', password });
   const editor = account.createUser(admin.id, { username: 'SvcSyntheticEditor', display_name: '合成编辑', role_key: 'editor', password });

@@ -1,6 +1,13 @@
 {
   "name": "anjian",
   "version": "2.12.6",
+  "description": "面向企业法务团队的本地自托管 / Windows 桌面离线案件工作台",
+  "author": "六朝声",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bluntvoice/anjuan.git"
+  },
+  "homepage": "https://github.com/bluntvoice/anjuan#readme",
   "private": true,
   "license": "AGPL-3.0-only",
   "type": "module",
@@ -21,9 +28,9 @@
     "dist": "node build/build-ocr-helper.mjs && npm run electron:rebuild && electron-builder --mac"
   },
   "build": {
-    "appId": "asia.fdonglawyer.anjian",
-    "productName": "案齐",
-    "artifactName": "anqi-${version}-${arch}.${ext}",
+    "appId": "local.anjuan.app",
+    "productName": "案卷",
+    "artifactName": "anjuan-${version}-${arch}.${ext}",
     "directories": {
       "output": "dist-electron"
     },
@@ -53,7 +60,7 @@
       }
     ],
     "afterSign": "build/adhoc-sign.cjs",
-    "copyright": "Copyright © 2026 方律",
+    "copyright": "Copyright © 2026 六朝声（衍生自案齐 ANQI，遵循 GNU AGPL-3.0-only）",
     "mac": {
       "target": [
         {
@@ -85,11 +92,7 @@
         }
       ]
     },
-    "publish": {
-      "provider": "github",
-      "owner": "zj-ai-lab",
-      "repo": "anqi"
-    }
+    "publish": null
   },
   "dependencies": {
     "@wecom/aibot-node-sdk": "1.0.7",

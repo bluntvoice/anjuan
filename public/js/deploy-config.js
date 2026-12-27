@@ -88,15 +88,102 @@ function proxyStep(url, proxy, port) {
   };
 }
 
+function aiSteps({ mode, proxy, port, dir }, origin, base) {
+  const trial = mode === 'trial';
+  const docker = mode === 'compose';
+  const composeEnv = 'Docker Engine 28+ 和 Compose v2';
+  const nodeEnv = 'Ubuntu 22.04 和 Node.js 22';
+  const environment = docker ? composeEnv : nodeEnv;
+  const parameters = [
+    '- 部署模式：' + modes[mode] + '（' + mode + '）',
+    '- 访问地址：`' + origin + '`',
+    '- 反向代理：' + (trial ? '无，仅限隔离网络直连' : proxy + '（同机单层）'),
+    '- 数据目录：`' + dir + '`',
+    '- 服务监听端口：' + port + '（宿主机）',
+  ].join('\n');
+  const request = `### 最小信息与临时权限申请单
+
+IT 同事您好，法务团队计划部署案卷。请协助核对以下计划，只需在约定时段提供临时权限。无需永久 root 权限，也不用运行未经审核的脚本。
+
+${parameters}
+
+**请确认以下信息**
+
+- 请提供目标 Linux 服务器地址（IP 或主机名），确认是否已安装 ${environment}。如需改用 ${docker ? nodeEnv : composeEnv}，请先告知法务更新部署计划。
+- ${trial ? '请确认测试设备的允许来源和关停时间。仅使用虚构数据与一次性密码，不改动现有反代。' : '请确认域名解析、证书是否就绪，有无共享 Nginx/Caddy 实例，并提供获准的站点配置路径。'}
+- 请通过公司批准的渠道告知临时账号或运维通道、有效期和授权范围。请勿发送密码、私钥或令牌。
+
+**临时部署权限（二选一，部署验收完成后立即收回）**
+
+- 选项 A：仅对单台执行机的公网 IP 临时放行 SSH（TCP 22），为临时账号登记一次性部署公钥。优先授予限指定命令的受限 sudo 权限。仅在容器部署获批时临时授予 docker 权限（常规 docker 组等同 root 权限）。
+- 选项 B：使用云厂商临时运维通道，如阿里云云助手或腾讯云 TAT。仅授权目标主机和本次任务，无需开放公网 SSH。
+
+**IT 安全与收尾承诺清单**
+
+- [ ] 不改动、不中断任何其他既有服务。遇到冲突先停止并联系 IT。
+- [ ] 修改既有 Nginx/Caddy 配置前自动备份，仅增量合并案卷站点。通过 \`nginx -t\` 或 \`caddy validate\` 校验后再重载。
+- [ ] 服务以非 root 账号运行，禁用 ANJIAN_UNSAFE_NO_AUTH。${trial ? '个人 HTTP 试用只对指定测试来源临时开放 TCP ' + port + '，试用结束即关闭。' : '不向公网暴露内部 3000 端口或宿主机监听端口，仅开放获准的 HTTPS 入口。'}
+- [ ] 验收完成或部署中止后立即删除本次临时上传文件和服务器上的临时 SSH 公钥，提交清理回执，通知 IT 收回临时端口放行规则、账号权限或运维通道。`;
+
+  const service = {
+    compose: `生成 Docker Compose 配置，以 node 用户运行，将数据目录挂载到 ${base}，容器内 HOST=0.0.0.0、PORT=3000，宿主机仅发布 127.0.0.1:${port}:3000。`,
+    systemd: `生成 systemd 单元，以 anjuan 用户运行 Node.js 22，仅绑定回环 HOST=127.0.0.1、PORT=${port}。`,
+    trial: `以 anjuan 用户前台运行 Node.js 22，先在防火墙仅放行指定测试来源，再设置 HOST=0.0.0.0、PORT=${port}。`,
+  }[mode];
+  const validateProxy = proxy === 'Nginx' ? 'nginx -t' : 'caddy validate --config <反代配置路径>';
+  const publish = trial ? '仅在隔离网络验收，不配置或重载反代。'
+    : `随后自动备份 ${proxy} 原配置，记录备份路径，仅增量合并案卷站点。保留 Host，覆盖转发头，屏蔽 \`/internal/*\`。执行 \`${validateProxy}\` 校验，通过后才可重载。失败则恢复原配置并通知 IT。`;
+  const prompt = `### 标准化一键代部署指令
+
+请在公司 IT 批准的主机、时段和权限范围内部署案卷。缺少授权或参数时先停下询问。不得索取密码、私钥或令牌，不得接触真实案件。
+
+- 目标 Linux 主机：\`<服务器 IP>\`
+- 临时访问方式：\`<登录账号/通道>\`
+- 站点文件：${trial ? '不适用，禁止改动反代' : '`<反代配置路径>`'}
+${parameters}
+
+**严格按以下顺序执行，任何一步失败都停止后续变更并执行收尾。**
+
+1. 先只读探测宿主机资源、${environment}、监听端口、数据目录和已有反代站点。严禁覆盖或中断既有服务。发现冲突请报告 IT，不得擅自换端口或提权。
+2. 仅使用经审计的 git archive 归档或官方 Release 源码包。在独立临时目录中对照 IT 提供的可信摘要校验 SHA-256，一致后再解包。严禁将 curl 或 wget 下载内容直接管道传给 bash 等解释器。将正式程序与临时目录分开。
+3. 生成 .env，设置 NODE_ENV=production、ANJIAN_PUBLIC_ORIGIN=${origin}、ANJIAN_TRUST_PROXY=${trial ? 0 : 1}。禁用 ANJIAN_UNSAFE_NO_AUTH。${service}设置 DB_PATH=${base}/anjian.db 和 ANJIAN_FILES_ROOT=${base}/files。只运行一个非 root 实例。
+4. 仅对空库，在相同服务身份和数据卷下运行 \`node tools/init-admin.js --password-stdin\` 初始化首位管理员。由管理员在安全终端关闭回显和命令跟踪后通过标准输入提供密码，严禁写入命令参数、历史记录、配置文件、对话或日志。无法安全输入则暂停交由管理员操作。
+5. 启动服务，确认本机 \`/healthz\` 返回 \`{"ok":true}\`。${publish}
+6. 用虚构案件在电脑和手机端到端验证 ${origin}。${trial ? 'HTTP 明文试用不带 Secure，仅用一次性密码，验证未获准来源无法访问。试用结束停服关端口。' : '核对 HTTPS 证书、登录会话 Cookie 属性 `HttpOnly; Secure; SameSite=Lax` 和其他站点可用性。'}确认只读账号写入返回 403，外部无法访问 \`/internal/*\`。
+7. **强制收尾**：验收完成或任务中止后立即删除本次临时上传目录及服务器上的临时部署公钥，仅清理本次创建的内容。通知 IT 立即撤销临时权限、端口放行或云通道。输出可直接回复 IT 的《变更与清理回执》，列明修改的文件、备份路径、验收结果、清理结果、需收回的临时端口（SSH 方式为 TCP 22）及待办。未验证项如实标注。`;
+
+  return [
+    { title: '发给公司 IT', note: '先请 IT 核对部署计划，确认临时权限和回收时间。',
+      blocks: [['最小信息与临时权限申请单', 'markdown', request]] },
+    { title: '拿到信息后发给 AI 助手', note: '只在公司批准的环境中补齐占位符，再交给 Antigravity、Claude Code、Codex 等助手。不要粘贴密码、私钥或案件材料。',
+      blocks: [['标准化一键代部署指令', 'markdown', prompt]] },
+  ];
+}
+
 export function deployment(input) {
   const url = validate(input);
-  const { mode, proxy, port, dir } = input;
+  const { mode, proxy, port, dir, workflow = 'it' } = input;
+  if (workflow !== 'it' && workflow !== 'ai') throw new Error('请选择有效的部署方式。');
   const trial = mode === 'trial';
   const docker = mode === 'compose';
   const base = docker ? '/app/data' : dir;
   const route = trial
     ? `仅限隔离试用 · ${url.origin} 直连，密码和会话为明文。请使用虚构数据与一次性密码。`
     : `${url.origin} → ${proxy} → 127.0.0.1:${port}` + (docker ? ' → 容器 3000' : ' → Node 22');
+  const acceptance = {
+    title: workflow === 'ai' ? '部署后共同验收清单' : '手机浏览器验收清单',
+    note: '由 IT 与法务共同使用虚构案件验证。',
+    blocks: [],
+    checks: [
+      `手机打开 ${url.origin}，${trial ? '确认仅获准设备可直连。' : '核对证书、域名和受信任的 HTTPS 连接。'}`,
+      '登录后刷新页面，确认会话保留。' + (trial ? '试用 HTTP 会话不带 Secure。' : '确认会话 Cookie 带 Secure、HttpOnly 和 SameSite=Lax。'),
+      '竖屏建案、选择币种并保存，核对统计总览。编辑备注，滑动分区栏与日历，检查输入框和弹窗。',
+      '电脑端核对同一案件与统计总览，确认手机保存的修改可见。',
+      '用只读账号确认无法写入，管理员核对操作审计。退出后重新打开业务页应要求登录。',
+    ],
+  };
+  const plan = { workflow, mode: modes[mode], dir, route };
+  if (workflow === 'ai') return { ...plan, steps: [...aiSteps(input, url.origin, base), acceptance] };
   const env = `NODE_ENV=production
 TZ=Asia/Shanghai
 HOST=${docker || trial ? '0.0.0.0' : '127.0.0.1'}
@@ -196,27 +283,20 @@ sudo systemctl enable --now anjuan`;
     ],
   };
   if (!trial) step3.blocks.push(['重载代理', 'bash', 'sudo systemctl reload ' + proxy.toLowerCase()]);
-  const step4 = {
-    title: '手机浏览器验收清单',
-    note: '由 IT 与法务共同使用虚构案件验证。',
-    blocks: [],
-    checks: [
-      `手机打开 ${url.origin}，${trial ? '确认仅获准设备可直连。' : '核对证书、域名和受信任的 HTTPS 连接。'}`,
-      '登录后刷新页面，确认会话保留。' + (trial ? '试用 HTTP 会话不带 Secure。' : '确认会话 Cookie 带 Secure、HttpOnly 和 SameSite=Lax。'),
-      '竖屏建案、选择币种并保存，核对统计总览。编辑备注，滑动分区栏与日历，检查输入框和弹窗。',
-      '用只读账号确认无法写入，管理员核对操作审计。退出后重新打开业务页应要求登录。',
-    ],
-  };
-  return { mode: modes[mode], dir, route, steps: [step1, step2, step3, step4] };
+  return { ...plan, steps: [step1, step2, step3, acceptance] };
 }
 
 export function markdown(plan) {
-  const lines = ['# 案卷 · IT 交付清单', plan.mode, plan.route, '宿主机数据目录 · ' + plan.dir,
+  const lines = [plan.workflow === 'ai' ? '# 案卷 · AI 代部署申请与指令包' : '# 案卷 · IT 交付清单',
+    plan.mode, plan.route, '宿主机数据目录 · ' + plan.dir,
     '## 给公司 IT / 信息安全团队的安全与合规清单',
     ...audit.map(([label, text]) => '- [ ] **' + label + '**　' + text)];
   plan.steps.forEach(({ title, note, blocks, checks }, index) => {
     lines.push('## ' + (index + 1) + '. ' + title, note);
-    for (const [file, language, code] of blocks) lines.push('### ' + file, '~~~' + language + '\n' + code + '\n~~~');
+    for (const [file, language, code] of blocks) {
+      if (language === 'markdown') lines.push(code);
+      else lines.push('### ' + file, '~~~' + language + '\n' + code + '\n~~~');
+    }
     if (checks) lines.push(...checks.map(text => '- [ ] ' + text));
   });
   return lines.join('\n\n') + '\n';

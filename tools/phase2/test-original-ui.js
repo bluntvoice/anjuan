@@ -272,6 +272,10 @@ if (scope === 'all' || scope === 'w1') {
     assert.equal(about.querySelector('a').getAttribute('href'), 'https://github.com/bluntvoice/anjuan');
     assert(about.querySelectorAll('a').some(link => link.getAttribute('href') === '/deploy.html'));
     const guide = await page('deploy.html', 'deploy', role);
+    const [it, ai] = document.querySelectorAll('.deploy-workflow button');
+    assert.equal(it.getAttribute('aria-pressed'), 'true');
+    assert.equal(ai.getAttribute('aria-pressed'), 'false');
+    assert.equal(text(id('deploy-download')), '一键下载 IT 交付清单 (.md)');
     assert.equal(id('deploy-audit').children.length, 6);
     assert.equal(id('deploy-steps').children.length, 4);
     assert.match(text(id('deploy-steps')), /docker-compose\.yml/);
@@ -282,6 +286,26 @@ if (scope === 'all' || scope === 'w1') {
     id('deploy-mode').value = 'systemd';
     await id('deploy-mode').emit('change');
     assert.match(text(id('deploy-steps')), /User=anjuan/);
+    id('deploy-dir').value = '/srv/legal/team';
+    await id('deploy-dir').emit('input');
+    await ai.emit('click');
+    assert.equal(it.getAttribute('aria-pressed'), 'false');
+    assert.equal(ai.getAttribute('aria-pressed'), 'true');
+    assert.equal(text(id('deploy-download')), '一键下载 AI 代部署包 (.md)');
+    assert.equal(id('deploy-audit').children.length, 6);
+    assert.equal(id('deploy-steps').children.length, 3);
+    assert.match(text(id('deploy-steps')), /最小信息与临时权限申请单.*标准化一键代部署指令.*部署后共同验收清单/);
+    id('deploy-port').value = '3201';
+    await id('deploy-port').emit('input');
+    const docs = document.querySelectorAll('.deploy-block');
+    assert.equal(docs.length, 2);
+    for (const doc of docs) {
+      assert.deepEqual(doc.querySelectorAll('button').map(text), ['复制', '下载 .md']);
+      assert.match(text(doc), /systemd.*Caddy.*\/srv\/legal\/team.*3201/);
+    }
+    await it.emit('click');
+    assert.match(text(id('deploy-steps')), /PORT=3201.*DB_PATH=\/srv\/legal\/team\/anjian.db.*Caddyfile/);
+    await ai.emit('click');
     id('deploy-mode').value = 'trial';
     await id('deploy-mode').emit('change');
     assert(id('deploy-proxy-field').hidden);
@@ -290,6 +314,14 @@ if (scope === 'all' || scope === 'w1') {
     await id('deploy-port').emit('input');
     assert(id('deploy-download').disabled && !id('deploy-error').hidden);
     assert.equal(text(id('deploy-steps')), '');
+    await it.emit('click');
+    assert.equal(text(id('deploy-download')), '一键下载 IT 交付清单 (.md)');
+    assert(id('deploy-download').disabled && !id('deploy-error').hidden);
+    assert.equal(text(id('deploy-steps')), '');
+    id('deploy-mode').value = 'systemd';
+    await id('deploy-mode').emit('change');
+    assert.equal(id('deploy-port').value, '3201');
+    assert(!id('deploy-download').disabled);
     assert.deepEqual(guide, [], '生成配置无需 API 请求');
     const accounts = await page('users.html', 'users', role);
     assert.deepEqual(paths(accounts), role === 'admin' ? ['/auth/me', '/users', '/case-options'] : ['/auth/me']);

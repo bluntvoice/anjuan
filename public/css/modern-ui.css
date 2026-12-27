@@ -1749,6 +1749,36 @@ main.identity {
   gap: 12px;
 }
 .deploy-head h1 { margin: 0 0 5px; padding: 0; font-size: 24px; }
+.deploy-workflow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface-2);
+}
+.deploy-workflow button {
+  min-height: 44px;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--r-btn);
+  background: transparent;
+  color: var(--muted);
+  font: 500 14px/1.6 var(--sans);
+  text-align: center;
+  text-wrap: balance;
+  cursor: pointer;
+}
+.deploy-workflow button:hover { background: var(--hover); color: var(--ink); }
+.deploy-workflow button[aria-pressed="true"] {
+  background: var(--cta-bg);
+  color: var(--cta-ink);
+  font-weight: 600;
+  box-shadow: var(--cta-sh);
+}
+.deploy-workflow button:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+.deploy-workflow span { display: inline-block; }
 .deploy p, .deploy li { margin: 0; font-size: 13px; line-height: 1.7; color: var(--muted); }
 .deploy .p-head { flex-wrap: wrap; gap: 10px; height: auto; padding: 14px 18px; }
 .deploy .p-title { line-height: 1.45; white-space: normal; }
@@ -1784,6 +1814,7 @@ main.identity {
 .deploy-block { margin-top: 16px; border: 1px solid var(--border); border-radius: var(--r-btn); }
 .deploy-file { padding: 7px 14px; background: var(--surface-2); border-bottom: 1px solid var(--border); }
 .deploy-file h3 { font-size: 13px; font-weight: 600; margin: 0; }
+.deploy-actions { display: flex; gap: 8px; }
 .deploy-block pre {
   margin: 0;
   padding: 14px;
@@ -1794,6 +1825,11 @@ main.identity {
   user-select: text;
 }
 .deploy-block code { font: inherit; padding: 0; color: inherit; background: none; }
+.deploy-block[data-format="markdown"] pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 14px/1.8 var(--sans);
+}
 .deploy-step ul { list-style: disc; padding-left: 18px; margin: 10px 0 0; }
 .deploy-step li { padding: 4px 0; }
 #deploy-feedback:not(:empty) {
@@ -1814,11 +1850,14 @@ main.identity {
   #deploy-fields label:first-child { grid-column: 1 / -1; }
 }
 @media (max-width: 720px) {
-  #deploy-fields, #deploy-audit { grid-template-columns: minmax(0, 1fr); }
+  #deploy-fields, #deploy-audit, .deploy-workflow { grid-template-columns: minmax(0, 1fr); }
+  .deploy-workflow span { display: block; }
   .page.deploy { gap: 14px; padding-top: 16px; }
   #deploy-download { width: 100%; }
   .deploy .panel-body, .deploy .p-head, #deploy-audit li { padding: 12px 14px; }
   .deploy-file { padding-inline: 10px; }
   .deploy-file h3 { flex: 1 1 130px; }
+  .deploy-block[data-format="markdown"] h3 { flex-basis: 100%; }
+  .deploy-actions .btn { min-height: 36px; }
   .deploy-block pre { font-size: 12px; padding: 10px; }
 }

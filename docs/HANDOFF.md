@@ -75,7 +75,8 @@ D:\CodexData\AnJuan/
 - 回归入口为 `tools/phase1/test-identity-http.js`、`tools/phase2/test-original-ui.js`、`tools/phase5/test-multi-currency.js`。实机验收时核对改名后继续操作、手机筛选展开及多币种折算展示。
 
 ### 可选服务器部署与手机访问（工作树，未提交）
-- 所有登录角色可从用户中心或关于进入 `/deploy.html`。配置模板与 Markdown 下载共用 `public/js/deploy-config.js`，不调用业务 API。调整部署参数或权限时同步检查两类生产方案、个人直连试用与匿名重定向。
+- 所有登录角色可从用户中心或关于进入 `/deploy.html`。`public/js/deploy-config.js` 的 `deployment(input)` 默认生成 IT 交付清单，传入 `workflow: 'ai'` 生成临时权限申请单、代部署指令与共同验收项。`markdown(plan)` 按所选方式打包。两种方式共用参数校验与六项审核，页面保持 `connect-src 'none'`，不调用 AI 或业务 API。
+- 调整部署指引时运行 `tools/phase2/test-original-ui.js` 与 `tools/phase5/test-server-remote-access.js`。检查两种方式间的参数保留、无效输入禁用下载、两份独立文档与整包的一致性。个人试用不配置反代，不按生产 HTTPS 验收。
 - [Ubuntu / Docker 部署指南](SERVER-DEPLOYMENT.md)涵盖 `tools/init-admin.js` 首次建号、`ANJIAN_PUBLIC_ORIGIN` 来源校验、HTTPS 反代与受限 HTTP 试用。Windows 桌面端隔离服务端变量，继续仅监听本机。未新增数据库迁移。
 - 新增独立检查 `node tools/phase5/test-server-remote-access.js`，在回环连接上模拟外部 Host、Origin 与代理头。原 56 项双运行时套件单独运行。真实 Linux 容器、域名证书和手机触控仍须部署后验收。
 

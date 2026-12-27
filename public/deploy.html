@@ -15,25 +15,25 @@
 <link rel="stylesheet" href="/css/fonts.css?v=1">
 <link rel="stylesheet" href="/css/vendor/basecoat.min.css?v=1.5.2">
 <link rel="stylesheet" href="/css/style.css?v=2.5.3">
-<link rel="stylesheet" href="/css/modern-ui.css?v=1">
+<link rel="stylesheet" href="/css/modern-ui.css?v=2">
 </head>
 <body>
 <main class="page deploy">
   <header class="deploy-head">
     <div>
       <h1 class="page-title">部署至服务器</h1>
-      <p>填写计划使用的环境参数，下载后交给 IT 审核。此页只在本地生成文档，不连接服务器或执行命令。</p>
+      <p>选择部署方式，填写计划使用的参数。此页只在本地生成文档，不连接服务器、调用 AI 或执行命令。</p>
     </div>
     <button type="button" class="btn primary" id="deploy-download" disabled>一键下载 IT 交付清单 (.md)</button>
   </header>
 
-  <section class="panel deploy-review">
-    <div class="p-head"><h2 class="p-title">给公司 IT / 信息安全团队的安全与合规清单</h2></div>
-    <ul id="deploy-audit"></ul>
-  </section>
+  <div class="deploy-workflow" role="group" aria-label="部署方式">
+    <button type="button" value="it" aria-pressed="true" aria-controls="deploy-steps">方式一：交由公司 IT 部署</button>
+    <button type="button" value="ai" aria-pressed="false" aria-controls="deploy-steps">方式二：向 IT 申请最小权限 <span>→ 交由 AI 助手一键代部署</span></button>
+  </div>
 
   <section class="panel deploy-controls" aria-labelledby="deploy-settings">
-    <div class="p-head"><h2 class="p-title" id="deploy-settings">部署参数</h2><span class="p-meta">修改后自动更新配置</span></div>
+    <div class="p-head"><h2 class="p-title" id="deploy-settings">部署参数</h2><span class="p-meta">修改后自动更新文档</span></div>
     <div class="panel-body">
       <div id="deploy-fields">
         <label class="f">部署模式
@@ -55,6 +55,11 @@
       <p id="deploy-error" role="alert" hidden></p>
       <p id="deploy-route" role="status"></p>
     </div>
+  </section>
+
+  <section class="panel deploy-review">
+    <div class="p-head"><h2 class="p-title">给公司 IT / 信息安全团队的安全与合规清单</h2></div>
+    <ul id="deploy-audit"></ul>
   </section>
 
   <div id="deploy-steps"></div>

@@ -268,6 +268,25 @@ if (scope === 'all' || scope === 'w2') {
       '/cases/8/facts', '/cases/8/fees', '/cases/8/expenses', '/cases/8/files']));
     notificationRequests = [];
     for (const element of document.querySelectorAll('[data-case-write]')) assert.equal(element.hidden, role === 'viewer');
+    assert.equal(id('case-source-info').hidden, role === 'viewer');
+    assert.equal(id('case-note-edit').hidden, role === 'viewer');
+    if (role !== 'viewer') {
+      assert.equal(text(id('case-note-edit')), '添加备注');
+      assert(id('case-source-text').classList.contains('section-empty'));
+      assert.equal(text(id('case-source-text')), '暂无案件备注，可点击右上角添加');
+      const adding = id('case-note-edit').emit('click');
+      const form = document.querySelector('[role="dialog"] form');
+      assert.equal(text(form.querySelector('h3')), '添加案件备注');
+      form.querySelector('textarea').value = '备注冲突草稿';
+      await form.emit('submit');
+      assert.deepEqual(JSON.parse(requests.at(-1).body), { note: '备注冲突草稿', version: 7 });
+      assert.equal(form.querySelector('textarea').value, '备注冲突草稿');
+      assert.equal(form.querySelector('[role="alert"]').hidden, false);
+      await form.querySelector('button[type="button"]').emit('click');
+      await adding;
+    } else {
+      assert(!id('case-note-edit').listeners.has('click'));
+    }
     assert.equal(id('case-changes').hidden, role !== 'admin');
     assert.match(text(id('timeline')), /合成开庭.*合成日志|合成日志.*合成开庭/s);
     assert.match(text(id('case-runway')), /合成期限/);
@@ -386,6 +405,47 @@ if (scope === 'all' || scope === 'w2') {
       assert.match(text(id('case-changes-body')), /derive-task/);
       assert.equal(last.hidden, true);
     }
+  }
+  for (const role of ['admin', 'editor', 'viewer']) {
+    let row = { ...caseRow, note: '原备注\n<合成来源>' };
+    const requests = await page('case.html', 'case', role, '?id=8', entry => {
+      if (entry.route !== '/cases/8') return;
+      if (entry.method === 'PATCH') {
+        row = { ...row, note: JSON.parse(entry.body).note, version: row.version + 1 };
+        return { status: 200, body: row };
+      }
+      return { status: 200, body: { ...reads['/cases/8'], case: row } };
+    });
+    const button = id('case-note-edit');
+    assert.equal(id('case-source-info').hidden, false);
+    assert.equal(id('case-source-text').textContent, row.note);
+    assert(!id('case-source-text').classList.contains('section-empty'));
+    assert.equal(button.hidden, role === 'viewer');
+    if (role === 'viewer') {
+      assert(!button.listeners.has('click'));
+      continue;
+    }
+    assert.equal(text(button), '编辑备注');
+    const note = '背景更新\n<关键风险>';
+    const patches = () => requests.filter(entry => entry.method === 'PATCH');
+    for (const value of [row.note, note]) {
+      const editing = button.emit('click');
+      const form = document.querySelector('[role="dialog"] form');
+      assert.equal(text(form.querySelector('h3')), '编辑案件备注');
+      const input = form.querySelector('textarea');
+      assert.equal(input.getAttribute('rows'), '6');
+      assert.equal(input.value, row.note);
+      input.value = value;
+      await form.emit('submit');
+      await editing;
+      assert(!document.querySelector('[role="dialog"]'));
+      if (value !== note) assert.equal(patches().length, 0);
+    }
+    assert.equal(patches().length, 1);
+    assert.equal(patches()[0].route, '/cases/8');
+    assert.deepEqual(JSON.parse(patches()[0].body), { note, version: 7 });
+    assert.equal(id('case-source-text').textContent, note);
+    assert.equal(id('edit-form').elements.note.value, note);
   }
   const groups = [
     { key: 'civil', group: '民事及通用', types: [...options.event_types, { id: 'filed', label: '立案' }] },

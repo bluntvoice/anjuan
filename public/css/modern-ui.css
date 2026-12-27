@@ -475,6 +475,12 @@ label.f {
 .p-foot {
   padding: 9px 18px;
 }
+#case-note-edit { margin-left: auto; }
+#case-source-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
 
 /* 案件列表页：筛选栏撑满搜索框、建案入口与现代卡片网格 */
 #case-filters .formrow > label.f:has(#f-q) {

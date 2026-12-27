@@ -227,6 +227,19 @@ if (canWrite) {
   const editForm = document.getElementById('edit-form');
   bindParentPicker(editForm, id);
   bindIntakeFolds(editForm);
+  document.getElementById('case-note-edit').addEventListener('click', async () => {
+    const c = bundle.case;
+    const note = (c.note || '').replace(/\r\n?/g, '\n');
+    await datePrompt({
+      title: c.note ? '编辑案件备注' : '添加案件备注',
+      fields: [{ key: 'note', label: '案件备注', value: note, type: 'textarea', rows: 6,
+        placeholder: '记录案件背景、来源、关键风险或交办要点…' }],
+      save: async out => {
+        if (out.note === note) return;
+        if (!await patchCase({ note: out.note })) throw new Error('备注未保存，请保留草稿并刷新案件后重试。');
+      },
+    });
+  });
   document.getElementById('c-status').addEventListener('change', async event => {
     const input = event.currentTarget;
     const next = input.value;
@@ -560,8 +573,11 @@ function render() {
   sd.replaceChildren(c.stage_days == null ? '阶段起算日待补' : `本阶段已停留 ${c.stage_days} 天`);
   if (c.stage_days > 30) sd.append(el('span', { class: 'chip c-amber' }, '偏久 · 考虑推进或核对状态'));
   const sourceInfo = document.getElementById('case-source-info');
-  sourceInfo.hidden = !c.note;
-  document.getElementById('case-source-text').textContent = c.note || '';
+  sourceInfo.hidden = !c.note && !canWrite;
+  document.getElementById('case-note-edit').textContent = c.note ? '编辑备注' : '添加备注';
+  const sourceText = document.getElementById('case-source-text');
+  sourceText.classList.toggle('section-empty', !c.note);
+  sourceText.textContent = c.note || '暂无案件备注，可点击右上角添加';
 
   document.getElementById('case-attribution').replaceChildren(...attributionFields.map(key =>
     el('div', { class: 'f' }, el('span', { class: 'meta' }, attributionLabels[key]), el('span', {}, c[key] || '未填写'))));

@@ -242,7 +242,11 @@
     </section>
 
     <section class="panel case-main" id="case-source-info" data-case-order="3" hidden>
-      <details class="panel-body"><summary>案件备注与来源信息</summary><div id="case-source-text" style="white-space:pre-wrap;overflow-wrap:anywhere;margin-top:1rem"></div></details>
+      <div class="p-head">
+        <h2 class="p-title">案件备注</h2>
+        <button type="button" class="btn small" id="case-note-edit" data-case-write hidden>编辑备注</button>
+      </div>
+      <div class="panel-body" id="case-source-text"></div>
     </section>
     <!-- ═══════ 案件文件（案件夹双向同步）═══════ -->
     <section class="panel case-main" id="file-drop" data-case-order="3">

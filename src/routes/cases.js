@@ -5,6 +5,7 @@ import { handled } from './auth.js';
 import { assertCaseScope, attributionFields, caseScopeSql, enforceScopedCaseWrite, listCaseFieldOptions,
   normalizeAttributionValue, recordCaseFieldOptions } from '../lib/case-scope.js';
 import { metrics, nullableMetrics, caseMetrics, projectAmounts, relatedCases, riskLevels, closeMethods } from '../lib/case-metrics.js';
+import { attachClaims, claimFields, prepareClaims, replaceClaims } from '../lib/case-claims.js';
 import { requireVersion } from '../lib/phase2-access.js';
 import { identityError } from '../lib/identity-service.js';
 import { caseDirectoryKey, validCasePathSegment } from '../lib/phase2-file-names.js';
@@ -121,6 +122,7 @@ export function createCasesRouter(_unused, { phase2 = false } = {}) {
   const visibleCase = (row, user) => {
     if (!phase2) return row;
     delete row.legalrag_url;
+    if (!row.claim_items) attachClaims(db, [row]);
     projectAmounts(row);
     if (row.parent_case_id) {
       const scope = caseScopeSql(user);
@@ -162,8 +164,8 @@ r.get('/cases', ...read, readHandler((req, res) => {
     }
     if (req.query.currency) {
       if (!isValidCurrency(req.query.currency)) return res.status(400).json({ error: '币种无效' });
-      cond.push('c.currency=?');
-      args.push(req.query.currency);
+      cond.push('(c.currency=? OR EXISTS (SELECT 1 FROM case_claim_amounts a WHERE a.case_id=c.id AND a.currency=?))');
+      args.push(req.query.currency, req.query.currency);
     }
     for (const key of attributionFields) {
       if (req.query[key] === undefined) continue;
@@ -180,7 +182,9 @@ r.get('/cases', ...read, readHandler((req, res) => {
   }
   const sql = LIST_SQL + (cond.length ? ' WHERE ' + cond.join(' AND ') : '') +
     " ORDER BY (c.status = 'active') DESC, COALESCE(NULLIF(next_due,''),'9999') ASC, c.updated_at DESC";
-  res.json(db.prepare(sql).all(...args).map(row => visibleCase(row, req.user)));
+  const rows = db.prepare(sql).all(...args);
+  if (phase2) attachClaims(db, rows);
+  res.json(rows.map(row => visibleCase(row, req.user)));
 }));
 
 // 案件工作区选择器的数据源：只暴露配置根下的单层真实目录，不接受/返回任意
@@ -197,7 +201,7 @@ if (!phase2) r.get('/case-folders', (req, res) => {
 });
 
 r.post('/cases', ...write((req, res) => {
-  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'folder_path', ...metrics], nullableMetrics) : (req.body || {});
+  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'folder_path', ...metrics, ...claimFields], nullableMetrics, [], claimFields) : (req.body || {});
   const fieldError = validateCriminalFields(b);
   if (fieldError) return res.status(400).json({ error: fieldError });
   const caseName = normalizeCaseTitle(b.name);
@@ -225,6 +229,7 @@ r.post('/cases', ...write((req, res) => {
   try {
     const info = commit(req, (actor, actorUser) => {
       const values = phase2 ? { ...enforceScopedCaseWrite(actorUser, b), ...caseMetrics(db, actorUser, b) } : {};
+      const details = phase2 && prepareClaims(db, b, values);
       if (phase2 && 'status' in b) {
         if (!['active', 'shelved', 'closed'].includes(b.status)) throw identityError(400, 'status_invalid', '案件状态无效');
         values.status = b.status;
@@ -249,8 +254,10 @@ r.post('/cases', ...write((req, res) => {
         phase2 ? b.sol_starts_on || '' : '',
         ...criminalFieldKeys.map(f => b[f] || ''), ...Object.values(values)
       );
+      if (phase2) replaceClaims(db, inserted.lastInsertRowid, details);
       if (phase2) recordCaseFieldOptions(db, values, { actor, id: inserted.lastInsertRowid });
-      audit(req.actor, 'create', 'case', inserted.lastInsertRowid, `${caseName} workspace=${folderPath}`);
+      audit(req.actor, 'create', 'case', inserted.lastInsertRowid, `${caseName} workspace=${folderPath}` +
+        (phase2 ? [...claimFields, 'attributed_at'].filter(key => key in b).map(key => ' ' + key).join('') : ''));
       return inserted;
     });
     res.status(phase2 ? 201 : 200).json(visibleCase(db.prepare('SELECT * FROM cases WHERE id = ?').get(info.lastInsertRowid), req.user));
@@ -377,8 +384,8 @@ r.patch('/cases/:id', ...write((req, res) => {
   const c = db.prepare('SELECT * FROM cases WHERE id = ?').get(req.params.id);
   if (!c) return res.status(404).json({ error: '案件不存在' });
   if (phase2) assertCaseScope(req.user, c);
-  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'version', 'confirm_rederive', ...metrics],
-    ['version', ...nullableMetrics], ['confirm_rederive']) : (req.body || {});
+  const b = phase2 ? caseFields(req.body, [...EDITABLE.filter(field => field !== 'legalrag_url'), 'version', 'confirm_rederive', ...metrics, ...claimFields],
+    ['version', ...nullableMetrics], ['confirm_rederive'], claimFields) : (req.body || {});
   if (phase2) {
     Object.assign(b, enforceScopedCaseWrite(req.user, b, c));
     requireVersion(b.version, c);
@@ -416,7 +423,7 @@ r.patch('/cases/:id', ...write((req, res) => {
     sets.push(`${f} = ?`);
     args.push(b[f] ?? '');
   }
-  if (!sets.length && !(phase2 && metrics.some(key => Object.hasOwn(b, key)))) return res.status(400).json({ error: '无可更新字段' });
+  if (!sets.length && !(phase2 && [...metrics, ...claimFields].some(key => Object.hasOwn(b, key)))) return res.status(400).json({ error: '无可更新字段' });
   if (preview && (preview.retire.length || preview.protected.length) && b.confirm_rederive !== true) {
     return res.json({ needs_confirm: true, condition_preview: preview });
   }
@@ -437,11 +444,14 @@ r.patch('/cases/:id', ...write((req, res) => {
   let nameConflict = false;
   let reconciled = null;
   commit(req, (actor, actorUser) => {
+    let details;
     if (phase2) {
       const current = db.prepare('SELECT * FROM cases WHERE id=?').get(c.id);
       enforceScopedCaseWrite(actorUser, b, current);
       requireVersion(b.version, current);
-      for (const [key, value] of Object.entries(caseMetrics(db, actorUser, b, c.id))) {
+      const values = caseMetrics(db, actorUser, b, c.id);
+      details = prepareClaims(db, b, values, current);
+      for (const [key, value] of Object.entries(values)) {
         sets.push(key + ' = ?');
         args.push(value);
       }
@@ -452,6 +462,7 @@ r.patch('/cases/:id', ...write((req, res) => {
       if (String(e.message).includes('UNIQUE')) { nameConflict = true; return; }
       throw e;
     }
+    if (phase2) replaceClaims(db, c.id, details);
     if (phase2) recordCaseFieldOptions(db, b, { actor, id: c.id, previous: c });
     audit(req.actor, 'update', 'case', c.id, Object.keys(b).join(','));
     if (conditionChanged) reconciled = reconcileConditions(db.prepare('SELECT * FROM cases WHERE id=?').get(c.id), req.actor, preview);

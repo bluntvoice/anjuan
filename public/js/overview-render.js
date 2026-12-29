@@ -1,6 +1,6 @@
 // Serialized into offline exports. All case data goes through DOM text nodes.
 export function renderOverview(data, model, live) {
-  const { display, dimensions, columns, matches, years, aggregate, currencyMeta, currencySymbol, sortCodes, convertFenToCny } = model;
+  const { display, dimensions, columns, matches, years, aggregate, currencyMeta, currencySymbol, sortCodes, claimBucket, caseCodes, convertBucketToCny } = model;
   const fx = data.fx || { enabled: false };
   const fxReady = Boolean(fx.enabled && fx.ready && fx.rates);
   const root = document.getElementById('overview');
@@ -53,7 +53,7 @@ export function renderOverview(data, model, live) {
     if (!bucket || typeof bucket !== 'object') return [];
     return sortCodes(Object.keys(bucket))
       .map(code => [code, BigInt(bucket[code] ?? 0)])
-      .filter(([, val]) => val > 0n);
+      .filter(([, val]) => val >= 0n);
   };
   const splitBucket = (bucket, fallbackFen = '0', fallbackCode = 'CNY') => {
     const entries = bucketEntries(bucket);
@@ -113,6 +113,11 @@ export function renderOverview(data, model, live) {
     expense_unpaid_fen: 'expense_unpaid_by_currency',
   };
   const formatCaseMoney = (c, key, compact = false) => {
+    if (key === 'claim_amount_fen') {
+      const bucket = claimBucket(c);
+      return sortCodes(Object.keys(bucket)).map(code =>
+        (compact ? compactMoney : exactMoney)(bucket[code], code)).join(' + ') || '—';
+    }
     const bk = caseFeeBucketKey[key];
     if (bk && c[bk]) {
       const entries = bucketEntries(c[bk]);
@@ -245,7 +250,7 @@ export function renderOverview(data, model, live) {
     const rawValues = [...new Set(key === 'year'
       ? data.cases.flatMap(years)
       : key === 'currency'
-        ? data.cases.map(c => c.currency || 'CNY')
+        ? data.cases.flatMap(caseCodes)
         : data.cases.map(c => c[key]))];
     const values = key === 'currency' ? sortCodes(rawValues) : rawValues.sort((a, b) => a.localeCompare(b, 'zh'));
     select.append(node('option', '', label + ' · 全部'));
@@ -275,7 +280,7 @@ export function renderOverview(data, model, live) {
   for (const [i, content] of [
     amountNote,
     node('span', '', '期限达标率按已完成、已错过及逾期未完成的约束性期限计算（排除放弃项）。'),
-    node('span', '', '未填收案日按建档日归入年度趋势；律师费仅统计已登记应付条款。'),
+    node('span', '', '统计归属时间优先取手动设置的「案件归属时间」，未填写时依次按收案日、建档日归入年度与月度趋势；律师费仅统计已登记应付条款。'),
     node('span', '', '点击图表项、分类标签或负责人行均可实时联动筛选；点击标的对比柱状图可先查看案件概要再跳转详情。'),
   ].entries()) {
     const item = node('li');
@@ -286,6 +291,7 @@ export function renderOverview(data, model, live) {
   root.append(filterWrap, pills, kpiStrip, heroCharts, subCharts, briefBox, digest, captionEl, ledger);
 
   function change(key, value) {
+    if (key === 'currency') compareCurrency = value || '';
     if (value === undefined) delete filters[key];
     else filters[key] = value;
     if (key === 'q' && value === undefined) search.value = '';
@@ -466,7 +472,7 @@ export function renderOverview(data, model, live) {
     const palette = ['var(--ov-p-amber)', 'var(--ov-p-violet)', 'var(--ov-p-coral)', 'var(--ov-p-sage)', 'var(--ov-p-blue)'];
     const wrap = node('div', 'ov-rank-list');
     const rankFenOf = g => fxUnified ? BigInt(g.claim_cny?.cny_fen ?? 0) : BigInt(g.claim_fen ?? 0);
-    const maxClaim = Math.max(1, ...list.map(g => Number(rankFenOf(g))));
+    const maxClaim = list.reduce((max, g) => rankFenOf(g) > max ? rankFenOf(g) : max, 1n);
     const maxCount = Math.max(1, ...list.map(g => g.total));
 
     if (!list.length) {
@@ -490,7 +496,7 @@ export function renderOverview(data, model, live) {
         );
         const cntW = Math.max(6, Math.round(100 * g.total / maxCount));
         const valFen = rankFenOf(g);
-        const barW = multiCcy ? cntW : (valFen > 0n ? Math.max(6, Math.round(100 * Number(valFen) / maxClaim)) : 0);
+        const barW = multiCcy ? cntW : (valFen > 0n ? Math.max(6, Number((100n * valFen + maxClaim / 2n) / maxClaim)) : 0);
         const track = node('div', 'ov-rank-bars');
         const mainBar = node('i', 'ov-rank-main');
         mainBar.style.width = barW + '%';
@@ -518,9 +524,16 @@ export function renderOverview(data, model, live) {
   // 四、次行 3 张对标卡片：案件标的对比（含均值虚线）/ 案件状态与风险 / 办案成本与执行
   function renderClaimComparisonCard(rows, s) {
     const FX_ALL = '__FX_CNY__';
-    const withClaim = rows.filter(c => c.claim_amount_fen != null);
-    const availableCcys = sortCodes(new Set(withClaim.map(c => c.currency || 'CNY')));
-    const canFxCompare = fxReady && availableCcys.length > 1 && withClaim.every(c => convertFenToCny(c.claim_amount_fen, c.currency || 'CNY', fx) != null);
+    const withClaim = rows.filter(c => Object.keys(claimBucket(c)).length);
+    const availableCcys = sortCodes(new Set(withClaim.flatMap(c => Object.keys(claimBucket(c)))));
+    const convertedClaims = new Map();
+    if (fxReady) {
+      for (const c of withClaim) {
+        const result = convertBucketToCny(claimBucket(c), fx);
+        if (result && !Object.keys(result.missing).length) convertedClaims.set(c, BigInt(result.cny_fen));
+      }
+    }
+    const canFxCompare = availableCcys.length > 1 && convertedClaims.size === withClaim.length;
     const validChoices = canFxCompare ? [FX_ALL, ...availableCcys] : availableCcys;
     const activeChoice = validChoices.includes(compareCurrency)
       ? compareCurrency
@@ -544,14 +557,9 @@ export function renderOverview(data, model, live) {
     }
     box.append(makeCardHead('money', '案件标的对比', selector));
 
-    const scopedRows = fxMode || availableCcys.length <= 1
-      ? rows
-      : rows.filter(c => (c.currency || 'CNY') === activeChoice);
-    const fenOf = c => {
-      if (c.claim_amount_fen == null) return null;
-      return fxMode ? convertFenToCny(c.claim_amount_fen, c.currency || 'CNY', fx) : BigInt(c.claim_amount_fen);
-    };
-    const totalFen = scopedRows.reduce((n, c) => n + (fenOf(c) ?? 0n), 0n);
+    const scopedRows = fxMode ? withClaim : withClaim.filter(c => Object.hasOwn(claimBucket(c), activeChoice));
+    const fenOf = c => fxMode ? convertedClaims.get(c) : BigInt(claimBucket(c)[activeChoice]);
+    const totalFen = scopedRows.reduce((n, c) => n + fenOf(c), 0n);
     const avgFen = scopedRows.length ? String(totalFen / BigInt(scopedRows.length)) : '0';
     const metric = node('div', 'ov-card-metric');
     const valEl = node('strong', '', (fxMode ? '≈ ' : '') + compactMoney(avgFen, displayCcy));
@@ -563,7 +571,7 @@ export function renderOverview(data, model, live) {
     );
     box.append(metric);
 
-    const ranked = scopedRows.map(c => ({ c, fen: fenOf(c) })).filter(x => x.fen != null)
+    const ranked = scopedRows.map(c => ({ c, fen: fenOf(c) }))
       .sort((a, b) => (b.fen > a.fen ? 1 : -1))
       .slice(0, 8);
     if (!ranked.length) {
@@ -572,8 +580,9 @@ export function renderOverview(data, model, live) {
     }
     const w = 340, h = 174, left = 12, right = 296, top = 16, bottom = 132;
     const plotH = bottom - top;
-    const peak = Math.max(1, ...ranked.map(x => Number(x.fen)));
-    const avgY = bottom - (Number(avgFen) * plotH / peak);
+    const peak = ranked[0].fen || 1n;
+    const barHeight = fen => Number(BigInt(fen) * BigInt(plotH) * 100n / peak) / 100;
+    const avgY = bottom - barHeight(avgFen);
     const sym = currencySymbol(displayCcy);
     const chart = svg('svg', { viewBox: '0 0 ' + w + ' ' + h, class: 'ov-mini-chart' });
 
@@ -581,7 +590,7 @@ export function renderOverview(data, model, live) {
       const y = bottom - frac * plotH;
       chart.append(
         svg('line', { x1: left, y1: y, x2: right, y2: y, stroke: 'var(--ov-grid)', 'stroke-width': 1 }),
-        svg('text', { x: w - 4, y: y + 3.5, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10 }, frac === 0 ? '0' : compactMoney(String(Math.round(peak * frac)), displayCcy).replace(sym, '')),
+        svg('text', { x: w - 4, y: y + 3.5, 'text-anchor': 'end', fill: 'var(--muted)', 'font-size': 10 }, frac === 0 ? '0' : compactMoney(frac === 1 ? peak : (peak + 1n) / 2n, displayCcy).replace(sym, '')),
       );
     }
 
@@ -613,11 +622,12 @@ export function renderOverview(data, model, live) {
         node('span', 'ov-badge ov-risk-' + c.risk_level, display('risk_level', c.risk_level)),
       );
       const code = c.currency || 'CNY';
-      const converted = fxMode && code !== 'CNY';
+      const codes = Object.keys(claimBucket(c));
+      const converted = fxMode && codes.some(ccy => ccy !== 'CNY');
       const amounts = node('div', 'ov-claim-amounts');
-      const original = exactMoney(c.claim_amount_fen, code);
+      const original = fxMode ? formatCaseMoney(c, 'claim_amount_fen') : exactMoney(fen, displayCcy);
       amounts.append(node('strong', '', '标的额 ' + (converted ? '折合人民币 ≈ ' + exactMoney(fen) : original)));
-      if (converted) amounts.append(node('small', '', '原币 ' + code + ' ' + original));
+      if (converted) amounts.append(node('small', '', '原币 ' + (codes.length === 1 ? codes[0] + ' ' : '') + original));
       if (c.exposure_amount_fen != null) {
         amounts.append(node('span', '', '风险敞口 ' + code + ' ' + exactMoney(c.exposure_amount_fen, code)));
       }
@@ -632,13 +642,12 @@ export function renderOverview(data, model, live) {
     const bw = Math.min(26, Math.max(10, slot * 0.52));
     ranked.forEach(({ c, fen }, i) => {
       const cx = left + slot * (i + 0.5);
-      const bh = Math.max(6, Number(fen) * plotH / peak);
+      const bh = Math.max(6, barHeight(fen));
       const fill = c.risk_level === 'major' ? 'var(--ov-p-amber)' : 'var(--ov-p-amber-soft)';
       const rect = svg('rect', { x: cx - bw / 2, y: bottom - bh, width: bw, height: bh, rx: 4, fill, class: 'ov-click-bar' });
-      const origCcy = c.currency || 'CNY';
-      const tip = fxMode && origCcy !== 'CNY'
-        ? c.name + '：折合 ≈ ' + exactMoney(fen, 'CNY') + '（原币 ' + exactMoney(c.claim_amount_fen, origCcy) + '）'
-        : c.name + '：标的 ' + exactMoney(c.claim_amount_fen, origCcy);
+      const tip = fxMode
+        ? c.name + '：折合 ≈ ' + exactMoney(fen, 'CNY') + '（原币 ' + formatCaseMoney(c, 'claim_amount_fen') + '）'
+        : c.name + '：标的 ' + exactMoney(fen, displayCcy);
       rect.append(svg('title', {}, tip));
       rect.setAttribute('role', 'button');
       rect.setAttribute('tabindex', '0');
@@ -872,11 +881,10 @@ export function renderOverview(data, model, live) {
     const items = [];
     for (const c of overdueCases) {
       const days = Math.abs(dayDiff(c.next_due, data.today));
-      const ccy = c.currency || 'CNY';
       items.push({
         tone: 'danger', tag: '已逾期 ' + days + ' 日', c,
         headline: c.name,
-        meta: [c.next_due + ' 到期', c.subsidiary, c.inhouse_lead && (columns.inhouse_lead + ' ' + c.inhouse_lead), c.claim_amount_fen != null && ('标的 ' + compactMoney(c.claim_amount_fen, ccy))].filter(Boolean).join(' · '),
+        meta: [c.next_due + ' 到期', c.subsidiary, c.inhouse_lead && (columns.inhouse_lead + ' ' + c.inhouse_lead), Object.keys(claimBucket(c)).length > 0 && ('标的 ' + formatCaseMoney(c, 'claim_amount_fen', true))].filter(Boolean).join(' · '),
       });
     }
     for (const c of soonCases) {
@@ -894,7 +902,7 @@ export function renderOverview(data, model, live) {
       items.push({
         tone: 'danger', tag: '重大风险在办', c,
         headline: c.name,
-        meta: [c.subsidiary, c.stage, c.claim_amount_fen != null && ('标的 ' + compactMoney(c.claim_amount_fen, ccy)), c.exposure_amount_fen != null && ('敞口 ' + compactMoney(c.exposure_amount_fen, ccy))].filter(Boolean).join(' · '),
+        meta: [c.subsidiary, c.stage, Object.keys(claimBucket(c)).length > 0 && ('标的 ' + formatCaseMoney(c, 'claim_amount_fen', true)), c.exposure_amount_fen != null && ('敞口 ' + compactMoney(c.exposure_amount_fen, ccy))].filter(Boolean).join(' · '),
       });
     }
     const head = makeCardHead('clock', '办理焦点与风险速览',
@@ -944,7 +952,7 @@ export function renderOverview(data, model, live) {
           const displayName = filterKey === 'currency' ? currencyMeta(item.value).shortLabel : item.label;
           chip.append(node('span', 'ov-chip-name', displayName), node('b', 'ov-chip-num', item.total + ' 件'));
           if (totalCases && filterKey === 'case_type') chip.append(node('small', 'ov-chip-sub', pct(item.total, totalCases) + '%'));
-          if (showMoney && (claim.entries.length > 0 || BigInt(item.claim_fen) > 0n)) chip.append(node('small', 'ov-chip-money', claim.fullCompact));
+          if (showMoney && (claim.entries.length > 0 || BigInt(item.claim_fen ?? 0) > 0n)) chip.append(node('small', 'ov-chip-money', claim.fullCompact));
           wrap.append(chip);
         }
       }
@@ -981,7 +989,7 @@ export function renderOverview(data, model, live) {
         const right = node('div', 'ov-roster-right');
         right.append(
           node('strong', '', g.total + ' 件'),
-          node('small', '', (claim.entries.length > 0 || BigInt(g.claim_fen) > 0n) ? claim.fullCompact : '未填标的'),
+          node('small', '', (claim.entries.length > 0 || BigInt(g.claim_fen ?? 0) > 0n) ? claim.fullCompact : '未填标的'),
         );
         row.append(avatar, info, right);
         wrap.append(row);
@@ -1040,7 +1048,9 @@ export function renderOverview(data, model, live) {
 
   function sortRows(rows) {
     rows.sort((a, b) => {
-      const x = a[order], y = b[order];
+      const value = c => order === 'claim_amount_fen' && filters.currency
+        ? claimBucket(c)[filters.currency] ?? null : c[order];
+      const x = value(a), y = value(b);
       const blank = v => v === null || v === '';
       if (blank(x) || blank(y)) return Number(blank(x)) - Number(blank(y));
       const cmp = order.endsWith('_fen')
@@ -1051,7 +1061,7 @@ export function renderOverview(data, model, live) {
   }
 
   function mobileLedger(rows) {
-    const sortKeys = ['next_due', 'claim_amount_fen', 'exposure_amount_fen', 'risk_level', 'status', 'accepted_at', 'closed_on', 'name'];
+    const sortKeys = ['next_due', 'claim_amount_fen', 'exposure_amount_fen', 'risk_level', 'status', 'attributed_at', 'accepted_at', 'closed_on', 'name'];
     const sortBar = node('div', 'ov-mobile-sort');
     const sel = node('select');
     sel.setAttribute('aria-label', '排序方式');
@@ -1126,10 +1136,10 @@ export function renderOverview(data, model, live) {
       mobileLedger(rows);
       return;
     }
-    const hasForeign = rows.some(c => (c.currency || 'CNY') !== 'CNY');
+    const hasForeign = rows.some(c => caseCodes(c).some(code => code !== 'CNY'));
     const keys = ['name', 'case_no', 'risk_level', 'status', 'next_due', ...(hasForeign ? ['currency'] : []),
       'claim_amount_fen', 'exposure_amount_fen',
-      'subsidiary', 'department', 'case_type', 'stage', 'inhouse_lead', 'law_firm', 'accepted_at', 'closed_on',
+      'subsidiary', 'department', 'case_type', 'stage', 'inhouse_lead', 'law_firm', 'attributed_at', 'accepted_at', 'closed_on',
       'award_amount_fen', 'settled_amount_fen', 'lawyer_fee_payable_fen', 'expense_total_fen'];
     const wrap = node('div', 'ov-scroll');
     const tbl = node('table'), head = node('thead'), tr = node('tr'), body = node('tbody');

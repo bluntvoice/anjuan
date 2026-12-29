@@ -36,8 +36,8 @@ function settingsPanel() {
     ...numberFields.map(([key, label, max]) => [key, label, el('input', { name: key, type: 'number', min: 0, max, step: 1 })]),
   ];
   const state = el('div', { role: 'status', class: 'muted' });
-  const save = el('button', { class: 'btn', type: 'submit', disabled: '' }, '保存提醒规则');
-  const reset = el('button', { class: 'btn ghost', type: 'button', disabled: '' }, '恢复默认');
+  const save = el('button', { class: 'btn primary', type: 'submit', disabled: '' }, '保存提醒规则');
+  const reset = el('button', { class: 'btn', type: 'button', disabled: '' }, '恢复默认');
   const form = el('form', {}, settingRow('启用自动提醒', enabled),
     ...inputs.map(([, label, input]) => settingRow(label, input)),
     el('div', { class: 'settings-actions' }, save, reset, state));
@@ -73,7 +73,7 @@ function settingsPanel() {
 function directoryInput(label) {
   const input = el('input', { type: 'text', 'aria-label': label, required: '', autocomplete: 'off', spellcheck: 'false' });
   const picker = window.anjianWorkspace ? el('button', {
-    type: 'button', class: 'btn ghost',
+    type: 'button', class: 'btn',
     onclick: async () => {
       try {
         const selected = await window.anjianWorkspace.chooseDirectory();
@@ -92,12 +92,12 @@ function transferPanel() {
   const backupParent = directoryInput('备份目标文件夹');
   const restoreSource = directoryInput('备份文件夹');
   const restoreParent = directoryInput('恢复目标文件夹');
-  const inspect = el('button', { class: 'btn ghost', type: 'button' }, '检查备份');
+  const inspect = el('button', { class: 'btn', type: 'button' }, '检查备份');
   const inspection = el('p', { class: 'muted', role: 'status' });
   const confirmed = el('input', { type: 'checkbox', required: '' });
   const confirmRow = settingRow('确认恢复到独立新目录，恢复后需要重新登录', confirmed);
-  const backupButton = el('button', { class: 'btn', type: 'submit' }, '开始备份');
-  const restoreButton = el('button', { class: 'btn', type: 'submit', disabled: '' }, '恢复到新目录');
+  const backupButton = el('button', { class: 'btn primary', type: 'submit' }, '开始备份');
+  const restoreButton = el('button', { class: 'btn danger', type: 'submit', disabled: '' }, '恢复到新目录');
   const backup = el('form', {}, backupParent.content, backupButton);
   const restore = el('form', {}, restoreSource.content,
     el('div', { class: 'settings-actions' }, inspect, inspection), restoreParent.content, confirmRow, restoreButton);
@@ -186,8 +186,8 @@ function transferPanel() {
 
 function fxPanel() {
   const enabled = el('input', { name: 'fx_enabled', type: 'checkbox' });
-  const save = el('button', { class: 'btn', type: 'submit', disabled: '' }, '保存汇率设置');
-  const sync = el('button', { class: 'btn ghost', type: 'button', disabled: '' }, '立即同步今日汇率');
+  const save = el('button', { class: 'btn primary', type: 'submit', disabled: '' }, '保存汇率设置');
+  const sync = el('button', { class: 'btn', type: 'button', disabled: '' }, '立即同步今日汇率');
   const state = el('div', { role: 'status', class: 'muted' });
   const ratesBody = el('div', { class: 'fx-rate-grid' });
   const ratesFold = el('details', { class: 'fx-rate-fold', hidden: '' },

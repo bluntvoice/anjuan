@@ -40,7 +40,7 @@ D:\CodexData\AnJuan/
 │   └── windows-installer.nsh            # 安装守护与安装后 SHChangeNotify 刷新图标缓存
 ├── src/
 │   ├── migrations/001..032              # 上游固定迁移（只读不可修改）
-│   ├── local-migrations/001..009        # 企业版、V8 案件看板与多币种本地迁移（已落地不可修改）
+│   ├── local-migrations/001..010        # 001..009 保持原样，010 新增诉讼请求、多笔标的与归属日期
 │   ├── middleware/auth.js               # 鉴权与 pageAuth businessPages 白名单
 │   ├── routes/phase2.js                 # 企业模式核心业务路由（含案件看板与统计总览）
 │   ├── lib/provenance/                  # 纯 Node 原文照录、删减风险预警与冲突判定库
@@ -68,6 +68,12 @@ D:\CodexData\AnJuan/
 ---
 
 ## 3. 里程碑与当前待办交接
+
+### 分项诉讼请求、多笔标的和统计归属时间（工作树）
+
+- 本地迁移 `010` 保持 `user_version = 32`，存量非空标的按原币回填为首笔。案件接口的 `claims` 与 `claim_items` 按数组整体替换，省略则保留，旧接口显式提交 `claim_amount` 仍会改为单笔或清空。
+- 案件的 `claim_amount_fen` 仅代表主币种合计。统计标的使用 `claim_by_currency`，含多个币种的汇总不提供混合标量。手动归属字段为 `attributed_at`，清空恢复默认口径。
+- 双运行时套件已纳入 `tools/phase5/test-claims-multi-amount-attribution.js`。另跑 `tools/phase5/test-multi-currency.js`、`tools/phase2/test-original-ui.js` 及 `tools/test-bidirectional-sync.js`。安装和覆盖升级待另行验收。
 
 ### 会话与登录策略（工作树，未提交）
 - 会话有效期为 24 小时，认证请求每隔至少 1 小时可续期。升级前签发的会话同样受最后续期时间限制。管理员通过 `GET/PATCH /api/users/session-policy` 管理 `settings.auth_single_session`，默认关闭，无新增迁移。开启后从下次成功登录起替换同账号旧会话，事务提交后断开旧连接。

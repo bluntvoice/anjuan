@@ -38,9 +38,10 @@ export function existingCase(rawId, user) {
   return id;
 }
 
-export function caseFields(body, allowed, numeric = [], booleans = []) {
+export function caseFields(body, allowed, numeric = [], booleans = [], arrays = []) {
   const input = fields(body, allowed);
   for (const [key, value] of Object.entries(input)) {
+    if (arrays.includes(key) && Array.isArray(value)) continue;
     if (numeric.includes(key) || booleans.includes(key)) continue;
     if (typeof value !== 'string') throw identityError(400, 'fields_invalid', '文本字段格式不正确');
   }

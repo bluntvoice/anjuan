@@ -31,6 +31,10 @@
 
 上述 Noto 字体按 [SIL Open Font License 1.1](https://openfontlicense.org/) 授权。完整许可证见 [`LICENSES/OFL-1.1.txt`](LICENSES/OFL-1.1.txt)，字体文件、上游归属与保留名称见 [`LICENSES/FONTS.md`](LICENSES/FONTS.md)。
 
+## 界面图标
+
+诉讼请求和标的额的添加、删除按钮采用 [Lucide Icons](https://lucide.dev) 的内联 SVG（ISC License）。其中源自 Feather 的图标沿用 MIT License。完整版权和许可声明见 [LICENSES/LUCIDE.txt](LICENSES/LUCIDE.txt)。
+
 ## 项目图标
 
 「案卷」当前使用的竖式双叠案卷袋极简几何图标为本项目原创矢量资产（[`build/anjuan-icon.svg`](build/anjuan-icon.svg)），与上游「案齐 ANQI」原项目图标（历史上位于 [`garden-gpt-image-2/image/anjian-icon-source-20260731.png`](garden-gpt-image-2/image/anjian-icon-source-20260731.png)）明确区分。

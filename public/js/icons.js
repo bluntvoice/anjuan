@@ -12,7 +12,11 @@ const P = {
   wallet: '<path d="M4 7h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7z"/><path d="M4 7a2 2 0 0 1 2-2h10"/><circle cx="16" cy="13" r="1"/>',
   inbox: '<path d="M4 13h4l2 3h4l2-3h4"/><path d="M6 5h12l2 8v6H4v-6z"/>',
   pen: '<path d="m14 5 5 5L8 21H3v-5z"/><path d="m12 7 5 5"/>',
-  plus: '<path d="M12 5v14M5 12h14"/>',
+  // Lucide Icons (c) 2026 Lucide Icons and Contributors, Feather (c) 2013-present Cole Bemis.
+  // SPDX-License-Identifier: ISC AND MIT — see LICENSES/LUCIDE.txt
+  plus: '<path d="M5 12h14"/><path d="M12 5v14"/>',
+  circlePlus: '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>',
+  trash: '<path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/>',
   logout: '<path d="M9 5H5v14h4"/><path d="M13 8l4 4-4 4M17 12H8"/>',
   warn: '<path d="M12 4 2 20h20z"/><path d="M12 10v4M12 17v.5"/>',
   flag: '<path d="M5 21V4"/><path d="M5 5h13l-2.5 4L18 13H5"/>',

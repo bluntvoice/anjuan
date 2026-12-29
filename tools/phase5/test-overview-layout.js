@@ -29,11 +29,11 @@ async function checkCaption(page, converted) {
     assert.equal(lines[0], '（1）多币种金额按原币分币种汇总，不自动折算汇率。');
   }
   assert.match(lines[1], /期限达标率.*排除放弃项/);
-  assert.match(lines[2], /未填收案日按建档日归入年度趋势；律师费仅统计已登记应付条款/);
+  assert.match(lines[2], /统计归属时间优先取手动设置的「案件归属时间」，未填写时依次按收案日、建档日归入年度与月度趋势；律师费仅统计已登记应付条款/);
   assert.match(lines[3], /均可实时联动筛选；点击标的对比柱状图可先查看案件概要再跳转详情/);
 }
 
-const browser = await chromium.launch({ channel: 'chrome', headless: true });
+const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome', headless: true });
 try {
   const page = await browser.newPage({ hasTouch: true });
   page.setDefaultTimeout(5000);

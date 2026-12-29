@@ -19,10 +19,10 @@ export function installCaseWriteGuards() {
   db.function('phase2_case_write_allowed', () => Number(activeActor !== null));
   const tables = ['cases', 'events', 'deadlines', 'tasks', 'worklog',
     'contacts', 'facts', 'attachments', 'fee_items', 'phase2_fee_terms', 'case_expenses',
-    'case_materials', 'fact_sources', 'fact_decisions'];
+    'case_claims', 'case_claim_amounts', 'case_materials', 'fact_sources', 'fact_decisions'];
   for (const table of tables) {
     for (const operation of ['INSERT', 'UPDATE', 'DELETE']) {
-      const allowed = operation === 'DELETE' && !['events', 'deadlines', 'tasks', 'worklog', 'case_materials', 'fact_sources'].includes(table)
+      const allowed = operation === 'DELETE' && !['events', 'deadlines', 'tasks', 'worklog', 'case_claims', 'case_claim_amounts', 'case_materials', 'fact_sources'].includes(table)
         ? '0' : 'phase2_case_write_allowed()';
       db.exec(`CREATE TEMP TRIGGER phase2_guard_${table}_${operation}
         BEFORE ${operation} ON main.${table} WHEN ${allowed} = 0 BEGIN

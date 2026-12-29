@@ -8,10 +8,14 @@ import { startIdentityServer } from '../phase1/http-fixture.js';
 import { TestResources } from '../phase1/test-resources.js';
 import { runLocalMigrations } from '../../src/lib/local-migrations.js';
 import { CURRENCY_CODES } from '../../public/js/currency.js';
-import { parseBocVndHtml, parsePbocCcpr, syncOfficialFxRates, buildOverviewFxPayload, setFxEnabled } from '../../src/lib/fx-rates.js';
 import { overviewModel } from '../../public/js/overview-model.js';
 
+// fx-rates 引用的全局审计连接也必须与工作树和真实数据库隔离。
+process.env.DB_PATH = ':memory:';
+const { parseBocVndHtml, parsePbocCcpr, syncOfficialFxRates, buildOverviewFxPayload, setFxEnabled } =
+  await import('../../src/lib/fx-rates.js');
 const resources = new TestResources(import.meta.url);
+resources.database((await import('../../src/db.js')).db);
 const root = resources.directory(fs.mkdtempSync(path.join(os.tmpdir(), 'anjuan-currency-')));
 const folder = name => {
   const dir = path.join(root, name);
@@ -42,7 +46,7 @@ function migration() {
   assert(!db.pragma('table_info(cases)').some(col => col.name === 'currency'));
   assert(!db.pragma('table_info(case_expenses)').some(col => col.name === 'currency'));
   assert(!db.pragma('table_info(fee_items)').some(col => col.name === 'currency'));
-  assert.deepEqual(runLocalMigrations(db), [target]);
+  assert.deepEqual(runLocalMigrations(db), [target, '010_case_claims_and_attribution_date.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.equal(db.prepare('SELECT currency FROM cases WHERE id=1').pluck().get(), 'CNY');
@@ -239,7 +243,7 @@ async function integration() {
   const liveDb = resources.database(new Database(server.database));
   setFxEnabled(liveDb, true, 'test-admin');
   const synced = await syncOfficialFxRates(liveDb, {
-    today: '2026-12-27',
+    // 使用当前同步日，防止生产模式的回环服务将固定报价样本视为过期并联网刷新。
     force: true,
     fetcher: async (url) => {
       if (url.includes('chinamoney.com.cn')) return new Response(JSON.stringify(mockPboc), { status: 200 });

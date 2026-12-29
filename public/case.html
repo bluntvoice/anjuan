@@ -68,28 +68,19 @@
               <label class="f">案件类型<select name="case_type"><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
               <label class="f">程序<select name="procedure"></select></label>
               <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary" placeholder="可选"></label>
-              <label class="f">诉讼标的额
-                <div class="money-group">
-                  <select name="currency" aria-label="案件币种">
-                    <option value="CNY">CNY ¥</option>
-                    <option value="USD">USD $</option>
-                    <option value="EUR">EUR €</option>
-                    <option value="JPY">JPY JP¥</option>
-                    <option value="HKD">HKD HK$</option>
-                    <option value="GBP">GBP £</option>
-                    <option value="SGD">SGD S$</option>
-                    <option value="AUD">AUD A$</option>
-                    <option value="CHF">CHF</option>
-                    <option value="KRW">KRW ₩</option>
-                    <option value="THB">THB ฿</option>
-                    <option value="VND">VND ₫</option>
-                  </select>
-                  <input name="claim_amount" inputmode="decimal" placeholder="可选">
-                </div>
-              </label>
+              <label class="f">案件归属时间<input type="date" name="attributed_at"><small class="meta">留空按收案日或建档日统计，补录历史案件可手动指定。</small></label>
               <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
               <label class="f">负责人<input name="inhouse_lead" list="opt-inhouse_lead" placeholder="可选"></label>
             </div>
+            <section class="claim-block" aria-label="诉讼标的额">
+              <div class="claim-heading"><strong>诉讼标的额</strong><button type="button" class="btn small" data-add-amount>添加标的额</button></div>
+              <div data-amount-rows></div>
+              <output class="claim-subtotal" aria-live="polite"></output>
+            </section>
+            <section class="claim-block" aria-label="诉讼请求">
+              <div class="claim-heading"><strong>诉讼请求</strong><button type="button" class="btn small" data-add-claim>添加诉讼请求</button></div>
+              <div data-claim-rows></div>
+            </section>
             <label class="f" id="reconsideration-precondition-field" hidden>复议前置<select name="reconsideration_precondition"><option value="yes">是</option><option value="no">否</option><option value="unknown">未确定</option></select></label>
             <div id="edit-criminal-fields" hidden></div>
             <div class="intake-fold-bar">
@@ -239,6 +230,14 @@
         <label>费用类型 <select id="expense-filter"><option value="">全部类型</option></select></label>
       </div>
       <div id="expense-list"></div>
+    </section>
+
+    <section class="panel case-main" id="case-claims" data-case-order="3">
+      <div class="p-head">
+        <h2 class="p-title">诉讼请求</h2>
+        <button type="button" class="btn small" id="case-claims-edit" data-case-write hidden>编辑诉讼请求</button>
+      </div>
+      <div class="panel-body claim-content" id="case-claims-body"></div>
     </section>
 
     <section class="panel case-main" id="case-source-info" data-case-order="3" hidden>

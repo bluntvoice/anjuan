@@ -51,8 +51,8 @@ function renderAuditList(audits) {
 export function syncPanel() {
   const pill = el('span', { class: 'sync-pill' }, '读取中…');
   const summaryText = el('p', { class: 'muted sync-summary', role: 'status', 'aria-live': 'polite' }, '正在读取同步状态…');
-  const syncNowBtn = el('button', { class: 'btn', type: 'button', disabled: '' }, '立即同步');
-  const refreshBtn = el('button', { class: 'btn ghost', type: 'button' }, '刷新状态');
+  const syncNowBtn = el('button', { class: 'btn primary', type: 'button', disabled: '' }, '立即同步');
+  const refreshBtn = el('button', { class: 'btn', type: 'button' }, '刷新状态');
   const headerBar = el('div', { class: 'sync-status-bar' },
     el('div', { class: 'sync-status-meta' }, pill, summaryText),
     el('div', { class: 'settings-actions' }, syncNowBtn, refreshBtn),
@@ -66,7 +66,7 @@ export function syncPanel() {
   const pairUser = el('input', { type: 'text', placeholder: '服务器管理员用户名', autocomplete: 'username' });
   const pairPass = el('input', { type: 'password', placeholder: '服务器管理员密码（仅配对校验，不保存）', autocomplete: 'current-password' });
   const pairLabel = el('input', { type: 'text', value: '办公电脑桌面端', maxLength: 60 });
-  const pairBtn = el('button', { class: 'btn', type: 'submit' }, '配对并获取同步令牌');
+  const pairBtn = el('button', { class: 'btn primary', type: 'submit' }, '配对并获取同步令牌');
   const pairStatus = el('span', { class: 'muted', role: 'status' });
   const pairForm = el('form', { class: 'sync-form' },
     settingRow('服务器地址', pairUrl),
@@ -83,7 +83,7 @@ export function syncPanel() {
   const cfgUrlInput = el('input', { type: 'url', placeholder: 'https://legal.example.com', autocomplete: 'off', spellcheck: 'false' });
   const cfgTokenInput = el('input', { type: 'password', placeholder: '留空则沿用已保存令牌；或粘贴服务端生成的 anjuan_sync_...', autocomplete: 'off' });
   const tokenHint = el('div', { class: 'muted sync-token-hint' });
-  const cfgSaveBtn = el('button', { class: 'btn', type: 'submit' }, '保存同步策略');
+  const cfgSaveBtn = el('button', { class: 'btn primary', type: 'submit' }, '保存同步策略');
   const cfgStatus = el('span', { class: 'muted', role: 'status' });
   const cfgForm = el('form', { class: 'sync-form' },
     settingRow('启用桌面端 ↔ 服务器双向同步（关闭时保持 100% 离线）', enabledInput),
@@ -106,7 +106,7 @@ export function syncPanel() {
   // ── 服务器端：同步令牌管理 ────────────────────────────────────────
   const serverInfo = el('p', { class: 'muted' });
   const newTokenLabel = el('input', { type: 'text', placeholder: '例如：法务部电脑 A', maxLength: 60 });
-  const createTokenBtn = el('button', { class: 'btn', type: 'submit' }, '生成新同步令牌');
+  const createTokenBtn = el('button', { class: 'btn primary', type: 'submit' }, '生成新同步令牌');
   const freshTokenBox = el('div', { class: 'sync-fresh-token', hidden: '' });
   const tokenListEl = el('div', { class: 'sync-token-list' });
   const createTokenForm = el('form', { class: 'sync-inline-form' }, newTokenLabel, createTokenBtn);
@@ -146,8 +146,8 @@ export function syncPanel() {
     }
     conflictBox.hidden = false;
 
-    const useDesktopBtn = el('button', { class: 'btn', type: 'button' }, '以桌面端为准（覆盖服务器）');
-    const useServerBtn = el('button', { class: 'btn ghost', type: 'button' }, '以服务器端为准（覆盖桌面端）');
+    const useDesktopBtn = el('button', { class: 'btn danger', type: 'button' }, '以桌面端为准（覆盖服务器）');
+    const useServerBtn = el('button', { class: 'btn danger', type: 'button' }, '以服务器端为准（覆盖桌面端）');
     const resolveStatus = el('span', { class: 'muted', role: 'status' });
 
     async function resolve(direction) {
@@ -199,7 +199,7 @@ export function syncPanel() {
 
   function renderTokens(tokens) {
     const items = (tokens || []).map(t => {
-      const revokeBtn = el('button', { class: 'btn ghost small', type: 'button' }, '吊销');
+      const revokeBtn = el('button', { class: 'btn danger small', type: 'button' }, '吊销');
       revokeBtn.addEventListener('click', async () => {
         if (!confirm(`确定吊销同步令牌「${t.label}」？吊销后对应桌面端将无法继续同步。`)) return;
         revokeBtn.disabled = true;

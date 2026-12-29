@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { amountSummary } from '../../public/js/case-claims.js';
 import { icon } from '../../public/js/icons.js';
 import { overviewModel } from '../../public/js/overview-model.js';
 import { renderOverview } from '../../public/js/overview-render.js';
@@ -8,6 +9,15 @@ import { CASE_TYPE_FORM_ORDER } from '../../public/js/case-types.js';
 
 const now = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' });
 const caseRow = { id: 8, name: '合成案件甲', subsidiary: '甲公司', department: '法务部', inhouse_lead: '张法务', external_counsel: '李律师', law_firm: '甲律所', procedure: '一审', stage: '待受理', status: 'active', version: 7 };
+const sampleAmounts = [
+  { currency: 'CNY', amount_fen: 1000000, amount: '10000.00', label: '本金' },
+  { currency: 'USD', amount_fen: 1000000, amount: '10000.00', label: '' },
+];
+const numbered = '1. CNY ¥10,000.00 · 本金\n2. USD $10,000.00';
+assert.equal(amountSummary({ claim_items: sampleAmounts }), numbered);
+assert.equal(amountSummary({ claim_items: sampleAmounts.slice(0, 1) }), 'CNY ¥10,000.00 · 本金');
+assert.equal(amountSummary({ currency: 'CNY', claim_amount_fen: Number.MAX_SAFE_INTEGER }), 'CNY ¥90,071,992,547,409.91');
+assert.equal(amountSummary({ claim_items: [] }), '');
 const deadline = { id: 23, name: '合成期限', due_on: now, severity: 'critical', status: 'pending',
   days_left: 0, case_id: 8, case_name: caseRow.name, advisory: 0 };
 const task = { id: 29, title: '合成待办', plan_date: now, due_on: now, due_time: '', status: 'open',
@@ -18,8 +28,8 @@ const options = { case_field_options: { subsidiary: ['甲公司'], department: [
 const reads = {
   '/notifications': [], '/notifications/status': { enabled: true, unread: 0, overdue: 0 },
   '/case-options': options,
-  '/cases': [caseRow, { ...caseRow, id: 9, name: '合成案件乙', status: 'closed' }],
-  '/cases/8': { case: caseRow, stages: options.procedures.一审, condition_warnings: [],
+  '/cases': [{ ...caseRow, claim_items: sampleAmounts }, { ...caseRow, claim_items: sampleAmounts.slice(0, 1), id: 9, name: '合成案件乙', status: 'closed' }],
+  '/cases/8': { case: { ...caseRow, claim_items: sampleAmounts }, stages: options.procedures.一审, condition_warnings: [],
     events: [{ id: 27, type: 'hearing', occurred_on: now, note: '合成开庭' }],
     deadlines: [deadline], tasks: [task], worklog: [{ id: 31, worked_on: now, content: '合成日志' }],
     attachments: [{ id: 18, entity: 'event', entity_id: 27, rel_path: '证据整理/材料.txt' }],
@@ -131,7 +141,11 @@ function assertAttribution(form, role) {
 }
 async function assertIntakeFolds(form, prefix) {
   assert.deepEqual(form.querySelectorAll('.intake-core-grid [name]').map(node => node.getAttribute('name')),
-    ['case_type', 'procedure', 'subsidiary', 'currency', 'claim_amount', 'risk_level', 'inhouse_lead']);
+    ['case_type', 'procedure', 'subsidiary', 'attributed_at', 'risk_level', 'inhouse_lead']);
+  assert.equal(form.elements.attributed_at.getAttribute('type'), 'date');
+  assert(form.querySelector('[data-add-claim] svg.ic') && form.querySelector('[data-add-amount] svg.ic'));
+  assert.equal(form.querySelector('.claim-amount-row select').options.length, 12);
+  assert.equal(form.querySelector('.claim-money').getAttribute('inputmode'), 'decimal');
   const chips = form.querySelectorAll('.intake-fold-chip');
   assert.equal(chips.length, 3);
   for (const [i, key] of ['litigation', 'team', 'finance'].entries()) {
@@ -178,7 +192,7 @@ if (scope === 'all' || scope === 'w1') {
   for (const role of ['admin', 'editor', 'viewer']) {
     const requests = await page('cases.html', 'cases', role, '?q=%E5%90%88%E6%88%90', entry => {
       if (entry.method !== 'POST' || entry.route !== '/cases') return null;
-      if (JSON.parse(entry.body).claim_amount === '无效') return { status: 400, body: { error: '标的额格式错误' } };
+      if (JSON.parse(entry.body).claim_items[0]?.amount === '无效') return { status: 400, body: { error: '标的额格式错误' } };
       return { status: 201, body: { id: 10 } };
     });
     assert.deepEqual(paths(requests), ['/auth/me', ...notificationRequests, '/case-options', '/cases']);
@@ -194,6 +208,9 @@ if (scope === 'all' || scope === 'w1') {
     assert.equal(id('new-case').hidden, role === 'viewer');
     assert.deepEqual(document.querySelectorAll('.case-card').map(card => card.getAttribute('href')),
       ['/case.html?id=8', '/case.html?id=9']);
+    assert.deepEqual(document.querySelectorAll('.case-card-amount .meta').map(text), ['标的额', '标的额']);
+    assert.deepEqual(document.querySelectorAll('.case-card .claim-summary').map(n => n.textContent),
+      [numbered, 'CNY ¥10,000.00 · 本金']);
     const links = document.querySelectorAll('.topnav .links a').map(node => node.getAttribute('href'));
     assert.deepEqual(links, ['/', '/cases.html', '/calendar.html', '/overview.html', '/profile.html', '/about.html']);
     for (const closed of ['/fees.html', '/contacts.html', '/stats.html', '/share-repairs.html']) assert(!links.includes(closed));
@@ -242,15 +259,40 @@ if (scope === 'all' || scope === 'w1') {
       form.elements.name.value = '合成新案件';
       form.elements.law_firm.value = '乙律所';
       form.elements.note.value = '合成备注';
-      form.elements.claim_amount.value = '无效';
+      form.querySelector('.claim-money').value = '无效';
       await form.emit('submit', { submitter: form.querySelector('button[type="submit"]') });
       assert(dialog.open && !id('nc-error').hidden);
       assert.equal(text(id('nc-error')), '标的额格式错误');
       assert.equal(form.elements.name.value, '合成新案件');
-      form.elements.claim_amount.value = '';
+      form.elements.attributed_at.value = '2025-02-01';
+      await form.querySelector('[data-add-claim]').emit('click');
+      const claims = form.querySelectorAll('.claim-row textarea');
+      assert.equal(document.activeElement, claims[1]);
+      claims[1].value = '合成请求';
+      await form.querySelector('.claim-row .claim-remove').emit('click');
+      assert.equal(text(form.querySelector('.claim-row .meta')), '1.');
+      const firstCurrency = form.querySelector('.claim-amount-row select');
+      firstCurrency.value = 'USD';
+      await firstCurrency.emit('change');
+      assert(form.querySelectorAll('[data-case-currency-tag]').every(tag => text(tag) === 'USD $'));
+      form.querySelector('.claim-money').value = '0.10';
+      await form.querySelector('[data-add-amount]').emit('click');
+      const second = form.querySelectorAll('.claim-money')[1];
+      assert.equal(document.activeElement, second);
+      second.value = '0.20';
+      await second.emit('input');
+      assert.match(text(form.querySelector('.claim-subtotal')), /USD \$0\.30/);
+      const currency = form.querySelectorAll('.claim-amount-row select')[1];
+      currency.value = 'CNY';
+      await currency.emit('change');
+      assert.match(text(form.querySelector('.claim-subtotal')), /CNY ¥0\.20 \+ USD \$0\.10/);
       await form.emit('submit', { submitter: form.querySelector('button[type="submit"]') });
       assert(id('nc-error').hidden);
       const body = JSON.parse(requests.at(-1).body);
+      assert.deepEqual(body.claims, ['合成请求']);
+      assert.equal(body.attributed_at, '2025-02-01');
+      assert.equal(body.currency, 'USD');
+      assert.deepEqual(body.claim_items, [{ currency: 'USD', amount: '0.10', label: '' }, { currency: 'CNY', amount: '0.20', label: '' }]);
       assert.equal(body.name, '合成新案件');
       assert.equal(body.stage, '审查');
       assert.equal(body.law_firm, '乙律所');
@@ -391,8 +433,29 @@ if (scope === 'all' || scope === 'w2') {
     notificationRequests = [];
     for (const element of document.querySelectorAll('[data-case-write]')) assert.equal(element.hidden, role === 'viewer');
     assert.equal(id('case-source-info').hidden, role === 'viewer');
+    assert.equal(id('case-attribution').querySelector('.claim-summary').textContent, numbered);
+    assert.equal(id('case-claims-edit').hidden, role === 'viewer');
+    assert.equal(Boolean(id('adjust-attribution')), role !== 'viewer');
+    assert.match(text(id('case-attribution')), /默认按建档日/);
     assert.equal(id('case-note-edit').hidden, role === 'viewer');
     if (role !== 'viewer') {
+      await id('case-claims-edit').emit('click');
+      const panel = id('case-claims-body');
+      panel.querySelector('textarea').value = '请求冲突草稿';
+      await panel.querySelector('.primary').emit('click');
+      assert.deepEqual(JSON.parse(requests.at(-1).body), { claims: ['请求冲突草稿'], version: 7 });
+      assert.equal(panel.querySelector('textarea').value, '请求冲突草稿');
+      assert(panel.querySelector('.claim-editor-foot button svg.ic'));
+      const actions = panel.querySelectorAll('.claim-editor-actions button');
+      assert.deepEqual(actions.map(text), ['取消', '保存诉讼请求']);
+      await actions[0].emit('click');
+      const adjusting = id('adjust-attribution').emit('click');
+      const date = document.querySelector('[role="dialog"] form');
+      date.querySelector('input').value = '2020-12-31';
+      await date.emit('submit');
+      assert.deepEqual(JSON.parse(requests.at(-1).body), { attributed_at: '2020-12-31', version: 7 });
+      await date.querySelector('button[type="button"]').emit('click');
+      await adjusting;
       assert.equal(text(id('case-note-edit')), '添加备注');
       assert(id('case-source-text').classList.contains('section-empty'));
       assert.equal(text(id('case-source-text')), '暂无案件备注，可点击右上角添加');
@@ -746,5 +809,15 @@ if (scope === 'all') {
   await second.emit('click');
   assert(preview.hidden);
   assert.deepEqual(opened, [cases[0].id]);
+
+  globalThis.document = loadDocument(new URL('../../public/overview.html', import.meta.url));
+  const mixed = { ...cases[1], claim_by_currency: { CNY: '10000', USD: '5000' } };
+  renderOverview({ cases: [mixed], today: now, year: now.slice(0, 4), filters: {}, fx }, overviewModel());
+  assert.match(text(document.querySelector('.ov-click-bar')), /折合 ≈ ¥450\.00.*¥100\.00 \+ \$50\.00/);
+  assert.match(text(document.querySelector('tbody')), /¥100\.00 \+ \$50\.00/);
+  const select = document.querySelector('.ov-inline-select');
+  select.value = 'USD';
+  select.onchange();
+  assert.match(text(document.querySelector('.ov-click-bar')), /标的 \$50\.00/);
 }
 console.log('Phase2 original UI synthetic DOM passed: ' + scope);

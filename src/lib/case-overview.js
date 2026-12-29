@@ -1,5 +1,6 @@
 import { overviewModel } from '../../public/js/overview-model.js';
 import { caseScopeSql, isGlobalScope } from './case-scope.js';
+import { attachClaims } from './case-claims.js';
 import { projectAmounts } from './case-metrics.js';
 import { todayCN } from './dates.js';
 import { identityError } from './identity-error.js';
@@ -26,7 +27,7 @@ export function caseOverview(db, user, filters = {}, { fx = { enabled: false } }
   const { clause, params } = caseScopeSql(user, 'c');
   const query = sql => db.prepare(sql + ' WHERE ' + clause).iterate(...params);
   const cases = new Map();
-  for (const row of query('SELECT c.* FROM cases c')) {
+  for (const row of attachClaims(db, [...query('SELECT c.* FROM cases c')])) {
     if (!model.matches(row, selected)) continue;
     delete row.legalrag_url;
     delete row.folder_path;
@@ -107,6 +108,13 @@ export function overviewCsv(data) {
     expense_unpaid_fen: 'expense_unpaid_by_currency',
   };
   const formatCell = (c, key) => {
+    if (key === 'claim_amount_fen') {
+      const bucket = model.claimBucket(c);
+      const codes = model.sortCodes(Object.keys(bucket));
+      if (codes.length > 1 || (codes.length && codes[0] !== c.currency)) {
+        return codes.map(code => code + ' ' + model.yuan(bucket[code])).join(' + ');
+      }
+    }
     const bk = bucketKey[key];
     if (bk && c[bk]) {
       const entries = model.sortCodes(Object.keys(c[bk])).filter(code => BigInt(c[bk][code] ?? 0) > 0n);

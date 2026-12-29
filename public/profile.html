@@ -21,7 +21,7 @@
 
 <!-- 顶栏由 nav.js 挂载。 -->
 
-<main class="wrap">
+<main class="wrap profile-page">
   <h1 class="page-title">用户中心</h1>
 
   <section class="col">
@@ -63,17 +63,17 @@
     <!-- ═════ 账户与安全（事实条：一行摘要 + 展开看完整设置） ═════ -->
     <div class="panel" aria-label="账户与安全">
       <div class="factstrip" id="profile-security-strip">
-        <div class="factstrip-row">
-          <span class="factstrip-label">账户</span>
+        <div class="factstrip-row p-head">
+          <h2 class="factstrip-label p-title">账户与安全</h2>
           <span class="factstrip-fact">个人昵称、密码与账号管理</span>
-          <button class="factstrip-edit" type="button" id="profile-security-toggle" aria-expanded="false">展开</button>
+          <button class="factstrip-edit" type="button" id="profile-security-toggle" aria-controls="profile-security-more" aria-expanded="false">展开</button>
         </div>
         <div class="factstrip-more" id="profile-security-more" hidden>
           <div class="panel-body">
             <form class="settings-row" id="change-display-name" method="post">
               <label class="label" for="display-name">个人昵称</label>
               <input id="display-name" name="display_name" autocomplete="nickname" required>
-              <button class="btn" type="submit" disabled>保存昵称</button>
+              <button class="btn primary" type="submit" disabled>保存昵称</button>
             </form>
             <div class="settings-row">
               <div>
@@ -94,14 +94,12 @@
     </div>
 
     <section class="panel" aria-label="服务器部署">
+      <div class="p-head">
+        <h2 class="p-title">部署至服务器</h2>
+        <a class="btn" href="/deploy.html">查看部署指引</a>
+      </div>
       <div class="panel-body">
-        <div class="settings-row">
-          <div>
-            <h2 class="p-title">部署至服务器</h2>
-            <p class="desc">为公司 IT 生成安全清单、部署配置和手机验收步骤。</p>
-          </div>
-          <a class="btn" href="/deploy.html">查看部署指引</a>
-        </div>
+        <p class="desc">为公司 IT 生成安全清单、部署配置和手机验收步骤。</p>
       </div>
     </section>
 

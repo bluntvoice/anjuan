@@ -8,7 +8,7 @@ export const riskLevels = ['major', 'important', 'normal'];
 export const closeMethods = ['', '判决', '调解', '撤诉', '驳回', '执行终结', '其他'];
 const money = ['claim_amount', 'award_amount', 'settled_amount', 'exposure_amount'];
 export const nullableMetrics = [...money, 'parent_case_id'];
-export const metrics = [...nullableMetrics, 'currency', 'risk_level', 'closed_on', 'close_method', 'approval_no', 'outcome_summary'];
+export const metrics = [...nullableMetrics, 'currency', 'attributed_at', 'risk_level', 'closed_on', 'close_method', 'approval_no', 'outcome_summary'];
 
 function invalid(message) {
   throw identityError(400, 'case_metrics_invalid', message);
@@ -37,6 +37,7 @@ export function caseMetrics(db, user, input, self) {
   for (const key of metrics) {
     if (!Object.hasOwn(input, key)) continue;
     const v = input[key];
+    if (key === 'claim_amount' && 'claim_items' in input) continue;
     if (money.includes(key)) {
       let fen = null;
       if (v !== null && v !== '') {
@@ -52,6 +53,7 @@ export function caseMetrics(db, user, input, self) {
       values[key] = v;
     } else {
       if (key === 'risk_level' && !riskLevels.includes(v)) invalid('风险等级无效');
+      if (key === 'attributed_at' && v !== '' && !isDate(v)) invalid('案件归属时间须为有效的 YYYY-MM-DD');
       if (key === 'closed_on' && v && !isDate(v)) invalid('结案日期无效');
       if (key === 'close_method' && !closeMethods.includes(v)) invalid('结案方式无效');
       const summary = key === 'outcome_summary';

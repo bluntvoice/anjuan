@@ -12,6 +12,10 @@
 > v5.5 起字体**自托管**思源家族（切片 woff2，同源静态文件，非 CDN webfont）——见 v5.5 节；「零 webfont」旧约就此作废。
 
 
+## 案件与用户中心
+
+- `modern-ui.css` 在案件列表、详情和用户中心沿用统计总览的 12px 面板、10px 内嵌区和 8px 控件圆角。桌面筛选高 34px，录入与设置控件高 36px，≤720px 时使用 `--control-touch-h`（44px）。三套皮肤共用几何尺寸。
+
 ## v5.7 第二阶段共享控件
 
 - 按钮和轻量动作控件使用 `--control-h: 32px`；窄屏使用 `--control-touch-h: 44px`。`.btn`、`.btn.small` 和 `.factstrip-edit` 只在层 A 使用这两个尺寸令牌，三皮肤不改几何。

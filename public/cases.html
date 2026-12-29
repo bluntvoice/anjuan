@@ -19,7 +19,7 @@
 </head>
 <body>
 <!-- 顶栏与快录条由 js/nav.js 运行时注入，本页不写。 -->
-<main class="page">
+<main class="page cases-page">
   <div class="pagehead pagehead-row">
     <div>
       <h1 class="page-title">案件</h1>
@@ -31,7 +31,7 @@
   <!-- 检索工具条：常显（规格 §03.D：桌面筛选条不做门） -->
   <section class="panel" id="case-filters" aria-label="筛选案件">
     <div class="panel-body">
-      <div class="formrow">
+      <div class="formrow case-filter-main">
         <label class="f">状态
           <select id="f-status">
             <option value="active">在办</option>
@@ -40,7 +40,9 @@
             <option value="">全部</option>
           </select>
         </label>
-        <label class="f">类型<select id="f-type"><option value="">全部类型</option><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label><label class="f">展示<select id="f-group"><option value="type">按类型分组</option><option value="procedure">按程序分组</option><option value="subsidiary">按分子公司分组</option><option value="department">按部门分组</option><option value="inhouse_lead">按负责人分组</option><option value="none">不分组</option></select></label><label class="f">搜索
+        <label class="f">类型<select id="f-type"><option value="">全部类型</option><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
+        <label class="f">展示<select id="f-group"><option value="type">按类型分组</option><option value="procedure">按程序分组</option><option value="subsidiary">按分子公司分组</option><option value="department">按部门分组</option><option value="inhouse_lead">按负责人分组</option><option value="none">不分组</option></select></label>
+        <label class="f case-search">搜索
           <input type="search" id="f-q" size="32" placeholder="案件名、案号、当事人、案由、法院、公司、部门、负责人或律师" aria-keyshortcuts="/">
         </label>
         <button type="button" class="btn small" id="chip-untyped" hidden>未分类 0 件</button>
@@ -71,28 +73,19 @@
           <label class="f">案件类型<select name="case_type"><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
           <label class="f">程序<select name="procedure" id="nc-procedure"></select></label>
           <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary" placeholder="可选"></label>
-          <label class="f">诉讼标的额
-            <div class="money-group">
-              <select name="currency" aria-label="案件币种">
-                <option value="CNY">CNY ¥</option>
-                <option value="USD">USD $</option>
-                <option value="EUR">EUR €</option>
-                <option value="JPY">JPY JP¥</option>
-                <option value="HKD">HKD HK$</option>
-                <option value="GBP">GBP £</option>
-                <option value="SGD">SGD S$</option>
-                <option value="AUD">AUD A$</option>
-                <option value="CHF">CHF</option>
-                <option value="KRW">KRW ₩</option>
-                <option value="THB">THB ฿</option>
-                <option value="VND">VND ₫</option>
-              </select>
-              <input name="claim_amount" inputmode="decimal" placeholder="可选">
-            </div>
-          </label>
+          <label class="f">案件归属时间<input type="date" name="attributed_at"><small class="meta">留空按收案日或建档日统计，补录历史案件可手动指定。</small></label>
           <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
           <label class="f">负责人<input name="inhouse_lead" list="opt-inhouse_lead" placeholder="可选"></label>
         </div>
+        <section class="claim-block" aria-label="诉讼标的额">
+          <div class="claim-heading"><strong>诉讼标的额</strong><button type="button" class="btn small" data-add-amount>添加标的额</button></div>
+          <div data-amount-rows></div>
+          <output class="claim-subtotal" aria-live="polite"></output>
+        </section>
+        <section class="claim-block" aria-label="诉讼请求">
+          <div class="claim-heading"><strong>诉讼请求</strong><button type="button" class="btn small" data-add-claim>添加诉讼请求</button></div>
+          <div data-claim-rows></div>
+        </section>
         <div id="nc-criminal-fields" hidden></div>
         <div class="intake-fold-bar">
           <span class="meta">按需补充：</span>

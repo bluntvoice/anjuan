@@ -142,6 +142,9 @@ async function run() {
         department: '法务部',
         inhouse_lead: '张法务',
         note: '桌面初始备注',
+        attributed_at: '2025-03-15',
+        claims: ['支付服务费', '支付违约金'],
+        claim_items: [{ currency: 'CNY', amount: '1000', label: '服务费' }, { currency: 'USD', amount: '0.01' }],
       },
     });
     assert.equal(createdCase.status, 201, JSON.stringify(createdCase.json));
@@ -181,6 +184,9 @@ async function run() {
     assert.equal(serverCases.json.length, 1);
     assert.equal(serverCases.json[0].name, '甲公司诉乙公司技术合同纠纷');
     assert.equal(serverCases.json[0].note, '桌面初始备注');
+    assert.deepEqual(serverCases.json[0].claims, createdCase.json.claims);
+    assert.deepEqual(serverCases.json[0].claim_items, createdCase.json.claim_items);
+    assert.equal(serverCases.json[0].attributed_at, '2025-03-15');
     assert.equal(
       fs.readFileSync(path.join(server.filesDir, '甲公司诉乙公司技术合同纠纷', '证据A.txt'), 'utf8'),
       'desktop-evidence-A-content',
@@ -247,7 +253,8 @@ async function run() {
     const patchServer = await server.req(`/api/cases/${caseId}`, {
       method: 'PATCH',
       cookie: serverCookie,
-      body: { note: '服务器手机端偶发编辑', version: sCaseDetail.json.case.version },
+      body: { note: '服务器手机端偶发编辑', version: sCaseDetail.json.case.version,
+        claims: ['支付服务费'], attributed_at: '', claim_items: [{ currency: 'EUR', amount: '100.01' }] },
     });
     assert.equal(patchServer.status, 200, JSON.stringify(patchServer.json));
     fs.writeFileSync(path.join(server.filesDir, '甲公司诉乙公司技术合同纠纷', '手机上传.txt'), 'mobile-upload-ok', 'utf8');
@@ -261,6 +268,9 @@ async function run() {
     const dCaseAfterPull = await desktop.req(`/api/cases/${caseId}`, { cookie: desktopCookie });
     assert.equal(dCaseAfterPull.status, 200, '热切换本地数据库后原会话应保持有效');
     assert.equal(dCaseAfterPull.json.case.note, '服务器手机端偶发编辑');
+    assert.deepEqual(dCaseAfterPull.json.case.claims.map(row => row.content), ['支付服务费']);
+    assert.deepEqual(dCaseAfterPull.json.case.claim_by_currency, { EUR: '10001' });
+    assert.equal(dCaseAfterPull.json.case.attributed_at, '');
     assert.equal(
       fs.readFileSync(path.join(caseDir, '手机上传.txt'), 'utf8'),
       'mobile-upload-ok',

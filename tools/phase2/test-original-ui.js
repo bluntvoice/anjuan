@@ -198,9 +198,13 @@ if (scope === 'all' || scope === 'w1') {
     assert.deepEqual(paths(requests), ['/auth/me', ...notificationRequests, '/case-options', '/cases']);
     if (notificationRequests.length) {
       const notify = readFileSync(new URL('../../public/js/notify.js', import.meta.url), 'utf8');
+      const styleCss = readFileSync(new URL('../../public/css/style.css', import.meta.url), 'utf8');
       assert(notify.includes("iconEl('bell')") && !notify.includes('🔔'));
+      assert(notify.includes('notify-head') && notify.includes('notify-meta') && notify.includes('notify-foot'));
+      assert(styleCss.includes('@media (max-width: 720px)') && styleCss.includes('.notify-wrap { position: static; }'));
       assert(icon('bell').includes('M18 8A6 6 0 0 0 6 8'));
       assert(document.querySelector('.notify-button svg.ic'));
+      assert(document.querySelector('.notify-dropdown .notify-head'));
     }
     notificationRequests = [];
     assert.equal(new URLSearchParams(requests.at(-1).query).get('q'), '合成');

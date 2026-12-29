@@ -13,13 +13,16 @@ export function mountNotifications(nav) {
   mounted = true;
   const badge = el('span', { class: 'notify-count', hidden: '' });
   const button = el('button', { class: 'iconbtn notify-button', type: 'button', title: '提醒', 'aria-label': '提醒', 'aria-expanded': 'false' }, iconEl('bell'), badge);
-  const state = el('p', { class: 'muted', role: 'status' });
+  const hint = el('p', { class: 'muted notify-hint' }, '软件关闭或电脑关机期间可能错过准时提醒。');
+  const state = el('p', { class: 'muted notify-status-note', role: 'status', hidden: '' });
   const list = el('div', { class: 'notify-list' }, el('span', { class: 'muted' }, '暂无提醒'));
-  const allRead = el('button', { class: 'btn ghost small', type: 'button' }, '全部标为已读');
-  const history = el('button', { class: 'btn ghost small', type: 'button' }, '加载较早通知');
+  const allRead = el('button', { class: 'btn ghost small notify-read-all', type: 'button' }, '全部标为已读');
+  const history = el('button', { class: 'btn ghost small notify-history', type: 'button' }, '加载较早通知');
   history.hidden = true;
-  const dropdown = el('div', { class: 'notify-dropdown', hidden: '' },
-    el('p', { class: 'muted' }, '软件关闭或电脑关机期间可能错过准时提醒。'), state, allRead, list, history);
+  const head = el('div', { class: 'notify-head' },
+    el('div', { class: 'notify-head-copy' }, hint, state),
+    allRead);
+  const dropdown = el('div', { class: 'notify-dropdown', hidden: '' }, head, list, history);
   const wrap = el('div', { class: 'notify-wrap' }, button, dropdown);
   nav.querySelector('.spacer')?.after(wrap);
 
@@ -27,6 +30,21 @@ export function mountNotifications(nav) {
   let refreshId = 0;
   let framePending = false;
   const showing = new Set();
+
+  function fitDropdown() {
+    if (!dropdown.style?.setProperty) return;
+    dropdown.style.setProperty('--notify-shift-x', '0px');
+    if (dropdown.hidden || typeof dropdown.getBoundingClientRect !== 'function') return;
+    const viewportWidth = typeof innerWidth === 'number' ? innerWidth : 0;
+    if (viewportWidth <= 720) return;
+    const rect = dropdown.getBoundingClientRect();
+    if (!rect || !rect.width) return;
+    const pad = 12;
+    let shift = 0;
+    if (rect.left < pad) shift = Math.ceil(pad - rect.left);
+    else if (rect.right > viewportWidth - pad) shift = -Math.ceil(rect.right - (viewportWidth - pad));
+    if (shift) dropdown.style.setProperty('--notify-shift-x', `${shift}px`);
+  }
 
   async function markShown() {
     if (dropdown.hidden || document.hidden) return;
@@ -50,21 +68,26 @@ export function mountNotifications(nav) {
     framePending = true;
     requestAnimationFrame(() => requestAnimationFrame(() => {
       framePending = false;
+      fitDropdown();
       markShown();
     }));
   }
 
   function render(row) {
-    const links = row.case_id ? el('a', { href: `/case.html?id=${row.case_id}` }, row.case_name || '打开案件') : null;
-    const read = row.read_at ? el('span', { class: 'muted' }, '已读') :
-      el('button', { class: 'btn ghost small', type: 'button', onclick: async () => {
+    const links = row.case_id ? el('a', { class: 'notify-case', href: `/case.html?id=${row.case_id}` }, row.case_name || '打开案件') : null;
+    const read = row.read_at ? el('span', { class: 'muted notify-read-done' }, '已读') :
+      el('button', { class: 'btn ghost small notify-read-btn', type: 'button', onclick: async () => {
         try { await api(`/notifications/${row.id}/read`, { method: 'POST' }); await refresh(); } catch { /* api reports errors */ }
       } }, '标为已读');
     return el('div', { class: 'notify-item', 'data-unshown': row.shown_at ? null : row.id },
-      el('strong', {}, row.title),
-      row.body && row.body !== row.title ? el('p', {}, row.body) : null,
-      el('div', {}, el('small', {}, showBeijingTime(row.planned_at), ' 北京时间'), links),
-      el('div', {}, el('span', { class: 'notify-status' }, statusLabel[row.status] || row.status), read));
+      el('strong', { class: 'notify-title' }, row.title),
+      row.body && row.body !== row.title ? el('p', { class: 'notify-body' }, row.body) : null,
+      el('div', { class: 'notify-meta' },
+        el('small', { class: 'notify-time' }, showBeijingTime(row.planned_at), ' 北京时间'),
+        links),
+      el('div', { class: 'notify-foot' },
+        el('span', { class: 'notify-status' }, statusLabel[row.status] || row.status),
+        read));
   }
 
   async function refresh() {
@@ -76,12 +99,16 @@ export function mountNotifications(nav) {
       badge.hidden = !info.unread;
       allRead.disabled = !info.unread;
       state.textContent = [info.enabled ? '' : '自动提醒已关闭', info.overdue ? `当前有 ${info.overdue} 项逾期待办或期限` : ''].filter(Boolean).join('。');
+      state.hidden = !state.textContent;
       if (dropdown.hidden) return;
       list.replaceChildren(...(rows.length ? rows.map(render) : [el('span', { class: 'muted' }, '暂无提醒')]));
       next = rows.length === 30 ? rows.at(-1).id : null;
       history.hidden = !next;
       afterPaint();
-    } catch { state.textContent = '暂时无法读取通知'; }
+    } catch {
+      state.textContent = '暂时无法读取通知';
+      state.hidden = false;
+    }
   }
 
   history.addEventListener('click', async () => {
@@ -104,9 +131,15 @@ export function mountNotifications(nav) {
   function setOpen(open) {
     dropdown.hidden = !open;
     button.setAttribute('aria-expanded', String(open));
-    if (open) refresh();
+    if (open) {
+      fitDropdown();
+      refresh();
+    } else if (dropdown.style?.setProperty) {
+      dropdown.style.setProperty('--notify-shift-x', '0px');
+    }
   }
   button.addEventListener('click', () => setOpen(dropdown.hidden));
+  window.addEventListener?.('resize', fitDropdown);
   document.addEventListener('click', event => { if (!wrap.contains(event.target)) setOpen(false); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') setOpen(false); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

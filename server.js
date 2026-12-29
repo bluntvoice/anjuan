@@ -27,6 +27,8 @@ import { resolveTrustProxy } from './src/lib/trust-proxy.js';
 import { resolveStartupConfig } from './src/lib/startup-config.js';
 import { createAccountReminderWorker } from './src/lib/account-reminder-worker.js';
 import { createDataTransferRouter } from './src/routes/data-transfer.js';
+import { createSyncService } from './src/lib/sync-service.js';
+import { createSyncProtocolRouter, createSyncAdminRouter, createSyncWriteTracker } from './src/routes/sync.js';
 import { createAccountRemindersRouter } from './src/routes/account-reminders.js';
 import { createReminderWorker } from './src/lib/reminder-worker.js';
 import { createRemindersRouter } from './src/routes/reminders.js';
@@ -75,10 +77,11 @@ app.get('/healthz', (req, res) => res.json({ ok: true }));
 
 const settingsRouter = createSettingsRouter();
 const dataTransfer = startupConfig.unsafeNoAuth ? null : createDataTransferRouter();
+const syncService = startupConfig.unsafeNoAuth ? null : createSyncService({ env: process.env, isRemoteServer: remote });
 const reminderWorker = (startupConfig.unsafeNoAuth ? createReminderWorker : createAccountReminderWorker)({
   pollSeconds: startupConfig.reminders.pollSeconds,
   catchupMinutes: startupConfig.reminders.catchupMinutes,
-  shouldScan: () => !dataTransfer?.active(),
+  shouldScan: () => !dataTransfer?.active() && !syncService?.isBusy(),
 });
 const imHub = createImHub({ env: process.env });
 registerChannel(createWecomChannel({ hub: imHub }));
@@ -86,6 +89,7 @@ const imRouter = createImRouter(imHub);
 const remindersRouter = startupConfig.unsafeNoAuth ? createRemindersRouter(reminderWorker) : createAccountRemindersRouter(reminderWorker);
 
 if (!remote) app.use(['/api', '/internal'], boundary);
+if (syncService) app.use('/api', createSyncWriteTracker(syncService), createSyncProtocolRouter(syncService));
 app.use('/api', authRouter, usersRouter);
 if (startupConfig.unsafeNoAuth) {
   app.use('/api', apiAuth,
@@ -96,7 +100,7 @@ if (startupConfig.unsafeNoAuth) {
   app.use('/api', apiAuth, (_req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
-  }, createCasesRouter(null, { phase2: true }), createFilesRouter({ phase2: true }), phase2Router, remindersRouter, dataTransfer.router, phase1BusinessGate);
+  }, createCasesRouter(null, { phase2: true }), createFilesRouter({ phase2: true }), phase2Router, remindersRouter, dataTransfer.router, createSyncAdminRouter(syncService), phase1BusinessGate);
 }
 app.use('/internal', internalAuth, internalRouter);
 app.use(pageAuth, express.static(path.join(__dirname, 'public')));
@@ -133,6 +137,7 @@ async function gracefulShutdown(signal) {
   try {
     await reminderWorker.stop();
     await dataTransfer?.stop();
+    await syncService?.stop();
   } catch (error) {
     console.error('reminder worker stop failed during shutdown:', error.message);
   }

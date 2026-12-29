@@ -45,6 +45,12 @@ const reads = {
   '/users': { users: [{ id: 'admin', username: 'admin', role_key: 'admin', display_name: '合成账号', active: true },
     { id: 'viewer', username: '合成只读', role_key: 'viewer', data_scope: 'scoped', scope_subsidiary: '甲公司', active: true }] },
   '/fx-settings': { enabled: false, fx: { enabled: false } },
+  '/sync/state': {
+    mode: 'desktop', busy: false,
+    desktop: { enabled: false, auto_sync: true, debounce_ms: 8000, server_url: '', has_token: false, token_preview: '', base_revision: 0, local_dirty: false, conflict: null, history: [] },
+    server: { revision: 0, initialized: false, tokens: [], history: [] },
+    archives: [],
+  },
   '/reminder-settings': { settings: {}, defaults: {} }, '/data-transfers': [],
 };
 
@@ -255,7 +261,7 @@ if (scope === 'all' || scope === 'w1') {
     } else assert(!form.listeners.has('submit'));
     assert(document.querySelector('.topnav [aria-label="退出登录"]'));
     const profile = await page('profile.html', 'profile', role);
-    const profilePaths = role === 'admin' ? ['/auth/me', '/fx-settings', '/reminder-settings', '/data-transfers'] : ['/auth/me'];
+    const profilePaths = role === 'admin' ? ['/auth/me', '/sync/state', '/fx-settings', '/reminder-settings', '/data-transfers'] : ['/auth/me'];
     assert.deepEqual(paths(profile), profilePaths);
     assert(text(id('account-role')).includes(role));
     assert.match(text(id('account-name')), /合成账号/);

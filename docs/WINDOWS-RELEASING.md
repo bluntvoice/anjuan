@@ -1,6 +1,6 @@
 # 案卷（anjuan）Windows 本地多人版构建、演练与发布准备手册
 
-> 本文档专用于 **案卷（anjuan）Windows x64 本地多人版**（当前版本：`1.0.0`，基于案齐 `v2.12.6` 固定基线独立演进）。上游案齐的 macOS / Docker / Android 发行流程见 [RELEASING.md](RELEASING.md)，本手册不改动上游发行线。
+> 本文档专用于 **案卷（anjuan）Windows x64 本地多人版**（当前版本：`1.1.0`，基于案齐 `v2.12.6` 固定基线独立演进）。上游案齐的 macOS / Docker / Android 发行流程见 [RELEASING.md](RELEASING.md)，本手册不改动上游发行线。
 
 ## 1. 产品元数据与构建边界
 
@@ -8,8 +8,8 @@
 |---|---|---|
 | 产品名称 | `案卷` | 见 [build/windows.json](../build/windows.json) |
 | Windows `appId` | `local.anjuan.windows` | 独立于上游 macOS `asia.fdonglawyer.anjian` |
-| 可执行文件名 | `anjuan.exe` | 安装包：`anjuan-1.0.0-x64-setup.exe` |
-| 版本号 | `1.0.0` | 以根 [package.json](../package.json) 与 [package-lock.json](../package-lock.json) 为唯一事实源 |
+| 可执行文件名 | `anjuan.exe` | 安装包：`anjuan-1.1.0-x64-setup.exe` |
+| 版本号 | `1.1.0` | 以根 [package.json](../package.json) 与 [package-lock.json](../package-lock.json) 为唯一事实源 |
 | 安装策略 | 当前用户级 NSIS（`perMachine: false`、`allowElevation: false`） | 默认不提权、安装后不自动拉起、卸载保留用户数据（`deleteAppDataOnUninstall: false`） |
 | 自动更新 | Windows 禁用上游自动更新（`build/windows.json` 中 `publish: null`；`electron/main.js` 仅在 `darwin` 挂载 `updater.js`） | 不联系上游 `zj-ai-lab/anqi` |
 | 代码签名 | **未签名（`signExecutable: false`）** | SHA-256 仅证明文件完整性，不构成 Authenticode 发布者签名 |
@@ -72,18 +72,18 @@ node tools/phase5/build-release-candidate.cjs --out D:\CodexData\AnJuan-delivery
 
 产出目录 `<out>\candidate\` 包含 6 份互链文件：
 
-1. `anjuan-1.0.0-x64-setup.exe` — Windows x64 NSIS 用户级安装程序
-2. `anjuan-1.0.0-x64-setup.exe.sha256` — 安装包 SHA-256 校验文件
-3. `anjuan-1.0.0-src.zip` — 同一提交/源码状态对应的 AGPL-3.0 源码归档（不含 `.git` 与 `node_modules`）
-4. `anjuan-1.0.0-src.zip.sha256` — 源码归档 SHA-256 校验文件
+1. `anjuan-1.1.0-x64-setup.exe` — Windows x64 NSIS 用户级安装程序
+2. `anjuan-1.1.0-x64-setup.exe.sha256` — 安装包 SHA-256 校验文件
+3. `anjuan-1.1.0-src.zip` — 同一提交/源码状态对应的 AGPL-3.0 源码归档（不含 `.git` 与 `node_modules`）
+4. `anjuan-1.1.0-src.zip.sha256` — 源码归档 SHA-256 校验文件
 5. `build-manifest.json` — `tools/windows/build.cjs` 生成的逐文件构建与安装清单摘要
 6. `release-candidate-manifest.json` — 候选包、源码包、许可证文件、锁文件与安装清单的双向 SHA-256 索引
 
 校验命令示例：
 
 ```powershell
-Get-FileHash -Algorithm SHA256 anjuan-1.0.0-x64-setup.exe, anjuan-1.0.0-src.zip
-Get-Content anjuan-1.0.0-x64-setup.exe.sha256, anjuan-1.0.0-src.zip.sha256
+Get-FileHash -Algorithm SHA256 anjuan-1.1.0-x64-setup.exe, anjuan-1.1.0-src.zip
+Get-Content anjuan-1.1.0-x64-setup.exe.sha256, anjuan-1.1.0-src.zip.sha256
 ```
 
 ## 5. GitHub Actions 发布演练
@@ -101,7 +101,7 @@ gh workflow run anjuan-windows-release-dryrun.yml --ref feat/phase5-release-prep
 
 以下项目不能由 CLI / 无头测试替代，须在目标 Windows 11 x64 普通用户账户下使用**虚构案件数据**完成人工确认：
 
-- [ ] **全新安装**：运行 `anjuan-1.0.0-x64-setup.exe`，确认不弹 UAC 提权、安装完成后不自动拉起、安装目录与数据目录分离。
+- [ ] **全新安装**：运行 `anjuan-1.1.0-x64-setup.exe`，确认不弹 UAC 提权、安装完成后不自动拉起、安装目录与数据目录分离。
 - [ ] **首次初始化与多账号切换**：冷启动应用，选独立数据目录并初始化首位管理员；新建编辑/只读账号，核对三角色首页、案件、日历、精简律师费/诉讼费、文件预览下载与只读拦截。
 - [ ] **提醒与统一备份恢复**：配置提醒规则、确认通知中心展示与独立已读；管理员通过 GUI 执行统一备份并恢复至全新目录，切换数据目录重启后核对案件、费用、附件及旧会话清零。
 - [ ] **覆盖升级与卸载保护**：用新/同版安装器覆盖安装，核对数据目录与附件完好；运行中尝试卸载被 `InstallGuard` 拒绝；正常退出后卸载，确认数据目录保留且无残留 `anjuan.exe` / 后端进程。

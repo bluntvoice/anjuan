@@ -83,8 +83,58 @@ export async function mountNav({ localOnly = false } = {}) {
   document.body.prepend(nav);
   initHamburger(hamburger, dropdown);
   initSkinSwitcher(nav);
-  if (user) mountNotifications(nav);
+  if (user) {
+    mountNotifications(nav);
+    mountSyncIndicator(nav, user);
+  }
   return user;
+}
+
+function mountSyncIndicator(nav, user) {
+  if (user.role_key !== 'admin') return;
+  let active = false;
+  try { active = localStorage.getItem('anjuan-sync-active') === '1'; } catch { active = false; }
+  if (!active) return;
+
+  const badge = el('a', {
+    class: 'nav-sync-badge',
+    href: '/profile.html#sync-panel',
+    title: '双向数据同步状态',
+  }, el('span', { class: 'nav-sync-dot', 'aria-hidden': 'true' }), el('span', { class: 'nav-sync-text' }, '同步'));
+  const identityEl = nav.querySelector('#nav-identity');
+  if (identityEl) nav.insertBefore(badge, identityEl);
+  else nav.append(badge);
+
+  async function refreshBadge() {
+    try {
+      const state = await api('/sync/state');
+      const d = state?.desktop || {};
+      if (state?.mode !== 'desktop' || !d.enabled) {
+        try { localStorage.setItem('anjuan-sync-active', '0'); } catch { /* ignore */ }
+        badge.remove();
+        return;
+      }
+      badge.className = 'nav-sync-badge';
+      const labelEl = badge.querySelector('.nav-sync-text');
+      if (d.conflict) {
+        badge.classList.add('is-conflict');
+        if (labelEl) labelEl.textContent = '同步冲突';
+      } else if (state.busy) {
+        badge.classList.add('is-busy');
+        if (labelEl) labelEl.textContent = '同步中';
+      } else if (d.last_error) {
+        badge.classList.add('is-warn');
+        if (labelEl) labelEl.textContent = '同步异常';
+      } else if (d.local_dirty) {
+        badge.classList.add('is-warn');
+        if (labelEl) labelEl.textContent = '待同步';
+      } else {
+        badge.classList.add('is-ok');
+        if (labelEl) labelEl.textContent = d.base_revision > 0 ? `已同步 #${d.base_revision}` : '已启用同步';
+      }
+    } catch { /* ignore transient errors */ }
+  }
+  refreshBadge();
 }
 
 // 移动端汉堡菜单：展开/收起 + 外点关闭 + Escape 关闭 + 点链接自收

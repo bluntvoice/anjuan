@@ -1,6 +1,7 @@
 import { api, el } from './api.js';
 import { showBeijingTime } from './notify.js';
 import { CURRENCIES } from './currency.js';
+import { syncPanel } from './sync-panel.js';
 
 const timeFields = [
   ['remind_hearing_eve_time', '开庭前一天'],
@@ -271,5 +272,5 @@ function fxPanel() {
 }
 
 export function mountProfileOperations(target) {
-  target.replaceChildren(fxPanel(), settingsPanel(), transferPanel());
+  target.replaceChildren(syncPanel(), fxPanel(), settingsPanel(), transferPanel());
 }

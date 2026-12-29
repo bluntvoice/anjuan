@@ -38,7 +38,7 @@ import java.net.URI
 import java.util.Locale
 
 /**
- * 案齐安卓壳：单 Activity + WebView，由使用者连接自己的案齐服务器。
+ * 案卷安卓壳：单 Activity + WebView，由使用者连接自己的案卷服务器。
  *
  * 登录态（`anjian_sess`，HttpOnly、30 天滚动）存在壳自己的 CookieManager 里；外部小组件
  * 可以显式启动本 Activity 并携带站内 URL，但只有与已配置服务器严格同源的地址才会加载。
@@ -141,7 +141,7 @@ class MainActivity : Activity() {
         if (serverDialog?.isShowing == true) return
 
         val input = EditText(this).apply {
-            hint = "https://anqi.example.com"
+            hint = "https://anjuan.example.com"
             setText(configuredOrigin?.url.orEmpty())
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(true)
@@ -160,7 +160,7 @@ class MainActivity : Activity() {
             addView(warning, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
         val builder = AlertDialog.Builder(this)
-            .setTitle(if (required) "连接案齐服务器" else "更换服务器")
+            .setTitle(if (required) "连接案卷服务器" else "更换服务器")
             .setMessage("请输入根地址，不要带账号密码、查询参数、片段或子路径。")
             .setView(body)
             .setPositiveButton("保存", null)
@@ -316,7 +316,7 @@ class MainActivity : Activity() {
             setPadding(dp(32), dp(32), dp(32), dp(32))
         }
         column.addView(TextView(this).apply {
-            text = "连不上案齐"
+            text = "连不上案卷"
             setTextColor(Color.parseColor(TEXT))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
             gravity = Gravity.CENTER

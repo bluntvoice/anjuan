@@ -84,7 +84,7 @@ assert.equal(db.prepare("SELECT outcome FROM im_inbound WHERE msgid='other-user'
 // unsupported media receives upload guidance
 mock.pushMessage({ msgid: 'image-only', chattype: 'single', userid: 'zhangsan_test', msgtype: 'image' });
 assert.ok(await waitFor(() => db.prepare("SELECT outcome FROM im_inbound WHERE msgid='image-only'").get()?.outcome === 'unsupported'));
-assert.ok(mock.receivedBy('aibot_respond_msg').some((frame) => JSON.stringify(frame).includes('图片和文件请在案齐网页里上传')));
+assert.ok(mock.receivedBy('aibot_respond_msg').some((frame) => JSON.stringify(frame).includes('图片和文件请在案卷网页里上传')));
 const dump = JSON.stringify(db.prepare('SELECT * FROM im_inbound').all());
 assert.ok(!dump.includes('不处理') && !dump.includes('zhangsan_test'));
 const old = new Date(Date.now() - 8 * 24 * 3600_000).toISOString();

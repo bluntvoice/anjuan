@@ -18,7 +18,7 @@
 > **项目来源与致谢**：**案卷（AnJuan）** fork 自开源项目 [**案齐 ANQI**](https://github.com/zj-ai-lab/anqi)（GNU AGPL-3.0-only）。本项目在「案齐」优秀的案件管理与期限引擎基础之上，围绕**企业法务团队**的日常办案、多组织协同与管理层汇报场景做了持续重构与适配。在此谨向「案齐」原作者**方律师**致以诚挚感谢！
 
 > [!WARNING]
-> **免责声明**：案卷是企业案件与期限管理工具，不构成法律意见、法律检索服务或专业执业替代。内置法定 DDL 规则与可选官方参考汇率仅供办案与管理统计参考，正式使用与对外汇报前请由法务或执业律师结合现行法律、法院通知与企业财务口径独立核验。详见 [LEGAL-NOTICE.md](LEGAL-NOTICE.md)。
+> **免责声明**：案卷是企业案件与期限管理工具，不构成法律意见、法律检索服务或专业执业替代。内置法定 DDL 规则与可选官方参考汇率仅供办案与管理统计参考，正式使用与对外汇报前请由法务或执业律师结合现行法律、法院通知与企业财务口径独立核验。
 
 ---
 
@@ -143,7 +143,6 @@ DB_PATH=./local-data/anjian.db ANJIAN_FILES_ROOT=./local-data/files node server.
 - [产品需求文档（PRD）](docs/PRD.md)
 - [服务器部署与手机端访问手册](docs/SERVER-DEPLOYMENT.md)
 - [Windows 构建与发布手册](docs/WINDOWS-RELEASING.md)
-- [法律与使用声明](LEGAL-NOTICE.md)
 - [开源致谢与第三方许可证清单](ACKNOWLEDGEMENTS.md)
 
 ---

@@ -12,9 +12,9 @@ body:
   - type: input
     id: version
     attributes:
-      label: 案齐版本
-      description: 请填写 Release、镜像 tag 或 commit。
-      placeholder: v2.x.x
+      label: 案卷版本
+      description: 请填写 Release 版本号、镜像 tag 或 commit。
+      placeholder: v1.1.0
     validations:
       required: true
 
@@ -23,7 +23,8 @@ body:
     attributes:
       label: 运行方式
       options:
-        - Docker
+        - Windows 桌面版
+        - Docker / Linux 服务器
         - Node.js 源码
         - macOS 桌面版
         - Android WebView
@@ -36,7 +37,7 @@ body:
     attributes:
       label: 运行环境
       description: 操作系统、CPU 架构、浏览器；不要填写公网或内网地址。
-      placeholder: macOS 15 / arm64 / Safari 18
+      placeholder: Windows 11 / x64 / Edge 130（或 Ubuntu 22.04 / Chrome）
     validations:
       required: true
 

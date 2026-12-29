@@ -13,11 +13,11 @@
 | 安装策略 | 当前用户级 NSIS（`perMachine: false`、`allowElevation: false`） | 默认不提权、安装后不自动拉起、卸载保留用户数据（`deleteAppDataOnUninstall: false`） |
 | 自动更新 | Windows 禁用上游自动更新（`build/windows.json` 中 `publish: null`；`electron/main.js` 仅在 `darwin` 挂载 `updater.js`） | 不联系上游 `zj-ai-lab/anqi` |
 | 代码签名 | **未签名（`signExecutable: false`）** | SHA-256 仅证明文件完整性，不构成 Authenticode 发布者签名 |
-| 开源许可证 | `AGPL-3.0-only` | 安装包与源码归档均须随附 `LICENSE`、`LICENSES/*`、`ACKNOWLEDGEMENTS.md`、`LEGAL-NOTICE.md` |
+| 开源许可证 | `AGPL-3.0-only` | 安装包与源码归档均须随附 `LICENSE`、`LICENSES/*`、`ACKNOWLEDGEMENTS.md` |
 
 ### 锁定依赖基线（Phase 5 同步更新）
 
-在保持 `package.json` 版本 `2.12.6` 及上游数据库 `user_version = 32`（本地迁移 `001`–`005`）不变的前提下，已完成上游依赖与同大版本安全补丁同步：
+历史基线注：早期 Phase 5 曾基于上游 `2.12.6`（`user_version = 32`）与本地迁移 `001`–`005` 完成下述上游依赖与同大版本安全补丁锁定；当前已演进至 `1.1.0`，仍保持上游数据库 `user_version = 32`，本地迁移已扩展至 `001`–`011`：
 
 - `express`: `5.3.0`（同步上游 PR #56）
 - `minimatch`（dev）: `11.0.23`（同步上游 PR #58 及后续补丁）
@@ -50,7 +50,7 @@ node tools/phase5/check-release-readiness.js
 核验项包括：
 - `package.json`、`package-lock.json`、已装依赖、`allowScripts` 与 `preview-mode.cjs` 锁定版本完全一致；
 - `build/windows.json` 保持用户级 NSIS、保留数据目录、`publish: null`、排除敏感文件（`.env*`、`*.db`、`*.key`、`approval.json`、`preview-seal.json`、`src/agent/runtime`）；
-- `LICENSE`、`LICENSES/*`、`ACKNOWLEDGEMENTS.md`、`LEGAL-NOTICE.md` 齐备；
+- `LICENSE`、`LICENSES/*`、`ACKNOWLEDGEMENTS.md` 齐备；
 - 新增 Windows 发布演练 workflow（`.github/workflows/anjuan-windows-release-dryrun.yml`）权限仅限 `contents: read`、无 `pull_request_target`、无正式发布步骤、不指向 `zj-ai-lab/anqi`；
 - Git 追踪文件不含任何 `.env` 实文件、数据库、私钥或运行态临时文件。
 

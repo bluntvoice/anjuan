@@ -15,7 +15,7 @@ function build() {
   const lines = [];
   const urgent = d.red.length + d.hearings.filter((h) => h.is_today).length;
   const head = urgent > 0 ? '📥' : '🟢';
-  lines.push(`${head} **案齐日报 · ${d.date}**（在办 ${d.counts.active_cases}｜待办 ${d.counts.open_tasks}｜收件箱 ${d.counts.inbox_pending}）`);
+  lines.push(`${head} **案卷日报 · ${d.date}**（在办 ${d.counts.active_cases}｜待办 ${d.counts.open_tasks}｜收件箱 ${d.counts.inbox_pending}）`);
 
   if (d.red.length) {
     lines.push('**🔴 临期/逾期（≤3日）**');
@@ -56,7 +56,7 @@ async function main() {
   try {
     text = build();
   } catch (e) {
-    text = `🔴 **案齐日报生成失败**：${e.message}`;
+    text = `🔴 **案卷日报生成失败**：${e.message}`;
     console.error(text);
     await post(text).catch(() => {});
     process.exit(1);

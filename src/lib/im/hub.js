@@ -115,7 +115,7 @@ export function createImHub({ db = defaultDb, env = process.env, transportFactor
     if (!current || message.chattype !== 'single' || message.userid !== current.userid) { counters.ignored += 1; return; }
     if (!['text', 'voice', 'mixed', 'image', 'file', 'video'].includes(message.msgtype)) return;
     if (['image', 'file', 'video'].includes(message.msgtype) || (message.msgtype === 'mixed' && !message.text)) {
-      counters.unsupported += 1; await reply(message, '企业微信仅支持案件提醒推送。图片和文件请在案齐网页里上传。');
+      counters.unsupported += 1; await reply(message, '企业微信仅支持案件提醒推送。图片和文件请在案卷网页里上传。');
       db.prepare('UPDATE im_inbound SET outcome=? WHERE provider=? AND msgid=?').run('unsupported', 'wecom', message.msgid); return;
     }
     const result = await reply(message, '当前版本未内置 AI 助理，企业微信仅支持案件提醒推送。');

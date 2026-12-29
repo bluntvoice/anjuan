@@ -68,7 +68,7 @@ for (const [label, result, expected] of [
   db.prepare('UPDATE reminders SET case_id=? WHERE id=?').run(caseId, id);
   const worker = createReminderWorker({ db, now: () => NOW, channels: [channel] }); await worker.tick();
   assert.equal(db.prepare('SELECT status FROM reminder_deliveries WHERE reminder_id=?').get(id).status, 'failed');
-  assert.match(hub.calls[0], /⏰ 案齐提醒/); assert.match(hub.calls[0], /提醒正文/); assert.match(hub.calls[0], /北京时间|08:00|16:00|当天/);
+  assert.match(hub.calls[0], /⏰ 案卷提醒/); assert.match(hub.calls[0], /提醒正文/); assert.match(hub.calls[0], /北京时间|08:00|16:00|当天/);
   assert.ok(!hub.calls[0].includes('13900000000'));
   db.close();
 }

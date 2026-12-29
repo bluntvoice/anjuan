@@ -1,5 +1,8 @@
 # 发版手册（RELEASING）
 
+> [!NOTE]
+> **适用范围说明**：本文件保留自上游「案齐 ANQI」，仅描述上游 `zj-ai-lab/anqi` 的 macOS / Docker / Android 发行线历史流程。现行「案卷（AnJuan）」的 Windows 本地多人版发布门禁与服务器自托管部署，请分别参阅 [WINDOWS-RELEASING.md](WINDOWS-RELEASING.md) 与 [SERVER-DEPLOYMENT.md](SERVER-DEPLOYMENT.md)。
+
 > **这是公开发行的唯一权威流程。** 本文件只描述 `zj-ai-lab/anqi` 的 GitHub Releases、GHCR 与 Android 发行；任何维护者私有部署、镜像同步或下载镜像操作都不属于公开发版流程，也不得写入本文件。
 
 ## 0. 三条发行线
@@ -47,7 +50,7 @@ npm run dist
 - 新 migration 有带存量 fixture 的独立测试，并已接入 `tools/check.sh`。
 - 前端变更已在 `pro`、`paper`、`jade` 三种皮肤、桌面宽度和 390px 窄屏下目测；拖拽必须使用真实输入事件验收。
 - 仓库中不含 `.env`、数据库、案件夹、日志、真实当事人信息、签名材料或发布密钥。
-- `LEGAL-NOTICE.md` 中仍待确认的法律事项已经由有权决定的人处理；未确认时不得把草稿状态误写成最终法律结论。
+- （上游历史项）原上游 `LEGAL-NOTICE.md` 核准条目仅适用于上游发行线；案卷已将免责声明整合至 [README.md](../README.md) 并移除该文件。
 
 先运行手动演练，验证本次代码在 GitHub 托管 runner 上能够完整构建：
 

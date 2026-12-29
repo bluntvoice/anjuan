@@ -51,7 +51,7 @@ body:
     id: current_behavior
     attributes:
       label: 当前规则或当前结果
-      description: 写明案齐当前显示或计算出的规则、日期或行为；如知道 rule id 可一并注明。
+      description: 写明案卷当前显示或计算出的规则、日期或行为；如知道 rule id 可一并注明。
       placeholder: 当前从……起算，得到虚构日期 2026-01-20。
     validations:
       required: true

@@ -18,7 +18,7 @@
 | [@wecom/aibot-node-sdk](https://github.com/WecomTeam/aibot-node-sdk) 1.0.7 | 企业微信智能机器人长连接 | npm 包声明 MIT，上游未附许可证全文 |
 | [Basecoat CSS](https://github.com/hunvreus/basecoat) 1.5.2 | 无构建静态前端基础 UI 组件层（预编译样式随 `public/css/vendor/` 离线分发） | MIT（含 Tailwind CSS v4 预编译层，许可证见 [`LICENSES/BASECOAT-MIT.txt`](LICENSES/BASECOAT-MIT.txt)） |
 
-安装依赖时还会取得上述项目的传递依赖。它们不因案齐采用 AGPL-3.0-only 而改变各自许可证。
+安装依赖时还会取得上述项目的传递依赖。它们不因案卷采用 AGPL-3.0-only 而改变各自许可证。
 
 ## 字体
 
@@ -37,7 +37,7 @@
 
 ## 项目图标
 
-「案卷」当前使用的竖式双叠案卷袋极简几何图标为本项目原创矢量资产（[`build/anjuan-icon.svg`](build/anjuan-icon.svg)），与上游「案齐 ANQI」原项目图标（历史上位于 [`garden-gpt-image-2/image/anjian-icon-source-20260731.png`](garden-gpt-image-2/image/anjian-icon-source-20260731.png)）明确区分。
+「案卷」当前使用的竖式双叠案卷袋极简几何图标为本项目原创矢量资产（[`build/anjuan-icon.svg`](build/anjuan-icon.svg)），与上游「案齐 ANQI」原项目图标明确区分。
 
 项目源代码许可证不当然授予上游或本项目名称与图标的商标权。派生项目可以在满足许可证与适用法律的前提下说明其来源，但不应使用容易让人误认为官方发行版的名称、图标或呈现方式。
 

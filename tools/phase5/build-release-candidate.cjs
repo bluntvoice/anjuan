@@ -79,7 +79,6 @@ const requiredLicenses = [
   'LICENSES/OFL-1.1.txt',
   'LICENSES/UNPDF-MIT.txt',
   'ACKNOWLEDGEMENTS.md',
-  'LEGAL-NOTICE.md',
 ];
 const licenseHashes = {};
 for (const rel of requiredLicenses) {

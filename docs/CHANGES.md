@@ -1,5 +1,8 @@
 # 案齐 ANQI · 变更史
 
+> [!NOTE]
+> **历史基线归档**：本文件记录上游「案齐 ANQI」（至 `v2.12.6`）的历史变更脉络并保留用于开源溯源。「案卷（AnJuan）」自 `v1.0.0` 起的版本更新日志请查阅 [README.md](../README.md) 与 [HANDOFF.md](HANDOFF.md)。
+
 > 本文件记录公开产品、数据模型与设计决策的演进。当前可运行版本以 `package.json.version` 为唯一事实源；标为「未发布」的条目描述工作树中的下一版准备，不代表已有 tag、Release、镜像或任何实例升级。
 >
 > 私有部署坐标、生产数据计数、备份路径、CI run 编号和逐机上线记录不属于公开 changelog，已从本文件移除。公开发行流程见 [RELEASING.md](RELEASING.md)。

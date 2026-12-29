@@ -1,5 +1,8 @@
 # AI 助理 sidecar · 交付门禁证据台账
 
+> [!NOTE]
+> **历史归档说明**：本文为上游「案齐 ANQI」时期关于内置 AI 助理（DSH sidecar）的交付门禁历史记录，仅作溯源归档保留。现行「案卷（AnJuan）」已移除内置 DSH 助理并坚持默认离线架构，当前产品范围见 [PRD.md](PRD.md)。
+
 > 本文对应设计稿 `anqi-spike-dsh/spikes/dsh-agent/docs/mainline-plan.md` §6 的十条交付门禁，并在 2.12.0 新增企业微信入站第十二条，
 > 逐条登记**证据在哪个文件的哪一段**，以及这条证据的强度属于哪一档。
 >

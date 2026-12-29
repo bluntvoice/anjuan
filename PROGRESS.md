@@ -1,5 +1,8 @@
 # PROGRESS
 
+> [!NOTE]
+> **历史归档说明**：本文件为上游「案齐 ANQI」开发阶段的工作会话进度归档记录，保留用于历史溯源。当前「案卷（AnJuan）」的分支进度与跨会话交接记录请查阅 [docs/HANDOFF.md](docs/HANDOFF.md)。
+
 ## AI 助理图片输入工作会话 1/3 — 2026-09-01
 - 基线：公开仓 `feat/agent-image` 从斜杠命令合入提交 `6f7090b` 建立；Node `v22.23.0` 全检 `[63/63]`、skipped=0、`ALL GREEN ✅`。
 - 目标：视觉模型显示贴图入口，最多 2 张、单张 8MiB、PNG/JPEG/WebP/GIF；非视觉模型不显示且服务端二次拒绝。

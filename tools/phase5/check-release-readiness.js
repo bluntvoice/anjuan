@@ -57,7 +57,7 @@ assert.equal(winBuild.nsis?.perMachine, false);
 assert.equal(winBuild.nsis?.allowElevation, false);
 assert.equal(winBuild.nsis?.deleteAppDataOnUninstall, false);
 assert.equal(winBuild.nsis?.runAfterFinish, false);
-for (const requiredFile of ['LICENSE', 'LICENSES/**', 'ACKNOWLEDGEMENTS.md', 'LEGAL-NOTICE.md', 'package.json', 'package-lock.json']) {
+for (const requiredFile of ['LICENSE', 'LICENSES/**', 'ACKNOWLEDGEMENTS.md', 'package.json', 'package-lock.json']) {
   assert(winBuild.files.includes(requiredFile), 'build/windows.json missing required file entry: ' + requiredFile);
 }
 for (const requiredExclusion of [
@@ -80,7 +80,6 @@ const requiredLicenseFiles = [
   'LICENSES/OFL-1.1.txt',
   'LICENSES/UNPDF-MIT.txt',
   'ACKNOWLEDGEMENTS.md',
-  'LEGAL-NOTICE.md',
 ];
 for (const rel of requiredLicenseFiles) {
   const full = path.join(root, rel);

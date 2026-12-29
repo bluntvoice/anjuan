@@ -17,7 +17,6 @@
     "LICENSE",
     "LICENSES/**",
     "ACKNOWLEDGEMENTS.md",
-    "LEGAL-NOTICE.md",
     "package.json",
     "package-lock.json",
     "!**/.env*",

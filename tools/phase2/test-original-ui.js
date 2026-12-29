@@ -28,8 +28,8 @@ const options = { case_field_options: { subsidiary: ['甲公司'], department: [
 const reads = {
   '/notifications': [], '/notifications/status': { enabled: true, unread: 0, overdue: 0 },
   '/case-options': options,
-  '/cases': [{ ...caseRow, claim_items: sampleAmounts }, { ...caseRow, claim_items: sampleAmounts.slice(0, 1), id: 9, name: '合成案件乙', status: 'closed' }],
-  '/cases/8': { case: { ...caseRow, claim_items: sampleAmounts }, stages: options.procedures.一审, condition_warnings: [],
+  '/cases': [{ ...caseRow, claim_items: sampleAmounts, exposure_items: sampleAmounts }, { ...caseRow, claim_items: sampleAmounts.slice(0, 1), id: 9, name: '合成案件乙', status: 'closed' }],
+  '/cases/8': { case: { ...caseRow, claim_items: sampleAmounts, award_items: sampleAmounts, settled_items: sampleAmounts.slice(0, 1), exposure_items: sampleAmounts }, stages: options.procedures.一审, condition_warnings: [],
     events: [{ id: 27, type: 'hearing', occurred_on: now, note: '合成开庭' }],
     deadlines: [deadline], tasks: [task], worklog: [{ id: 31, worked_on: now, content: '合成日志' }],
     attachments: [{ id: 18, entity: 'event', entity_id: 27, rel_path: '证据整理/材料.txt' }],
@@ -208,9 +208,9 @@ if (scope === 'all' || scope === 'w1') {
     assert.equal(id('new-case').hidden, role === 'viewer');
     assert.deepEqual(document.querySelectorAll('.case-card').map(card => card.getAttribute('href')),
       ['/case.html?id=8', '/case.html?id=9']);
-    assert.deepEqual(document.querySelectorAll('.case-card-amount .meta').map(text), ['标的额', '标的额']);
+    assert.deepEqual(document.querySelectorAll('.case-card-amount .meta').map(text), ['标的额', '风险敞口', '标的额']);
     assert.deepEqual(document.querySelectorAll('.case-card .claim-summary').map(n => n.textContent),
-      [numbered, 'CNY ¥10,000.00 · 本金']);
+      [numbered, numbered, 'CNY ¥10,000.00 · 本金']);
     const links = document.querySelectorAll('.topnav .links a').map(node => node.getAttribute('href'));
     assert.deepEqual(links, ['/', '/cases.html', '/calendar.html', '/overview.html', '/profile.html', '/about.html']);
     for (const closed of ['/fees.html', '/contacts.html', '/stats.html', '/share-repairs.html']) assert(!links.includes(closed));
@@ -274,7 +274,24 @@ if (scope === 'all' || scope === 'w1') {
       const firstCurrency = form.querySelector('.claim-amount-row select');
       firstCurrency.value = 'USD';
       await firstCurrency.emit('change');
-      assert(form.querySelectorAll('[data-case-currency-tag]').every(tag => text(tag) === 'USD $'));
+      assert.equal(form.querySelectorAll('[data-case-currency-tag]').length, 0);
+      const blocks = form.querySelectorAll('.intake-fold-panel .claim-block');
+      assert.deepEqual(blocks.map(b => b.getAttribute('data-amount-kind')), ['award', 'settled', 'exposure']);
+      for (const block of blocks) {
+        assert.equal(block.querySelector('select').options.length, 12);
+        assert.equal(block.querySelector('select').value, 'USD');
+        block.querySelector('.claim-money').value = '10000.01';
+        block.querySelector('.claim-label').value = '本金';
+        assert(block.querySelector('[data-add-amount] svg.ic'));
+        await block.querySelector('[data-add-amount]').emit('click');
+        const added = block.querySelectorAll('.claim-amount-row')[1];
+        assert(added.querySelector('.claim-remove svg.ic'));
+        assert.equal(added.querySelector('select').value, 'USD');
+        added.querySelector('select').value = 'EUR';
+        added.querySelector('.claim-money').value = '0.02';
+        await added.querySelector('.claim-money').emit('input');
+        assert.equal(text(block.querySelector('.claim-subtotal')), '小计 USD $10,000.01 + EUR €0.02');
+      }
       form.querySelector('.claim-money').value = '0.10';
       await form.querySelector('[data-add-amount]').emit('click');
       const second = form.querySelectorAll('.claim-money')[1];
@@ -292,6 +309,11 @@ if (scope === 'all' || scope === 'w1') {
       assert.deepEqual(body.claims, ['合成请求']);
       assert.equal(body.attributed_at, '2025-02-01');
       assert.equal(body.currency, 'USD');
+      for (const kind of ['award', 'settled', 'exposure']) {
+        assert.deepEqual(body[kind + '_items'], [{ currency: 'USD', amount: '10000.01', label: '本金' },
+          { currency: 'EUR', amount: '0.02', label: '' }]);
+        assert(!(kind + '_amount' in body));
+      }
       assert.deepEqual(body.claim_items, [{ currency: 'USD', amount: '0.10', label: '' }, { currency: 'CNY', amount: '0.20', label: '' }]);
       assert.equal(body.name, '合成新案件');
       assert.equal(body.stage, '审查');
@@ -433,7 +455,8 @@ if (scope === 'all' || scope === 'w2') {
     notificationRequests = [];
     for (const element of document.querySelectorAll('[data-case-write]')) assert.equal(element.hidden, role === 'viewer');
     assert.equal(id('case-source-info').hidden, role === 'viewer');
-    assert.equal(id('case-attribution').querySelector('.claim-summary').textContent, numbered);
+    assert.deepEqual(id('case-attribution').querySelectorAll('.claim-summary').map(n => n.textContent),
+      [numbered, numbered, 'CNY ¥10,000.00 · 本金', numbered]);
     assert.equal(id('case-claims-edit').hidden, role === 'viewer');
     assert.equal(Boolean(id('adjust-attribution')), role !== 'viewer');
     assert.match(text(id('case-attribution')), /默认按建档日/);
@@ -498,6 +521,25 @@ if (scope === 'all' || scope === 'w2') {
     assert.match(text(id('case-attribution')), /甲公司.*法务部.*张法务.*李律师/);
     if (role !== 'viewer') {
       await assertIntakeFolds(edit, 'edit');
+      const settlement = edit.querySelector('[data-amount-kind="settled"]');
+      await settlement.querySelector('.claim-remove').emit('click');
+      await edit.emit('submit', { submitter: edit.querySelector('button[type="submit"]') });
+      assert.deepEqual(JSON.parse(requests.at(-1).body), { settled_items: [], version: 7 });
+      await settlement.querySelector('[data-add-amount]').emit('click');
+      settlement.querySelector('.claim-money').value = '10000.00';
+      settlement.querySelector('.claim-label').value = '本金';
+      const primary = edit.querySelector('[data-amount-kind="claim"] select');
+      primary.value = 'EUR';
+      await primary.emit('change');
+      assert.equal(settlement.querySelector('select').value, 'EUR');
+      assert.deepEqual(edit.querySelectorAll('[data-amount-kind="award"] select').map(n => n.value), ['CNY', 'USD']);
+      await edit.emit('submit', { submitter: edit.querySelector('button[type="submit"]') });
+      const changedCurrency = JSON.parse(requests.at(-1).body);
+      assert.deepEqual(Object.keys(changedCurrency).sort(), ['claim_items', 'currency', 'version']);
+      assert.equal(changedCurrency.currency, 'EUR');
+      primary.value = 'CNY';
+      await primary.emit('change');
+      assert.equal(settlement.querySelector('select').value, 'CNY');
       edit.elements.name.value = '合成冲突草稿';
       await edit.emit('submit', { submitter: edit.querySelector('button[type="submit"]') });
       assert.deepEqual(JSON.parse(requests.at(-1).body), { name: '合成冲突草稿', version: 7 });
@@ -793,8 +835,10 @@ if (scope === 'all') {
     deadlines_due_total: 0, deadlines_on_time: 0, deadlines_overdue: 0, timeline: [] }));
   const fx = { enabled: true, ready: true, rates: { USD: { num: '7', den: '1' } } };
   const opened = [];
+  const downloads = [];
   renderOverview({ cases, today: now, year: now.slice(0, 4), filters: {}, fx }, overviewModel(), {
     open: id => opened.push(id),
+    download: (format, filters) => downloads.push([format, { ...filters }]),
   });
   const [first, second] = document.querySelectorAll('.ov-click-bar');
   const preview = document.querySelector('.ov-claim-preview');
@@ -818,6 +862,13 @@ if (scope === 'all') {
   await second.emit('click');
   assert(preview.hidden);
   assert.deepEqual(opened, [cases[0].id]);
+  const search = document.querySelector('.ov-filter-top input');
+  search.value = cases[0].name;
+  search.oninput();
+  const excel = document.querySelectorAll('button').find(node => text(node) === '导出 Excel (XLSX)');
+  assert(excel);
+  await excel.emit('click');
+  assert.deepEqual(downloads, [['xlsx', { q: cases[0].name }]]);
 
   globalThis.document = loadDocument(new URL('../../public/overview.html', import.meta.url));
   const mixed = { ...cases[1], claim_by_currency: { CNY: '10000', USD: '5000' } };

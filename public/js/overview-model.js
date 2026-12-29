@@ -47,8 +47,14 @@ export function overviewModel() {
     if (key === 'currency') return currencyMeta(value || 'CNY').optionLabel;
     return String(value ?? '');
   }
-  const claimBucket = c => c.claim_by_currency ?? (c.claim_amount_fen == null ? {} : { [c.currency || 'CNY']: String(c.claim_amount_fen) });
-  const caseCodes = c => [...new Set([c.currency || 'CNY', ...Object.keys(claimBucket(c))])];
+  const amountKeys = ['claim_amount_fen', 'award_amount_fen', 'settled_amount_fen', 'exposure_amount_fen'];
+  function amountBucket(c, key) {
+    const bucket = c[key.replace(/_amount_fen$/, '_by_currency')];
+    if (bucket && Object.keys(bucket).length) return bucket;
+    return c[key] == null || c[key] === '' ? {} : { [c.currency || 'CNY']: String(c[key]) };
+  }
+  const claimBucket = c => amountBucket(c, 'claim_amount_fen');
+  const caseCodes = c => [...new Set([c.currency || 'CNY', ...amountKeys.flatMap(key => Object.keys(amountBucket(c, key)))])];
   const opened = c => c.attributed_at || c.accepted_at || c.created_at.slice(0, 10);
   const closed = c => c.status === 'closed' ? c.closed_on : '';
   const years = c => [opened(c), closed(c)].filter(Boolean).map(s => s.slice(0, 4));
@@ -126,17 +132,6 @@ export function overviewModel() {
   }
   function aggregate(rows, year, fx = null) {
     const sum = (items, field) => String(items.reduce((n, c) => n + BigInt(c[field] ?? 0), 0n));
-    const sumByCurrency = (items, field) => {
-      const map = new Map();
-      for (const c of items) {
-        if (c[field] == null || c[field] === '') continue;
-        const val = BigInt(c[field]);
-        if (val <= 0n) continue;
-        const code = c.currency || 'CNY';
-        map.set(code, (map.get(code) ?? 0n) + val);
-      }
-      return serializeBucket(map);
-    };
     const mergeMaps = (items, mapField, fallbackField) => {
       const map = new Map();
       for (const c of items) {
@@ -156,37 +151,41 @@ export function overviewModel() {
       }
       return serializeBucket(map);
     };
-    function claimTotals(items, onlyCode) {
+    function amountTotals(items, key, onlyCode) {
       const totals = new Map();
       for (const c of items) {
-        for (const [code, fen] of Object.entries(claimBucket(c))) {
+        for (const [code, fen] of Object.entries(amountBucket(c, key))) {
           if (!onlyCode || code === onlyCode) totals.set(code, (totals.get(code) ?? 0n) + BigInt(fen));
         }
       }
       return Object.fromEntries(sortCodes(totals.keys()).map(code => [code, String(totals.get(code))]));
     }
     // 跨币种没有可直接相加的原币总数。旧标量只在单一币种时提供。
-    const singleClaim = bucket => Object.keys(bucket).length > 1 ? null : Object.values(bucket)[0] ?? '0';
+    const singleAmount = bucket => Object.keys(bucket).length > 1 ? null : Object.values(bucket)[0] ?? '0';
     const active = rows.filter(c => c.status === 'active');
     const finished = rows.filter(c => c.status === 'closed');
     const count = field => rows.reduce((n, c) => n + c[field], 0);
     const due = count('deadlines_due_total'), timely = count('deadlines_on_time');
     const caseCurrencies = sortCodes(new Set(rows.flatMap(caseCodes)));
+    const claimTotals = (items, code) => amountTotals(items, 'claim_amount_fen', code);
     const allClaims = claimTotals(rows);
     const activeClaims = claimTotals(active);
+    const awards = amountTotals(rows, 'award_amount_fen');
+    const settled = amountTotals(rows, 'settled_amount_fen');
+    const exposures = amountTotals(rows, 'exposure_amount_fen');
     const summary = {
       total_cases: rows.length, active_cases: active.length, closed_cases: finished.length,
       shelved_cases: rows.length - active.length - finished.length,
       major_risk_cases: rows.filter(c => c.risk_level === 'major').length,
       important_risk_cases: rows.filter(c => c.risk_level === 'important').length,
-      total_claim_fen: singleClaim(allClaims), active_claim_fen: singleClaim(activeClaims), total_award_fen: sum(rows, 'award_amount_fen'),
-      total_settled_fen: sum(rows, 'settled_amount_fen'), total_exposure_fen: sum(rows, 'exposure_amount_fen'),
+      total_claim_fen: singleAmount(allClaims), active_claim_fen: singleAmount(activeClaims), total_award_fen: singleAmount(awards),
+      total_settled_fen: singleAmount(settled), total_exposure_fen: singleAmount(exposures),
       currencies_present: caseCurrencies,
       claim_by_currency: allClaims,
       active_claim_by_currency: activeClaims,
-      award_by_currency: sumByCurrency(rows, 'award_amount_fen'),
-      settled_by_currency: sumByCurrency(rows, 'settled_amount_fen'),
-      exposure_by_currency: sumByCurrency(rows, 'exposure_amount_fen'),
+      award_by_currency: awards,
+      settled_by_currency: settled,
+      exposure_by_currency: exposures,
       deadlines_due_total: due, deadlines_on_time: timely, deadlines_overdue: due - timely,
       deadline_compliance_rate: due ? Math.round(timely * 10000 / due) / 100 : null,
     };
@@ -249,7 +248,7 @@ export function overviewModel() {
           value, total: cases.length, count: cases.length,
           active: cases.filter(c => c.status === 'active').length,
           closed: cases.filter(c => c.status === 'closed').length,
-          claim_fen: singleClaim(claimByCcy), fee_fen: sum(cases, 'lawyer_fee_payable_fen'), expense_fen: sum(cases, 'expense_total_fen'),
+          claim_fen: singleAmount(claimByCcy), fee_fen: sum(cases, 'lawyer_fee_payable_fen'), expense_fen: sum(cases, 'expense_total_fen'),
           claim_by_currency: claimByCcy,
           fee_by_currency: feeByCcy,
           expense_by_currency: expByCcy,
@@ -264,7 +263,7 @@ export function overviewModel() {
     const distribution = (field, labels) => Object.entries(labels).map(([key, label]) => {
       const cases = rows.filter(c => c[field] === key);
       const claimByCcy = claimTotals(cases);
-      return { key, label, count: cases.length, claim_fen: singleClaim(claimByCcy), claim_by_currency: claimByCcy,
+      return { key, label, count: cases.length, claim_fen: singleAmount(claimByCcy), claim_by_currency: claimByCcy,
         ...(fx?.enabled && fx.rates ? { claim_cny: convertBucketToCny(claimByCcy, fx) } : {}) };
     });
     const monthly_trend = Array.from({ length: 12 }, (_, i) => {
@@ -272,7 +271,7 @@ export function overviewModel() {
       const incoming = rows.filter(c => opened(c).startsWith(month));
       const claimByCcy = claimTotals(incoming);
       return { month, opened: incoming.length, closed: finished.filter(c => closed(c).startsWith(month)).length,
-        claim_fen: singleClaim(claimByCcy), claim_by_currency: claimByCcy,
+        claim_fen: singleAmount(claimByCcy), claim_by_currency: claimByCcy,
         ...(fx?.enabled && fx.rates ? { claim_cny: convertBucketToCny(claimByCcy, fx) } : {}) };
     });
     return { summary, charts: {
@@ -283,5 +282,5 @@ export function overviewModel() {
       by_inhouse_lead: groups('inhouse_lead'), by_law_firm: groups('law_firm'), monthly_trend,
     } };
   }
-  return { dimensions, columns, claimBucket, caseCodes, currencies, currencyMeta, currencySymbol, sortCodes, convertFenToCny, convertBucketToCny, yuan, display, matches, years, aggregate };
+  return { dimensions, columns, amountBucket, claimBucket, caseCodes, currencies, currencyMeta, currencySymbol, sortCodes, convertFenToCny, convertBucketToCny, yuan, display, matches, years, aggregate };
 }

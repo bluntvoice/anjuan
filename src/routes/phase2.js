@@ -11,6 +11,7 @@ import { upsertContactRecord } from './contacts.js';
 import { createFactRecord, updateFactRecord } from './legalrag.js';
 import { caseOverview, overviewCsv } from '../lib/case-overview.js';
 import { overviewHtml } from '../lib/overview-export-html.js';
+import { overviewXlsx } from '../lib/overview-export-xlsx.js';
 import { buildOverviewFxPayload, readFxState, setFxEnabled, syncOfficialFxRates } from '../lib/fx-rates.js';
 import * as board from '../lib/fact-chronology.js';
 import { chronologyHtml, chronologyCsp } from '../lib/fact-chronology-export.js';
@@ -57,7 +58,7 @@ r.post('/fx-rates/refresh', caseRead, handled(async (req, res) => {
   res.json({ enabled: true, fx, refreshed: synced.fresh });
 }));
 
-for (const format of ['', 'html', 'csv']) {
+for (const format of ['', 'html', 'csv', 'xlsx']) {
   r.get('/case-overview' + (format ? '/export.' + format : ''), caseRead, handled(async (req, res) => {
     const layout = format === 'html' && req.query.layout !== undefined ? req.query.layout : 'auto';
     if (format === 'html' && (typeof layout !== 'string' || !['auto', 'desktop', 'mobile'].includes(layout))) {
@@ -76,6 +77,9 @@ for (const format of ['', 'html', 'csv']) {
     if (!format) return res.json(data);
     const suffix = format === 'html' && layout === 'mobile' ? '-mobile' : '';
     res.attachment('anjuan-' + data.today + suffix + '.' + format);
+    if (format === 'xlsx') {
+      return res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet').send(overviewXlsx(data));
+    }
     res.type(format === 'html' ? 'text/html' : 'text/csv');
     res.send(format === 'html' ? overviewHtml(data, { layout }) : overviewCsv(data));
   }));

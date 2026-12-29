@@ -46,7 +46,7 @@ function migrationAndPolicy() {
   assert(!db.pragma('table_info(users)').some(col => col.name === 'data_scope'));
   assert(!db.prepare("SELECT 1 FROM sqlite_master WHERE name='case_field_options'").get());
   assert(!db.prepare('SELECT 1 FROM local_schema_migrations WHERE id=?').get(migration));
-  assert.deepEqual(runLocalMigrations(db), [migration, '007_enterprise_p0_p1.sql', '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql']);
+  assert.deepEqual(runLocalMigrations(db), [migration, '007_enterprise_p0_p1.sql', '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   const legacy = db.prepare('SELECT * FROM cases').get();

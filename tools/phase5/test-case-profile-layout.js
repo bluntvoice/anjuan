@@ -22,6 +22,9 @@ async function setup() {
   const { cookie } = await post('login', user);
   const created = await post('cases', {
     name: '甲公司诉乙公司技术服务合同纠纷', subsidiary: '华东分公司', department: '法务部',
+    award_items: [{ currency: 'USD', amount: '1500.01' }, { currency: 'CNY', amount: '200' }],
+    settled_items: [{ currency: 'EUR', amount: '10' }, { currency: 'USD', amount: '2' }],
+    exposure_items: [{ currency: 'JPY', amount: '300' }, { currency: 'CNY', amount: '50' }],
     risk_level: 'important', claims, claim_items: [
       { currency: 'CNY', amount: '10000.00', label: '本金' }, { currency: 'USD', amount: '10000' },
     ],
@@ -75,11 +78,30 @@ async function measure(page, name, width, skin) {
         topDelta: Math.max(...rows.map((row, i) => Math.abs(rect(row.querySelector('.claim-remove')).top - boxes[i].top))),
       };
     }
+    const finance = all('.intake-fold-panel .claim-block').map(block => {
+      const rows = [...block.querySelectorAll('.claim-amount-row')];
+      const heading = block.querySelector('.claim-heading');
+      const title = rect(heading.querySelector('strong')), add = rect(heading.querySelector('button'));
+      const panel = block.parentElement;
+      const style = getComputedStyle(panel);
+      const width = panel.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      return {
+        count: rows.length, full: Math.abs(width - rect(block).width) <= 1,
+        aligned: title.right <= add.left && title.bottom > add.top && title.top < add.bottom &&
+          ['select', '.claim-money', '.claim-label', '.claim-remove'].every(selector =>
+            spread(rows.map(row => rect(row.querySelector(selector)).left)) <= 0.5),
+        separated: rows.every(row => {
+          const boxes = [...row.children].map(rect);
+          return boxes.every((a, i) => boxes.slice(i + 1).every(b =>
+            a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top));
+        }),
+      };
+    });
     const foot = document.querySelector('.claim-editor-foot');
     const actions = all('.claim-editor-actions button').map(rect);
     const filters = all('#case-filters input, #case-filters select, #chip-untyped').map(rect);
     return {
-      skin: document.documentElement.dataset.skin, overflow, editors,
+      skin: document.documentElement.dataset.skin, overflow, editors, finance,
       ...(foot && { rightDelta: Math.abs(rect(foot).right - actions[1].right), actionsTopDelta: spread(actions.map(b => b.top)),
         gap: actions[1].left - actions[0].right }),
       ...(filters.length && { filterHeight: filters[0].height, filterRows: new Set(filters.map(b => b.top)).size, filterHeightDelta: spread(filters.map(b => b.height)) }),
@@ -98,7 +120,10 @@ async function measure(page, name, width, skin) {
     assert.equal(editor.count, claims.length);
     assert(editor.delta <= 0.5 && editor.topDelta <= 0.5);
   }
-  if (name === 'case' || name === 'new') assert.deepEqual(metrics.rowHeights, [width <= 720 ? 44 : 36]);
+  if (name === 'case' || name === 'new') {
+    assert.deepEqual(metrics.rowHeights, [width <= 720 ? 44 : 36]);
+    assert.deepEqual(metrics.finance, Array(3).fill({ count: 2, full: true, aligned: true, separated: true }));
+  }
   if (name === 'case') {
     assert(metrics.editors['edit-form'] && metrics.editors['case-claims']);
     assert(metrics.rightDelta <= 0.5 && metrics.actionsTopDelta <= 0.5 && metrics.gap === 8);
@@ -243,6 +268,14 @@ async function run() {
   await check('cases');
   await page.click('#new-case');
   for (let i = 1; i < claims.length; i++) await page.click('[data-add-claim]');
+  await page.click('[aria-controls="nc-fold-finance"]');
+  for (const block of await page.locator('#nc-fold-finance .claim-block').all()) {
+    await block.locator('.claim-money').fill('1000.01');
+    await block.locator('[data-add-amount]').click();
+    await block.locator('select').last().selectOption('USD');
+    await block.locator('.claim-money').last().fill('15');
+    assert.equal(await block.locator('output').textContent(), '小计 CNY ¥1,000.01 + USD $15.00');
+  }
   await check('new');
   for (const value of ['jade', 'auto']) {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
@@ -258,6 +291,7 @@ async function run() {
   await checkSkins(page, 'case');
   await page.click('.case-info-adjunct summary');
   await page.click('#case-claims-edit');
+  await page.click('[aria-controls="edit-fold-finance"]');
   await check('case');
   await page.goto('/profile.html');
   await page.click('#profile-security-toggle');

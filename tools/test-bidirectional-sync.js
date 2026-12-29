@@ -144,6 +144,9 @@ async function run() {
         note: '桌面初始备注',
         attributed_at: '2025-03-15',
         claims: ['支付服务费', '支付违约金'],
+        award_items: [{ currency: 'USD', amount: '12.34' }, { currency: 'EUR', amount: '0.01' }],
+        settled_items: [{ currency: 'USD', amount: '2' }],
+        exposure_items: [{ currency: 'JPY', amount: '0', label: '预估' }],
         claim_items: [{ currency: 'CNY', amount: '1000', label: '服务费' }, { currency: 'USD', amount: '0.01' }],
       },
     });
@@ -186,6 +189,9 @@ async function run() {
     assert.equal(serverCases.json[0].note, '桌面初始备注');
     assert.deepEqual(serverCases.json[0].claims, createdCase.json.claims);
     assert.deepEqual(serverCases.json[0].claim_items, createdCase.json.claim_items);
+    for (const key of ['award_items', 'settled_items', 'exposure_items']) {
+      assert.deepEqual(serverCases.json[0][key], createdCase.json[key]);
+    }
     assert.equal(serverCases.json[0].attributed_at, '2025-03-15');
     assert.equal(
       fs.readFileSync(path.join(server.filesDir, '甲公司诉乙公司技术合同纠纷', '证据A.txt'), 'utf8'),
@@ -254,6 +260,8 @@ async function run() {
       method: 'PATCH',
       cookie: serverCookie,
       body: { note: '服务器手机端偶发编辑', version: sCaseDetail.json.case.version,
+        settled_items: [{ currency: 'CNY', amount: '19' }, { currency: 'EUR', amount: '0.01' }],
+        exposure_items: [],
         claims: ['支付服务费'], attributed_at: '', claim_items: [{ currency: 'EUR', amount: '100.01' }] },
     });
     assert.equal(patchServer.status, 200, JSON.stringify(patchServer.json));
@@ -270,6 +278,10 @@ async function run() {
     assert.equal(dCaseAfterPull.json.case.note, '服务器手机端偶发编辑');
     assert.deepEqual(dCaseAfterPull.json.case.claims.map(row => row.content), ['支付服务费']);
     assert.deepEqual(dCaseAfterPull.json.case.claim_by_currency, { EUR: '10001' });
+    assert.deepEqual(dCaseAfterPull.json.case.award_items, createdCase.json.award_items);
+    assert.deepEqual(dCaseAfterPull.json.case.settled_by_currency, { CNY: '1900', EUR: '1' });
+    assert.equal(dCaseAfterPull.json.case.settled_amount_fen, 1);
+    assert.deepEqual(dCaseAfterPull.json.case.exposure_items, []);
     assert.equal(dCaseAfterPull.json.case.attributed_at, '');
     assert.equal(
       fs.readFileSync(path.join(caseDir, '手机上传.txt'), 'utf8'),

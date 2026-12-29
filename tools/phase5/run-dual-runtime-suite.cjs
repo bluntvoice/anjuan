@@ -21,6 +21,7 @@ const suite = [
   'tools/test-provenance.js',
   'tools/phase5/test-fact-chronology.js',
   'tools/phase5/test-claims-multi-amount-attribution.js',
+  'tools/phase5/test-overview-xlsx.js',
   'tools/test-password-hash.js',
   'tools/test-startup-config.js',
   'tools/test-window-policy.js',

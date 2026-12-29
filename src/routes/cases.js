@@ -164,8 +164,9 @@ r.get('/cases', ...read, readHandler((req, res) => {
     }
     if (req.query.currency) {
       if (!isValidCurrency(req.query.currency)) return res.status(400).json({ error: '币种无效' });
-      cond.push('(c.currency=? OR EXISTS (SELECT 1 FROM case_claim_amounts a WHERE a.case_id=c.id AND a.currency=?))');
-      args.push(req.query.currency, req.query.currency);
+      cond.push(`(c.currency=? OR EXISTS (SELECT 1 FROM case_claim_amounts a WHERE a.case_id=c.id AND a.currency=?)
+        OR EXISTS (SELECT 1 FROM case_amount_items f WHERE f.case_id=c.id AND f.currency=?))`);
+      args.push(req.query.currency, req.query.currency, req.query.currency);
     }
     for (const key of attributionFields) {
       if (req.query[key] === undefined) continue;

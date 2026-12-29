@@ -37,8 +37,8 @@ export function caseMetrics(db, user, input, self) {
   for (const key of metrics) {
     if (!Object.hasOwn(input, key)) continue;
     const v = input[key];
-    if (key === 'claim_amount' && 'claim_items' in input) continue;
     if (money.includes(key)) {
+      if (Object.hasOwn(input, key.replace(/_amount$/, '_items'))) continue;
       let fen = null;
       if (v !== null && v !== '') {
         if (typeof v !== 'string' || v.length > 18) invalid('请填写非负金额，最多两位小数');

@@ -1777,23 +1777,6 @@ main.identity {
   outline: none;
   box-shadow: none !important;
 }
-.f-label-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-.money-ccy-tag {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  border: 1px solid var(--line);
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--muted);
-  line-height: 1.35;
-}
 .fx-rate-fold {
   margin-top: 12px;
   padding-top: 10px;
@@ -2171,6 +2154,7 @@ main.identity {
   background: var(--surface-2);
 }
 .claim-block { margin-top: 14px; container-type: inline-size; }
+.intake-fold-panel > .claim-block { grid-column: 1 / -1; min-width: 0; margin-top: 0; }
 #case-claims .claim-content { margin: 14px var(--panel-pad); }
 .claim-heading {
   display: flex;

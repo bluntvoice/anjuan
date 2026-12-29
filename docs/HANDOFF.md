@@ -40,14 +40,15 @@ D:\CodexData\AnJuan/
 │   └── windows-installer.nsh            # 安装守护与安装后 SHChangeNotify 刷新图标缓存
 ├── src/
 │   ├── migrations/001..032              # 上游固定迁移（只读不可修改）
-│   ├── local-migrations/001..010        # 001..009 保持原样，010 新增诉讼请求、多笔标的与归属日期
+│   ├── local-migrations/001..011        # 001..010 保持原样，011 新增三类原币资金明细
 │   ├── middleware/auth.js               # 鉴权与 pageAuth businessPages 白名单
 │   ├── routes/phase2.js                 # 企业模式核心业务路由（含案件看板与统计总览）
 │   ├── lib/provenance/                  # 纯 Node 原文照录、删减风险预警与冲突判定库
 │   ├── lib/fact-chronology.js           # 案件看板后端投影、材料/来源/裁决服务
 │   ├── lib/fact-chronology-export.js    # 案件看板单文件离线 HTML 导出（默认脱敏）
 │   ├── lib/case-overview.js             # 统计总览聚合计算
-│   └── lib/overview-export-html.js      # 统计总览单文件离线 HTML 导出
+│   ├── lib/overview-export-html.js      # 统计总览单文件离线 HTML 导出
+│   └── lib/overview-export-xlsx.js      # 原生 Excel 案件台账与汇总统计
 ├── public/
 │   ├── case.html · cases.html · index.html · calendar.html · overview.html
 │   ├── case-board.html                  # V8 案件看板独立全宽页（时间线/矩阵/经过/待审）
@@ -72,6 +73,7 @@ D:\CodexData\AnJuan/
 ### 分项诉讼请求、多笔标的和统计归属时间（工作树）
 
 - 本地迁移 `010` 保持 `user_version = 32`，存量非空标的按原币回填为首笔。案件接口的 `claims` 与 `claim_items` 按数组整体替换，省略则保留，旧接口显式提交 `claim_amount` 仍会改为单笔或清空。
+- 本地迁移 `011_case_finance_multi_currency.sql` 将裁判或调解、回款或赔付、风险敞口的非空旧值按原币回填至 `case_amount_items`，保留零元。接口按类替换 `award_items`、`settled_items`、`exposure_items`，数组优先，旧标量只读写主币种合计。显式写旧标量会替换该类全部明细，空值清空。只改主币种时，原本仅含旧主币种的明细跟随变更，独立外币和混合明细保留原币。统计、离线 HTML、XLSX 和兼容 CSV 共用原币分组。
 - 案件的 `claim_amount_fen` 仅代表主币种合计。统计标的使用 `claim_by_currency`，含多个币种的汇总不提供混合标量。手动归属字段为 `attributed_at`，清空恢复默认口径。
 - 双运行时套件已纳入 `tools/phase5/test-claims-multi-amount-attribution.js`。另跑 `tools/phase5/test-multi-currency.js`、`tools/phase2/test-original-ui.js` 及 `tools/test-bidirectional-sync.js`。安装和覆盖升级待另行验收。
 
@@ -112,6 +114,7 @@ D:\CodexData\AnJuan/
   - 新建/编辑案件采用紧凑「币种前缀 + 标的额」组合输入，裁判/调解额、已回款/赔付、风险敞口自动同步案件主币种标签；
   - 律师费与诉讼费/保全费等其他案件费用默认继承案件主币种，同时支持逐笔覆盖为其他币种，合计区按原币分币种展示；
   - **统计总览与离线导出全面适配多币种**：新增币种筛选器与「币种分布」点击联动胶囊；默认关闭联网时按原币分币种汇总（人民币优先，绝不跨币种相加）；
+  - **统计总览导出 Excel（工作树变更）**：工具栏调用 `GET /api/case-overview/export.xlsx`，按权限与筛选生成「案件台账」「汇总统计」。台账保留原币与逐项诉请，汇总仅读取本地汇率快照。`export.csv` 保留兼容。专项回归 `tools/phase5/test-overview-xlsx.js` 已纳入双运行时套件。
   - **可选官方汇率联网换算（默认关闭）**：管理员可在「用户中心」开启，开启后每日首次打开统计总览或手动点击「刷新汇率」时，自动向中国人民银行授权中国外汇交易中心（10 种外币中间价）与中国银行外汇牌价（越南盾折算价）只读拉取并本地缓存；以 `BigInt` 有理数精确折合人民币汇总展示顶部 KPI 与图表，下方案件台账保留原币，底部 `口径说明` 动态更新汇率日期与来源，离线 HTML 导出内嵌快照零外联。
 
 ### 下一阶段待规划

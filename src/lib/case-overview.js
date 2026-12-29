@@ -108,12 +108,13 @@ export function overviewCsv(data) {
     expense_unpaid_fen: 'expense_unpaid_by_currency',
   };
   const formatCell = (c, key) => {
-    if (key === 'claim_amount_fen') {
-      const bucket = model.claimBucket(c);
+    if (key.endsWith('_amount_fen')) {
+      const bucket = model.amountBucket(c, key);
       const codes = model.sortCodes(Object.keys(bucket));
-      if (codes.length > 1 || (codes.length && codes[0] !== c.currency)) {
+      if (codes.length > 1 || (codes.length && codes[0] !== (c.currency || 'CNY'))) {
         return codes.map(code => code + ' ' + model.yuan(bucket[code])).join(' + ');
       }
+      return codes.length ? model.yuan(bucket[codes[0]]) : '';
     }
     const bk = bucketKey[key];
     if (bk && c[bk]) {

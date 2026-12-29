@@ -72,7 +72,7 @@
               <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
               <label class="f">负责人<input name="inhouse_lead" list="opt-inhouse_lead" placeholder="可选"></label>
             </div>
-            <section class="claim-block" aria-label="诉讼标的额">
+            <section class="claim-block" data-amount-kind="claim" aria-label="诉讼标的额">
               <div class="claim-heading"><strong>诉讼标的额</strong><button type="button" class="btn small" data-add-amount>添加标的额</button></div>
               <div data-amount-rows></div>
               <output class="claim-subtotal" aria-live="polite"></output>
@@ -106,9 +106,21 @@
               <label class="f">关联前序或母案<input name="parent_case_id" inputmode="numeric" pattern="[1-9][0-9]*" list="parent-options" placeholder="输入编号或选择案件"></label>
             </div>
             <div class="intake-fold-panel" id="edit-fold-finance" hidden>
-              <label class="f"><span class="f-label-row">裁判或调解金额<span class="money-ccy-tag" data-case-currency-tag>CNY ¥</span></span><input name="award_amount" inputmode="decimal"></label>
-              <label class="f"><span class="f-label-row">已回款或已赔付<span class="money-ccy-tag" data-case-currency-tag>CNY ¥</span></span><input name="settled_amount" inputmode="decimal"></label>
-              <label class="f"><span class="f-label-row">风险敞口<span class="money-ccy-tag" data-case-currency-tag>CNY ¥</span></span><input name="exposure_amount" inputmode="decimal"></label>
+              <section class="claim-block" data-amount-kind="award" aria-label="裁判或调解金额">
+                <div class="claim-heading"><strong>裁判或调解金额</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
+                <div data-amount-rows></div>
+                <output class="claim-subtotal" aria-live="polite"></output>
+              </section>
+              <section class="claim-block" data-amount-kind="settled" aria-label="已回款或已赔付">
+                <div class="claim-heading"><strong>已回款或已赔付</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
+                <div data-amount-rows></div>
+                <output class="claim-subtotal" aria-live="polite"></output>
+              </section>
+              <section class="claim-block" data-amount-kind="exposure" aria-label="风险敞口">
+                <div class="claim-heading"><strong>风险敞口</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
+                <div data-amount-rows></div>
+                <output class="claim-subtotal" aria-live="polite"></output>
+              </section>
               <label class="f">收案日<input type="date" name="accepted_at"></label>
               <label class="f">诉讼时效起算日<input type="date" name="sol_starts_on"></label>
               <label class="f">结案日期<input name="closed_on" type="date"></label>

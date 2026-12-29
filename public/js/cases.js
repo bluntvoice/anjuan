@@ -12,7 +12,6 @@ import { mountCriminalFields } from './criminal-fields.js';
 
 import { caseType, typeClass, typeOrder, procedureLabel, proceduresForCaseType } from './case-types.js';
 import { amountSummary, bindCaseClaims } from './case-claims.js';
-import { currencySymbol, DEFAULT_CURRENCY } from './currency.js';
 const user = await mountNav();
 const canWrite = mayWriteCases(user);
 const options = await api('/case-options');
@@ -144,16 +143,16 @@ function caseCard(c) {
   const sp = STATUS_PILL[c.status];
   const stale = c.status === 'active' && c.stage_days > 30;
   const amounts = amountSummary(c);
-  const sym = currencySymbol(c.currency);
-  const ccyTag = c.currency && c.currency !== DEFAULT_CURRENCY ? c.currency + ' ' : '';
+  const exposure = amountSummary(c, 'exposure');
   const typePill = el('span', { class: 'pill case-type ' + typeClass(c) + (caseType(c) === '未分类' ? ' case-type-untyped' : '') }, caseType(c));
   const card = el('a', { class: 'case-card', href: `/case.html?id=${c.id}` },
     el('span', { class: 'case-card-head' }, el('span', { class: 'cname' }, c.name),
       el('span', { class: 'case-card-badges' }, typePill, riskBadge(c))),
     amounts ? el('span', { class: 'case-card-amount' }, el('span', { class: 'meta' }, '标的额'),
       el('span', { class: 'claim-summary' }, amounts)) : null,
-    el('span', { class: 'cmeta' }, [c.exposure_amount && '敞口 ' + ccyTag + sym + c.exposure_amount,
-      c.closed_on, c.close_method].filter(Boolean).join(' · ')),
+    exposure ? el('span', { class: 'case-card-amount' }, el('span', { class: 'meta' }, '风险敞口'),
+      el('span', { class: 'claim-summary' }, exposure)) : null,
+    el('span', { class: 'cmeta' }, [c.closed_on, c.close_method].filter(Boolean).join(' · ')),
     el('span', { class: 'cmeta' },
       c.case_no ? el('span', { class: 'case' }, c.case_no) : el('span', {}, '案号待补'),
       c.court ? el('span', {}, c.court) : null,

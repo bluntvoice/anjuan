@@ -1,7 +1,7 @@
 import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeFolds, riskBadge } from './case-attribution.js';
 import { procedureLabel, proceduresForCaseType } from './case-types.js';
 import { amountSummary, bindCaseClaims, claimEditor } from './case-claims.js';
-import { currencyOptionLabel, currencySymbol, DEFAULT_CURRENCY } from './currency.js';
+import { currencyOptionLabel, DEFAULT_CURRENCY } from './currency.js';
 import { mountCriminalFields } from './criminal-fields.js';
 // 案件详情。DOM 契约见 case.html —— 改这里必须对着那里改。
 // 设计体系 v2「一个骨架 · 三种材质」：面板 .panel/.p-head/.p-foot、期限跑道（母题）、
@@ -168,8 +168,8 @@ const traceOrder = document.getElementById('trace-order');
 traceSearch.addEventListener('input', () => drawTimeline());
 traceOrder.addEventListener('change', () => drawTimeline());
 const actions = timelineEditor({ id, canWrite, meta, reload: load, bundle: () => bundle });
-const metricLabels = { award_amount: '裁判或调解金额', settled_amount: '已回款或已赔付',
-  exposure_amount: '风险敞口', closed_on: '结案日期', close_method: '结案方式', outcome_summary: '结果摘要' };
+const amountLabels = { claim: '诉讼标的额', award: '裁判或调解金额', settled: '已回款或已赔付', exposure: '风险敞口' };
+const metricLabels = { closed_on: '结案日期', close_method: '结案方式', outcome_summary: '结果摘要' };
 
 const daysTo = (dateStr, today = todayStr()) => Math.round((new Date(dateStr) - new Date(today)) / 86400000);
 
@@ -614,17 +614,18 @@ function render() {
   const strip = document.getElementById('case-attribution');
   showClaims(c);
   strip.append(attributionDate(c), riskBadge(c));
-  const amounts = amountSummary(c);
-  if (amounts) strip.append(el('div', { class: 'f claim-wide' }, el('span', { class: 'meta' }, '诉讼标的额'),
-    el('span', { class: 'claim-summary' }, amounts)));
+  for (const [kind, label] of Object.entries(amountLabels)) {
+    const amounts = amountSummary(c, kind);
+    if (amounts) strip.append(el('div', { class: 'f claim-wide' }, el('span', { class: 'meta' }, label),
+      el('span', { class: 'claim-summary' }, amounts)));
+  }
   const ccy = c.currency || DEFAULT_CURRENCY;
-  const sym = currencySymbol(ccy);
   if (ccy !== DEFAULT_CURRENCY) {
     strip.append(el('div', { class: 'f' }, el('span', { class: 'meta' }, '案件币种'), el('span', {}, currencyOptionLabel(ccy))));
   }
   for (const [key, label] of Object.entries(metricLabels)) {
     if (c[key]) strip.append(el('div', { class: 'f' }, el('span', { class: 'meta' }, label),
-      el('span', {}, (key.endsWith('_amount') ? sym : '') + c[key])));
+      el('span', {}, c[key])));
   }
   const related = bundle.related_cases;
   for (const other of [related?.parent, ...(related?.children || [])].filter(Boolean)) {

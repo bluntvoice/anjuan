@@ -58,12 +58,11 @@ function subtotal(items) {
     .map(c => c.code + ' ' + groupedAmount(formatMoneyFen(sums.get(c.code), c.code))).join(' + ');
 }
 
-export function bindCaseClaims(form) {
-  const claims = claimEditor(form.querySelector('[data-claim-rows]'), form.querySelector('[data-add-claim]'));
-  const rows = form.querySelector('[data-amount-rows]');
-  const add = form.querySelector('[data-add-amount]');
-  const summary = form.querySelector('.claim-subtotal');
-  let primary, initial;
+function amountEditor(block, getPrimary, setPrimary) {
+  const rows = block.querySelector('[data-amount-rows]');
+  const add = block.querySelector('[data-add-amount]');
+  const summary = block.querySelector('.claim-subtotal');
+  const title = block.getAttribute('aria-label');
   function readItems() {
     return [...rows.children].map(row => ({
       currency: row.querySelector('select').value,
@@ -75,25 +74,24 @@ export function bindCaseClaims(form) {
     const items = readItems();
     add.disabled = rows.children.length >= 100;
     summary.textContent = items.length > 1 ? subtotal(items) : '';
-    for (const tag of form.querySelectorAll('[data-case-currency-tag]')) tag.textContent = currencyShortLabel(primary);
   }
   function append(item = {}) {
-    const select = el('select', { 'aria-label': '标的额币种' },
+    const select = el('select', { 'aria-label': title + '币种' },
       CURRENCIES.map(c => el('option', { value: c.code, title: c.optionLabel }, c.shortLabel)));
-    select.value = item.currency || primary;
-    const amount = el('input', { class: 'claim-money', inputmode: 'decimal', 'aria-label': '标的金额', placeholder: '金额', oninput: refresh });
+    select.value = item.currency || getPrimary();
+    const amount = el('input', { class: 'claim-money', inputmode: 'decimal', 'aria-label': title + '数额', placeholder: '金额', oninput: refresh });
     amount.value = item.amount || '';
-    const label = el('input', { class: 'claim-label', 'aria-label': '标的名目', placeholder: '名目，如本金（可选）', oninput: refresh });
+    const label = el('input', { class: 'claim-label', 'aria-label': title + '名目', placeholder: '名目，如本金（可选）', oninput: refresh });
     label.value = item.label || '';
     const row = el('div', { class: 'claim-amount-row' }, select, amount, label,
-      removeButton('删除标的额', () => {
+      removeButton('删除' + title, () => {
         const first = row === rows.firstChild;
         row.remove();
-        if (first && rows.firstChild) primary = rows.querySelector('select').value;
+        if (first && rows.firstChild) setPrimary?.(rows.querySelector('select').value);
         refresh();
       }));
     select.addEventListener('change', () => {
-      if (row === rows.firstChild) primary = select.value;
+      if (row === rows.firstChild) setPrimary?.(select.value);
       refresh();
     });
     rows.append(row);
@@ -101,41 +99,81 @@ export function bindCaseClaims(form) {
   }
   add.prepend(iconEl('plus'));
   add.addEventListener('click', () => { append().focus(); refresh(); });
+  function fill(items, fallback) {
+    rows.replaceChildren();
+    if (items?.length) items.forEach(append);
+    else append({ amount: fallback });
+    refresh();
+  }
+  function updateDefault(old, currency, follow) {
+    for (const row of rows.children) {
+      const select = row.querySelector('select');
+      const empty = !row.querySelector('.claim-money').value && !row.querySelector('.claim-label').value;
+      if (select.value === old && (follow || empty)) {
+        select.value = currency;
+      }
+    }
+    refresh();
+  }
+  return { fill, read: readItems, updateDefault };
+}
+
+export function bindCaseClaims(form) {
+  const claims = claimEditor(form.querySelector('[data-claim-rows]'), form.querySelector('[data-add-claim]'));
+  const editors = {};
+  let primary, initial;
+  // 只换主币种时，服务端会同步原本全为旧主币种的资金明细。按该结果预览和比较，避免误提交其他数组。
+  function expected(key, currency) {
+    const value = initial[key];
+    if (key === 'claim_items' || !key.endsWith('_items') || !value.every(item => item.currency === initial.currency)) return value;
+    return value.map(item => ({ ...item, currency }));
+  }
+  function changePrimary(currency) {
+    for (const [kind, editor] of Object.entries(editors)) {
+      if (kind === 'claim') continue;
+      const key = kind + '_items';
+      const follow = initial[key].every(item => item.currency === initial.currency)
+        && JSON.stringify(editor.read()) === JSON.stringify(expected(key, primary));
+      editor.updateDefault(primary, currency, follow);
+    }
+    primary = currency;
+  }
+  for (const block of form.querySelectorAll('[data-amount-kind]')) {
+    const kind = block.getAttribute('data-amount-kind');
+    editors[kind] = amountEditor(block, () => primary, kind === 'claim' ? changePrimary : null);
+  }
   function read() {
-    const claim_items = readItems();
-    const currency = claim_items.length && !claim_items.some(i => i.currency === primary) ? claim_items[0].currency : primary;
-    return { claims: claims.read(), claim_items, currency };
+    const values = { claims: claims.read(), currency: primary };
+    for (const [kind, editor] of Object.entries(editors)) values[kind + '_items'] = editor.read();
+    const items = values.claim_items;
+    if (items.length && !items.some(item => item.currency === primary)) values.currency = items[0].currency;
+    return values;
   }
   function fill(c = {}) {
     primary = c.currency || DEFAULT_CURRENCY;
     claims.fill(c.claims || []);
-    rows.replaceChildren();
-    if (c.claim_items?.length) c.claim_items.forEach(append);
-    else append({ amount: c.claim_amount });
-    refresh();
+    for (const [kind, editor] of Object.entries(editors)) editor.fill(c[kind + '_items'], c[kind + '_amount']);
     initial = read();
   }
   function changes() {
     const values = read();
     const patch = {};
-    for (const key of ['claims', 'claim_items', 'currency']) {
-      if (JSON.stringify(values[key]) !== JSON.stringify(initial[key])) patch[key] = values[key];
+    for (const key of Object.keys(values)) {
+      if (JSON.stringify(values[key]) !== JSON.stringify(expected(key, values.currency))) patch[key] = values[key];
     }
     if (patch.claim_items) patch.currency = values.currency;
-    // 仅切换首笔币种时也保留其他明细。
-    if (patch.currency && values.claim_items.length) patch.claim_items = values.claim_items;
     return patch;
   }
   fill();
   return { fill, read, changes };
 }
 
-export function amountSummary(c) {
-  const items = c.claim_items || [];
+export function amountSummary(c, kind = 'claim') {
+  const items = c[kind + '_items'] || [];
   if (!items.length) {
     const code = c.currency || DEFAULT_CURRENCY;
-    if (c.claim_amount_fen != null) return code + ' ' + groupedAmount(formatMoneyFen(c.claim_amount_fen, code));
-    return c.claim_amount ? currencyShortLabel(code) + groupedAmount(c.claim_amount) : '';
+    if (c[kind + '_amount_fen'] != null) return code + ' ' + groupedAmount(formatMoneyFen(c[kind + '_amount_fen'], code));
+    return c[kind + '_amount'] ? currencyShortLabel(code) + groupedAmount(c[kind + '_amount']) : '';
   }
   return items.map(({ currency, amount_fen, label }, i) => {
     const prefix = items.length > 1 ? (i + 1) + '. ' : '';

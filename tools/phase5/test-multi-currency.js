@@ -46,7 +46,7 @@ function migration() {
   assert(!db.pragma('table_info(cases)').some(col => col.name === 'currency'));
   assert(!db.pragma('table_info(case_expenses)').some(col => col.name === 'currency'));
   assert(!db.pragma('table_info(fee_items)').some(col => col.name === 'currency'));
-  assert.deepEqual(runLocalMigrations(db), [target, '010_case_claims_and_attribution_date.sql']);
+  assert.deepEqual(runLocalMigrations(db), [target, '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.equal(db.prepare('SELECT currency FROM cases WHERE id=1').pluck().get(), 'CNY');

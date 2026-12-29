@@ -13,6 +13,9 @@ const cases = Array.from({ length: 8 }, (_, i) => ({
   claim_amount_fen: String(10000 - i * 500), exposure_amount_fen: i ? null : '5000',
   deadlines_due_total: 0, deadlines_on_time: 0, timeline: [],
 }));
+cases[1].award_by_currency = { CNY: '12345', USD: '234' };
+cases[1].settled_by_currency = { USD: '345' };
+cases[1].exposure_by_currency = { CNY: '456', USD: '567' };
 const fx = { enabled: true, ready: true, pboc_date: today, boc_date: today, rates: {
   USD: { num: '7', den: '1', source: 'pboc' }, VND: { num: '1', den: '3500', source: 'boc' },
 } };
@@ -66,6 +69,12 @@ try {
       const chart = page.locator('.ov-mini-chart');
       await chart.waitFor();
       await checkCaption(page, true);
+      if (width === 1280) {
+        const ledger = await page.locator('tbody').textContent();
+        assert.match(ledger, /¥123\.45 \+ \$2\.34/);
+        assert.match(ledger, /\$3\.45/);
+        assert.match(ledger, /¥4\.56 \+ \$5\.67/);
+      }
       const bars = chart.locator('.ov-click-bar');
       assert.equal(await bars.count(), 8);
       const preview = page.locator('.ov-claim-preview');

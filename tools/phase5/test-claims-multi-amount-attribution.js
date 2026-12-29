@@ -31,8 +31,9 @@ function migration() {
   assert.deepEqual(db.prepare('SELECT * FROM cases ORDER BY id').all(), before);
   assert.equal(db.prepare("SELECT count(*) FROM sqlite_master WHERE name LIKE 'case_claim%' OR name LIKE 'idx_case%attributed_at'").pluck().get(), 0);
   assert(!db.prepare('SELECT 1 FROM local_schema_migrations WHERE id=?').get(target));
-  assert.deepEqual(runLocalMigrations(db), [target]);
-  assert.deepEqual(runLocalMigrations(db), []);
+  fs.writeFileSync(path.join(directory, target), sql);
+  assert.deepEqual(runLocalMigrations(db, { directory }), [target]);
+  assert.deepEqual(runLocalMigrations(db, { directory }), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.deepEqual(db.prepare('SELECT * FROM cases ORDER BY id').all(), before.map(c => ({ ...c, attributed_at: '' })));
   assert.deepEqual(db.prepare('SELECT case_id, sort_order, currency, amount_fen, label FROM case_claim_amounts ORDER BY case_id').raw().all(),
@@ -43,6 +44,27 @@ function migration() {
   for (const table of ['case_claims', 'case_claim_amounts']) assert.equal(db.pragma('foreign_key_list(' + table + ')')[0].on_delete, 'CASCADE');
   for (const index of ['idx_case_claims_case_order', 'idx_case_claim_amounts_case', 'idx_cases_attributed_at']) {
     assert(db.prepare("SELECT 1 FROM sqlite_master WHERE type='index' AND name=?").get(index));
+  }
+  const finance = '011_case_finance_multi_currency.sql';
+  db.exec("UPDATE cases SET award_amount_fen=9007199254740991, settled_amount_fen=0 WHERE id=1");
+  db.exec("UPDATE cases SET exposure_amount_fen=123 WHERE id=2");
+  const previous = db.prepare('SELECT * FROM cases ORDER BY id').all();
+  const migrationSql = fs.readFileSync(path.join(src, 'local-migrations', finance), 'utf8');
+  fs.writeFileSync(path.join(directory, finance), migrationSql + '\nINSERT INTO missing_finance_table VALUES(1);');
+  assert.throws(() => runLocalMigrations(db, { directory }), /missing_finance_table/);
+  assert(!db.prepare("SELECT 1 FROM sqlite_master WHERE name IN ('case_amount_items','idx_case_amount_items_case_kind')").get());
+  assert(!db.prepare('SELECT 1 FROM local_schema_migrations WHERE id=?').get(finance));
+  assert.deepEqual(db.prepare('SELECT * FROM cases ORDER BY id').all(), previous);
+  assert.deepEqual(runLocalMigrations(db), [finance]);
+  assert.deepEqual(runLocalMigrations(db), []);
+  assert.equal(db.pragma('user_version', { simple: true }), 32);
+  assert.deepEqual(db.prepare('SELECT * FROM cases ORDER BY id').all(), previous);
+  assert.deepEqual(db.prepare('SELECT case_id,kind,sort_order,currency,amount_fen,label FROM case_amount_items ORDER BY case_id,kind').raw().all(),
+    [[1, 'award', 1, 'JPY', Number.MAX_SAFE_INTEGER, ''], [1, 'settled', 1, 'JPY', 0, ''], [2, 'exposure', 1, 'USD', 123, '']]);
+  assert.equal(db.pragma('foreign_key_list(case_amount_items)')[0].on_delete, 'CASCADE');
+  assert.deepEqual(db.pragma('index_info(idx_case_amount_items_case_kind)').map(r => r.name), ['case_id', 'kind', 'sort_order', 'id']);
+  for (const args of [['claim', 'USD', 1], ['award', 'AAA', 1], ['settled', 'USD', -1], ['exposure', 'JPY', 1.5], ['award', 'EUR', '9007199254740992']]) {
+    assert.throws(() => db.prepare('INSERT INTO case_amount_items(case_id,kind,currency,amount_fen) VALUES(1,?,?,?)').run(...args), /CHECK/);
   }
   db.close();
 }
@@ -205,6 +227,59 @@ async function integration() {
   assert.deepEqual(c.claim_by_currency, { GBP: '1234' });
   await patch({ claim_amount: '' });
   assert.deepEqual(c.claim_items, []);
+  const finance = {
+    award_items: [item('CNY', '0.10', '本金'), item('USD', '20'), item('CNY', '0.20')],
+    settled_items: [item('EUR', '10.01')], exposure_items: [item('JPY', '0'), item('GBP', '30')],
+  };
+  await patch(finance);
+  assert.match(audit().at(-1), /award_items.*settled_items.*exposure_items/);
+  assert.deepEqual([c.award_amount_fen, c.settled_amount_fen, c.exposure_amount_fen], [null, null, 3000]);
+  assert.deepEqual(c.award_by_currency, { CNY: '30', USD: '2000' });
+  assert.deepEqual(c.settled_by_currency, { EUR: '1001' });
+  assert.deepEqual(c.exposure_by_currency, { JPY: '0', GBP: '3000' });
+  assert.deepEqual(c.award_items.map(r => [r.sort_order, r.amount, r.label]), [[1, '0.10', '本金'], [2, '20.00', ''], [3, '0.20', '']]);
+  const snapshot = await detail();
+  for (const currency of ['USD', 'EUR', 'JPY']) {
+    const list = await api('/cases?currency=' + currency);
+    assert.deepEqual(list.map(r => r.id), [c.id]);
+    assert.deepEqual((await api('/cases?currency=' + currency, 'GET', undefined, 200, other)), []);
+    const overviewData = await api('/case-overview?currency=' + currency);
+    assert.equal(overviewData.summary.total_cases, 1);
+    assert.deepEqual(overviewData.summary.currencies_present, ['CNY', 'USD', 'EUR', 'JPY', 'GBP']);
+    assert.equal(overviewData.charts.by_currency.find(g => g.value === currency).count, 1);
+    for (const key of Object.keys(finance)) {
+      for (const row of [list[0], overviewData.cases[0], snapshot]) assert.deepEqual(row[key], c[key]);
+    }
+    assert.equal(overviewData.summary.total_award_fen, null);
+    assert.equal(overviewData.summary.total_exposure_fen, null);
+  }
+  for (const key of Object.keys(finance)) {
+    for (const invalid of [null, Array(101).fill(item('CNY', '1')), [item('USD', '90071992547409.91'), item('USD', '0.01')],
+      [item('CNY', '-1')], [item('XYZ', '1')], [item('USD', '1.001')], [item('JPY', '1', 'x\t')], [item('JPY', '1', '甲'.repeat(81))]]) {
+      await api(route, 'PATCH', { version: c.version, [key]: invalid }, 400);
+    }
+  }
+  await api(route, 'PATCH', { version: c.version, award_items: [] }, 403, viewer);
+  await api(route, 'PATCH', { version: c.version, award_items: [] }, 403, other);
+  await api(route, 'PATCH', { version: c.version - 1, award_items: [] }, 409);
+  const priorAudit = audit();
+  db.exec("CREATE TRIGGER fail_amount BEFORE INSERT ON case_amount_items WHEN NEW.kind='settled' BEGIN SELECT RAISE(ABORT, 'synthetic_failure'); END");
+  await api(route, 'PATCH', { version: c.version, award_items: [], settled_items: [item('CNY', '2')] }, 500);
+  db.exec('DROP TRIGGER fail_amount');
+  assert.deepEqual(await detail(), snapshot);
+  assert.deepEqual(audit(), priorAudit);
+  await patch({ currency: 'USD' });
+  assert.equal(c.award_amount_fen, 2000);
+  for (const key of Object.keys(finance)) assert.deepEqual(c[key], snapshot[key]);
+  await patch({ award_amount: '0', settled_amount: '4.56', exposure_amount: '' });
+  assert.deepEqual(c.award_by_currency, { USD: '0' });
+  assert.deepEqual(c.settled_by_currency, { USD: '456' });
+  assert.deepEqual(c.exposure_items, []);
+  await patch({ currency: 'JPY' });
+  assert.deepEqual(c.settled_by_currency, { JPY: '456' });
+  await patch({ award_items: [], settled_amount: null, exposure_items: [item('USD', '1')], exposure_amount: '2' });
+  assert.deepEqual([c.award_items, c.settled_items, c.exposure_amount_fen], [[], [], null]);
+  assert.deepEqual(c.exposure_by_currency, { USD: '100' });
   const legacy = await api('/cases', 'POST', { name: '合成单笔', claim_amount: '0.00' }, 201);
   assert.deepEqual(legacy.claim_by_currency, { CNY: '0' });
   db.prepare('DELETE FROM case_claim_amounts WHERE case_id=?').run(legacy.id);
@@ -216,7 +291,7 @@ let failure;
 try {
   migration();
   await integration();
-  console.log('010 migration, claims, multi-currency amounts, attribution and exports passed');
+  console.log('010/011 migrations, finance, claims, multi-currency amounts, attribution and exports passed');
 } catch (error) {
   failure = error;
   console.error(error);

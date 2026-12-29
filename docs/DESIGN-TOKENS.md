@@ -2,7 +2,7 @@
 
 > **一个骨架 · 三种材质。** 母题 = 期限本身（日期刻度 / 倒计时 / 跑道透视），不再是「品牌色的氛围化」。
 >
-> - **本文件是 UI 的唯一规范源**；**实现的唯一事实源是 `public/css/style.css`**（两段式；行数会随功能增长）。
+> - **本文件是 UI 的唯一规范源**；基础令牌见 `public/css/style.css`，页面覆盖见 `modern-ui.css` 与 `overview.css`（两段式；行数会随功能增长）。
 >   两者冲突时：先改本文件再改码，同 commit（CLAUDE.md 铁律⑤）。本文所有色值均逐条抄自实现，未经记忆改写。
 > - 架构条文源自 `docs/design-directions/ARCHITECTURE.md`，已全文吸收进 §1，该文件退居历史决策记录。
 > - 骨架与材质的可运行原型：`docs/design-directions/D-merged.html`。
@@ -173,6 +173,8 @@ v5.3 上线当天二审反馈：案与案区分仍不够、字重层级不可辨
 
 ## 0. v4 → v5 变更摘要
 
+> 以下 0.1 和 0.2 记录 v5 初版决策。原「翡翠」的暗玻璃效果已由 §2.4 的中性深色取代。
+
 ### 0.1 为什么改
 
 v4 被评审判为 **5.6/10**（`docs/design-directions/CRITIQUE-v4.md`）——执行分 7–8，输在概念：
@@ -208,7 +210,7 @@ v4 被评审判为 **5.6/10**（`docs/design-directions/CRITIQUE-v4.md`）——
 |---|---|---|---|---|---|---|---|---|
 | **pro**「专业」**（默认）** | 亮 | 扁平灰阶工具 | 纯白 `#FFFFFF` | 1px 灰 `#E4E6EA` | 无（仅弹层） | 8/6/4px | SF Mono 等宽 | 仅作 accent |
 | **paper**「纸感」 | 亮 | 铅字排印纸面 | 暖白 `#FBF9F4` | hairline 墨线 | **零** | **0px** | Songti 衬线 | **仅两处签名位** |
-| **jade**「翡翠」 | **暗** | 墨绿毛玻璃 | 半透明 `rgba(16,30,24,.55)` + blur | 玉色微光线 | 深黑弥散 | 16/10/6px | Songti 衬线 | 主色（`#4FD6A4`） |
+| **jade**「深色」 | **暗** | 中性石墨灰 | 实底 `#181B22` | `#2B3240` | 轻阴影 | 12/8/6px | 无衬线 | 仅作语义色 |
 | `auto` | 跟随 OS | 第四个可选值，不占顶栏键位 | OS 亮 → **pro** / OS 暗 → **jade** | | | | | |
 
 > **jade 是暗色主题本体。** 本系统不再有独立的 light/dark 开关。
@@ -238,7 +240,7 @@ anjian 是 solo 自用工具，N× 的长期税不划算。故：**骨架唯一�
 > 层 A 的三处**合法**例外（都是「信息表达」不是「材质」，故属骨架）：
 > 1. `.p-title` / `.card > h2` / `.group-title` / `.chart-title` 等 UI chrome 恒 `var(--sans)`——皮肤不得改。
 > 2. `.hd-deck`（头条案由）恒 `var(--serif)`——它是头条表达本体，三皮肤共用。
-> 3. `.brand .ver` 与 `.sk` 恒 `var(--sans)`——**字体锁**：若走 `--f-num`，pro 的 SF Mono 与 paper/jade 的 Songti 字宽差 9.4px，会把整条 `.links` 和右侧按钮推走（实测这是本体系唯一一处 >2px 的跨皮肤容器位移，锁死后 9 页零位移）。
+> 3. `.brand .ver` 与 `.sk` 恒 `var(--sans)`——**字体锁**：历史版本中若走 `--f-num`，pro 的 SF Mono 与 paper/jade 的 Songti 字宽差 9.4px，会把整条 `.links` 和右侧按钮推走（实测这是本体系唯一一处 >2px 的跨皮肤容器位移，锁死后 9 页零位移）。
 >
 > 另有一处层 A 硬编码色：`.sw-pro` / `.sw-paper` / `.sw-jade` / `.sw-auto`（profile 皮肤卡的色卡小样）。
 > 它们是**内容（皮肤的缩略图）**，必须固定为各皮肤自身的颜色——否则在 jade 里预览 paper 会显示成暗色，预览就失去意义。
@@ -263,7 +265,7 @@ backdrop-filter · font-family · 绝对定位装饰层（position:absolute + in
 | 场景 | 令牌 | 值 |
 |---|---|---|
 | paper 面板栏头的牛津粗线 | `--head-rule` | `inset 0 2px 0 0 rgba(28,26,23,.82)` |
-| paper / jade 头条的左栏杆（3px） | `--hd-edge` | `inset 3px 0 0 0 #B42318` / `inset 3px 0 0 0 rgba(228,104,92,.85)` |
+| paper / jade 头条的左栏杆（3px） | `--hd-edge` | `inset 3px 0 0 0 #B42318` / `inset 3px 0 0 var(--red)` |
 | paper 月历今日格的 2px 墨框 | `--today-sh` | `inset 0 0 0 2px var(--ink)` |
 
 ### 1.5 禁改清单（层 B 绝不出现）
@@ -283,7 +285,7 @@ font-size · letter-spacing · line-height · border-width
 | 布局容器（div/section/table/li 等）跨三皮肤位移 | **零位移**（>2px 的 0 个） |
 | 三皮肤页面总高 | **完全一致** |
 | 文本级差异 | 仅等宽↔衬线的字宽微差（y 坐标须全同），可接受 |
-| jade 玻璃预算 | `backdrop-filter` 元素 **≤12**（面板级）；表格行 / chip / 按钮 / 日历格零 blur |
+| 深色与自动暗色 | 所有元素及弹窗遮罩的 `backdrop-filter` 均为 `none` |
 | 各皮肤自身底色上的最低正文对比度 | **≥4.5:1**（AA） |
 
 **已记录的实测：**
@@ -304,7 +306,7 @@ v5 的令牌是**槽位**（这块表面叫什么用途），皮肤往槽位里�
 | 槽位组 | 令牌 | 语义 |
 |---|---|---|
 | **底/表面** | `--bg-base` | 页面底色（`html` 承载） |
-| | `--surface` | 面板/卡表面（jade 半透明 + blur） |
+| | `--surface` | 面板/卡表面（深色使用实底） |
 | | `--surface-2` | 次级表面（面板脚、图表区、adder） |
 | | `--surface-solid` | **不上 blur 的实面**（日历格 / tile / case-card / step-dot） |
 | | `--surface-bar` | 顶栏 + 快录条 |
@@ -341,8 +343,8 @@ v5 的令牌是**槽位**（这块表面叫什么用途），皮肤往槽位里�
 | **CTA** | `--cta-bg` / `--cta-bg-h` / `--cta-bd` / `--cta-ink` / `--cta-sh` | 主按钮 |
 | **今日** | `--today-bg` / `--today-sh` / `--today-ink` | 今日格/今日刻度 |
 | **图表** | `--chart-1` … `--chart-6` | 6 序列色板 |
-| **材质** | `--atmo` / `--grain` / `--grain-img` | 弥散光 / 噪点（**仅 jade 非空**） |
-| | `--bf` | `backdrop-filter`（**仅 jade 非 none**） |
+| **材质** | `--atmo` / `--grain` / `--grain-img` | 弥散光 / 噪点（三套皮肤均关闭） |
+| | `--bf` | `backdrop-filter`（基础令牌均为 none） |
 | | `--sh-panel` / `--sh-top` / `--sh-qb` / `--sh-pop` / `--sh-hover` / `--btn-sh` / `--step-sh` / `--head-rule` | 阴影槽位 |
 | | `--r-panel` / `--r-btn` / `--r-chip` / `--r-pill` / `--r-seal` | 圆角 |
 | | `--f-num` / `--f-case` / `--f-quote` / `--f-display` | 字体角色（见 §3.2） |
@@ -420,7 +422,7 @@ v5 的令牌是**槽位**（这块表面叫什么用途），皮肤往槽位里�
 | `--dot-ring` | `#FFFFFF` |
 | `--cta-bg` / `--cta-bg-h` / `--cta-bd` / `--cta-ink` | `#0E7A56` / `#0B5F44` / `#0B5F44` / `#FFFFFF` |
 | `--today-bg` / `--today-sh` / `--today-ink` | `#E9F4EF` / `inset 0 0 0 1px #0E7A56` / `#0B5F44` |
-| `--chart-1` … `--chart-6` | `#0E7A56` `#0891B2` `#1D4ED8` `#B45309` `#6B7280` `#B42318` |
+| `--chart-1` … `--chart-6` | `#0E7A56` `#0891B2` `#1D4ED8` `#B45309` `#6B7280` `#34D399` |
 
 **材质**
 
@@ -516,7 +518,7 @@ v5 的令牌是**槽位**（这块表面叫什么用途），皮肤往槽位里�
 | `--dot-ring` | `#FBF9F4` |
 | `--cta-bg` / `--cta-bg-h` / `--cta-bd` / `--cta-ink` | `#1C1A17` / `#000000` / `#1C1A17` / `#FBF9F4` — **主按钮是墨块反白，不是绿** |
 | `--today-bg` / `--today-sh` / `--today-ink` | `#1C1A17` / `none` / `#FBF9F4` — 反白墨块（月历格例外，见下） |
-| `--chart-1` … `--chart-6` | `#0E7A56` `#1F6F78` `#23538F` `#C2410C` `#6E675E` `#B42318` |
+| `--chart-1` … `--chart-6` | `#0E7A56` `#1F6F78` `#23538F` `#C2410C` `#6E675E` `#34D399` |
 
 **材质**
 
@@ -563,130 +565,24 @@ paper 的 `--today-bg` 是近黑反白 `#1C1A17`，本为 `.strip-today`（格�
   --today-ink: var(--ink);
 }
 ```
-`.strip-today` 不受影响，反白块原样保留。pro (15.9:1) / jade (10.6:1) 本来就正常，无需特判。
+`.strip-today` 不受影响，反白块原样保留。pro 和 jade 各自有独立的今日底色，无需特判。
 
-### 2.4 皮肤 jade「翡翠」— 暗色
+### 2.4 皮肤 jade「深色」— 暗色
 
-选择器：`[data-skin="jade"]`
-**墨绿 / 翡冷翠底 · 毛玻璃（面板级 blur）· 翡翠亮绿 `#4FD6A4` · 衬线大数字。**
-令牌值承接 v4 已上线验证过的 `[data-theme=dark]` 段。对比度按 `--bg-base` (#050D0A) 计。
+原「翡翠」经历了亮玻璃、墨绿暗玻璃两个阶段。现行「深色 · 暗」采用中性石墨灰实底，与「专业 · 亮」共用无衬线数字、标题和案号。保留 `anjian-skin`、`jade` 与旧偏好迁移，用户无需重选。
 
-> **v5 的关键变更：jade 从「亮玻璃」改为「暗玻璃」。** jade 即暗色主题本体。
-
-**底 / 表面**
-
-| 令牌 | 值 |
+| 用途 | 令牌与取值 |
 |---|---|
-| `--bg-base` | `#050D0A` |
-| `--surface` | `rgba(16,30,24,.55)` （blur 面） |
-| `--surface-2` | `rgba(190,240,214,.035)` |
-| `--surface-solid` | `rgba(19,36,29,.90)` — **无 blur 的面**（cal-cell / tile / case-card） |
-| `--surface-bar` | `rgba(11,22,17,.68)` |
-| `--surface-pop` | `rgba(19,36,29,.90)` |
-| `--head-bg` | `rgba(190,240,214,.04)` |
-| `--hover` | `rgba(79,214,164,.09)` |
-| `--ctl-bg` | `rgba(190,240,214,.06)` |
-| `--we-bg` | `rgba(2,10,7,.32)` |
-| `--sel` | `rgba(79,214,164,.24)` |
-| `--scrim` | `rgba(0,0,0,.56)` |
+| 页面、卡片、次级表面 | `--bg-base #111318`、`--surface` 与 `--surface-solid #181B22`、`--surface-2 #1F242D` |
+| 控件、浮层、悬停 | `--ctl-bg #1E232C`、`--surface-pop #202530`、`--hover #262C37` |
+| 正文、次主文字、说明、元信息 | `--ink #F3F5F8`、`--ink-2 #D6DCE6`、`--muted #A6B0BF`、`--meta #939EAE` |
+| 边框、悬停边框、分隔线 | `--border #2B3240`、`--border-h #3D4657`、`--line #232935` |
+| 主按钮与皮肤选中键 | 浅底 `#F3F5F8`、深字 `#111318`，主按钮悬停变白 |
+| 导航激活 | `#242A36` 底、`#F3F5F8` 文字和指示线 |
+| 正常、危险、警告、信息 | `#34D399`、`#F87171`、`#FBBF24`、`#60A5FA` |
+| 焦点、链接 | `#60A5FA`、`#93C5FD`，链接悬停 `#BFDBFE` |
 
-**文本 / 线**
-
-| 令牌 | 值 | 对比度 on `#050D0A` |
-|---|---|---|
-| `--ink` | `#E7EFEA` | **15.3:1** ✓ |
-| `--ink-2` | `#C3D2CA` | **11.6:1** ✓ |
-| `--muted` | `#A7B6AD` | **8.8:1** ✓ |
-| `--meta` | `#8FA096` | **6.6:1** ✓ |
-| `--faint` | `#5E6F66` | 仅装饰，非正文 |
-| `--border` / `--border-h` | `rgba(190,240,214,.14)` / `rgba(190,240,214,.28)` | — |
-| `--line` / `--rule` | `rgba(190,240,214,.08)` / `rgba(190,240,214,.30)` | — |
-
-**状态色**
-
-| 令牌 | 值 | 对比度 |
-|---|---|---|
-| `--green` / `--green-deep` | `#4FD6A4` / `#2FBE8C` | **9.8:1** ✓ 暗色态品牌绿 |
-| `--green-bg` / `--green-bg-h` / `--green-line` | `rgba(79,214,164,.14)` / `rgba(79,214,164,.22)` / `rgba(79,214,164,.32)` | — |
-| `--red` / `--red-dot` | `#E4685C` / `#E4685C` | **5.5:1** ✓ |
-| `--red-bg` / `--red-line` / `--red-soft-ink` | `rgba(228,104,92,.15)` / `rgba(228,104,92,.34)` / `#EFA79F` | — |
-| `--amber` / `--amber-dot` | `#E0A45C` / `#E0A45C` | **8.3:1** ✓ |
-| `--amber-bg` / `--amber-line` | `rgba(224,164,92,.14)` / `rgba(224,164,92,.32)` | — |
-| `--blue` / `--blue-dot` | `#5C88DC` / `#5C88DC` | **5.2:1** ✓ |
-| `--blue-bg` / `--blue-line` | `rgba(92,136,220,.14)` / `rgba(92,136,220,.32)` | — |
-| `--teal` | `#2FA0B4` | — |
-| `--ok-dot` / `--gray-dot` | `#4FA878` / `#7D8F85` | — |
-| `--focus` | `#4FD6A4` | — |
-| `--link` / `--link-h` | `#83E7C4` / `#4FD6A4` | — |
-| `--on-solid` | `#06231B` | 亮绿实色块上用**深色**字 |
-
-**元件 / 品牌 / 头条 / 跑道 / CTA / 图表**
-
-| 令牌 | 值 |
-|---|---|
-| `--chip-bg` / `--chip-bd` | `rgba(190,240,214,.05)` / `rgba(190,240,214,.12)` |
-| `--ck-bd` / `--ck-bg` | `rgba(190,240,214,.28)` / `rgba(190,240,214,.06)` |
-| `--kbd-bg` / `--kbd-bd` / `--kbd-ink` | `rgba(190,240,214,.07)` / `rgba(190,240,214,.16)` / `#A7B6AD` |
-| `--kbd-sh` | `inset 0 1px 0 rgba(255,255,255,.06)` |
-| `--seal-bg` | `linear-gradient(135deg, #65E3B5, #2FBE8C)` |
-| `--seal-ink` / `--seal-sh` | `#06231B` / `inset 0 0 0 1px rgba(255,255,255,.20), 0 2px 8px -3px rgba(79,214,164,.5)` |
-| `--pill-bg` / `--pill-ink` | `#E4685C` / `#2A0B08` |
-| `--nav-on-ink` / `--nav-on-bg` / `--nav-on-bar` | `#83E7C4` / `rgba(79,214,164,.10)` / `#4FD6A4` |
-| `--sw-on-bg` / `--sw-on-ink` | `rgba(79,214,164,.90)` / `#06231B` |
-| `--hd-bg` / `--hd-bg-h` | `rgba(228,104,92,.10)` / `rgba(228,104,92,.15)` |
-| `--hd-edge` | `inset 3px 0 0 0 rgba(228,104,92,.85)` |
-| `--hd-edge-ok` | `inset 3px 0 0 0 rgba(79,214,164,.55)` — 冷静态翡翠栏杆 |
-| `--hd-ink` / `--hd-meta` | `#F3E4E1` / `#C6ABA6` |
-| `--hd-rule` | `linear-gradient(90deg, #4FD6A4, rgba(79,214,164,.06))` |
-| `--trk-bg` / `--trk-bd` / `--trk-tick` | `rgba(190,240,214,.05)` / `rgba(190,240,214,.10)` / `rgba(190,240,214,.10)` |
-| `--fill-over` | `repeating-linear-gradient(135deg, rgba(228,104,92,.9) 0 4px, rgba(228,104,92,.22) 4px 8px)` |
-| `--fill-crit` | `#E4685C` |
-| `--fill-warn` | `linear-gradient(90deg, rgba(224,164,92,.35), rgba(224,164,92,.92))` |
-| `--fill-ok` | `linear-gradient(90deg, rgba(79,214,164,.30), rgba(79,214,164,.85))` |
-| `--fill-ok-soft` / `--fill-warn-soft` | `rgba(79,214,164,.55)` / `rgba(224,164,92,.55)` |
-| `--dot-ring` | `#0C1F17` |
-| `--cta-bg` | `linear-gradient(135deg, #65E3B5, #2FBE8C)` |
-| `--cta-bg-h` | `linear-gradient(135deg, #79EBC0, #3ACD99)` |
-| `--cta-bd` / `--cta-ink` | `transparent` / `#06231B` |
-| `--today-bg` / `--today-sh` / `--today-ink` | `rgba(79,214,164,.16)` / `inset 0 0 0 1px #4FD6A4` / `#83E7C4` |
-| `--chart-1` … `--chart-6` | `#4FD6A4` `#2FA0B4` `#5C88DC` `#E0A45C` `#9AA8A0` `#E4685C` |
-
-**材质**
-
-| 令牌 | 值 |
-|---|---|
-| `--bf` | `blur(12px) saturate(1.35)` — **全系统唯一非 none 的 backdrop-filter** |
-| `--sh-panel` | `0 1px 2px rgba(0,0,0,.45), 0 22px 48px -30px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.05)` |
-| `--sh-top` | `0 1px 0 rgba(190,240,214,.04)` |
-| `--sh-qb` | `0 -16px 42px -26px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.05)` |
-| `--sh-pop` | `0 2px 6px rgba(0,0,0,.5), 0 32px 70px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06)` |
-| `--sh-hover` | `0 10px 26px -18px rgba(0,0,0,.7)` |
-| `--btn-sh` | `inset 0 1px 0 rgba(255,255,255,.05)` |
-| `--cta-sh` | `0 8px 20px -12px rgba(79,214,164,.55)` |
-| `--dot-sh` | `0 1px 3px rgba(0,0,0,.5)` |
-| `--head-rule` | `inset 0 1px 0 rgba(255,255,255,.04)` |
-| `--step-sh` | `none` |
-| 圆角 | `--r-panel: 16px` · `--r-btn: 10px` · `--r-chip: 6px` · `--r-pill: 20px` · `--r-seal: 8px` |
-| 字体角色 | `--f-num: var(--serif)`（衬线大数字） · `--f-case: var(--sans)` · `--f-quote: var(--serif)` · `--f-display: var(--serif)` |
-| `--atmo` / `--grain` / `--grain-img` | 见 §7 |
-
-**jade 的层 B 表面规则**（绝对定位装饰层，零布局影响）
-
-```css
-/* 渐变发丝描边：absolute + inset:0 + pointer-events:none 的遮罩伪元素 */
-[data-skin="jade"] .panel::before,
-[data-skin="jade"] .card::before {
-  content: ''; position: absolute; inset: 0; padding: 1px;
-  border-radius: inherit; pointer-events: none;
-  background: linear-gradient(150deg, rgba(255,255,255,.22), rgba(255,255,255,.04) 42%, rgba(79,214,164,.20));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-[data-skin="jade"] .panel:hover,
-[data-skin="jade"] .card:hover { border-color: rgba(190,240,214,.20); }
-```
+统计总览与其离线 HTML 共用 `overview.css`。图形主线与反白字沿用正文色与页面底色，银线、轴线、网格、轨道分别用 `#64748B`、`#2B3240`、`#222834`、`#242A36`。离线文件独立于应用偏好，默认跟随查看设备的系统配色。
 
 ### 2.5 auto（跟随 OS）
 
@@ -695,10 +591,9 @@ paper 的 `--today-bg` 是近黑反白 `#1C1A17`，本为 `.strip-today`（格�
 | OS 偏好 | 生效皮肤 | 机制 |
 |---|---|---|
 | 亮 | **pro** | `:root` 的 pro 令牌天然生效（无 media query 命中） |
-| 暗 | **jade** | media query 内复制 jade 全套令牌 + 发丝描边伪元素 |
+| 暗 | **jade** | 媒体查询内使用与 jade 相同的令牌及组件样式 |
 
 **契约：选 auto 时 JS 必须 `removeAttribute('data-skin')`**，而不是写 `data-skin="auto"`。
-`:not()` 三连选择器靠「无属性」命中；写了 `auto` 值反而不命中（那三个 `:not()` 都为真，其实也会命中——但特异性与维护成本不划算，且 `data-skin="auto"` 是非法值，CSS 层没有对应的皮肤定义）。**统一走 removeAttribute。**
 
 > **维护警告：** jade 的令牌在 CSS 里**写了两遍**（`[data-skin="jade"]` 一遍、auto-dark media query 内一遍）。
 > 改 jade 任一令牌，**两处都要改**。这是 vanilla CSS 无变量继承机制下的必要冗余（不引入构建步骤的代价）。
@@ -746,10 +641,10 @@ v5.5 起思源家族（自托管，见 v5.5 节）打头，系统栈退为切片
 
 | 角色令牌 | 用在哪 | pro | paper | jade |
 |---|---|---|---|---|
-| `--f-num` | 一切数字：`.hd-num` `.rw-days` `.tile-v` `.kpi-row .v b` `.hear-when` `.tl-date` `.rw-due` `.num` `.donut-center .v` `.gauge-center .v` `.strip-num` `.cal-daynum` `.badge-dot` `.page-title .date` | **mono** | serif | serif |
+| `--f-num` | 一切数字：`.hd-num` `.rw-days` `.tile-v` `.kpi-row .v b` `.hear-when` `.tl-date` `.rw-due` `.num` `.donut-center .v` `.gauge-center .v` `.strip-num` `.cal-daynum` `.badge-dot` `.page-title .date` | **mono** | serif | sans |
 | `--f-case` | 案号（`.case` / `.chip.mono` / `.rw-case` / `.hear-no`） | **mono** | sans | sans |
 | `--f-quote` | 案由/事项等「引文」（`.inb-q` `.hear-name` `.case-card .cname`） | **sans** | serif | serif |
-| `--f-display` | `h1 / h2 / h3` | **sans** | serif | serif |
+| `--f-display` | `h1 / h2 / h3` | **sans** | serif | sans |
 
 **全局恒定（皮肤禁改）：**
 - `body` → `--sans`
@@ -856,119 +751,36 @@ v5.5 起思源家族（自托管，见 v5.5 节）打头，系统栈退为切片
 
 | 槽位 | pro | paper | jade | 适用 |
 |---|---|---|---|---|
-| `--r-panel` | `8px` | **`0`** | `16px` | `.panel` `.card` `.case-card` `.dmodal` `.login-card` `.theme-card` `details.adder` |
-| `--r-btn` | `6px` | **`0`** | `10px` | `.btn` `input` `select` `.iconbtn` `.tile` `.cal-cell` `.strip` `.tl-item` `#toast` |
+| `--r-panel` | `8px` | **`0`** | `12px` | `.panel` `.card` `.case-card` `.dmodal` `.login-card` `.theme-card` `details.adder` |
+| `--r-btn` | `6px` | **`0`** | `8px` | `.btn` `input` `select` `.iconbtn` `.tile` `.cal-cell` `.strip` `.tl-item` `#toast` |
 | `--r-chip` | `4px` | **`0`** | `6px` | `.chip` `.kbd` `.trk` `.feebar` `.ck .box` |
-| `--r-pill` | `20px` | **`0`** | `20px` | `.pill` `.role-pill` |
-| `--r-seal` | `5px` | `2px` | `8px` | 印章 logo |
+| `--r-pill` | `20px` | **`0`** | `999px` | `.pill` `.role-pill` |
+| `--r-seal` | `5px` | `2px` | `7px` | 印章 logo |
 
 固定圆角（层 A 写死，非材质）：`.dot` / `.mini-dot` / `.trk-dot` / `.step-dot` / `.tl-node` / `.rw-flag` = `50%`；`.trk-fill` = `5px`（进度条半高）；`.bar` = `4px 4px 0 0`。
 
 ---
 
-## 6. 表面 / 阴影 / 毛玻璃
+## 6. 表面与阴影
 
-### 6.1 毛玻璃：只有 jade
+暗色卡片、次级区域、输入框和弹窗均使用不透明底色。顶栏默认使用 92% 不透明度的石墨灰，减少透明度时使用实底。面板与主按钮仅保留轻微黑色投影，弹窗用更大的阴影区分层级。深色模式下顶栏、上下文栏、弹窗及其遮罩的 `backdrop-filter` 均为 `none`。
 
-| 皮肤 | `--bf` |
-|---|---|
-| pro | `none` |
-| paper | `none` |
-| **jade** | **`blur(12px) saturate(1.35)`** |
+## 7. 背景装饰的演进
 
-**CSS 中引用 `--bf` 的选择器共 7 条（全部面板级）：**
-
-| # | 选择器 | 运行时元素数（今日看板 1440×900） |
-|---|---|---|
-| 1 | `.topnav` | 1 |
-| 2 | `.card, .panel` | ~8 |
-| 3 | `.nav-dropdown` | 1（<768px 才显示） |
-| 4 | `.quickbar` | 1 |
-| 5 | `#toast` | 1 |
-| 6 | `.dmodal` | 0–1（弹层） |
-| 7 | `.login-card` | 1（仅登录页） |
-
-**运行时 blur 元素总数 ≤12。** 表格行 / chip / 按钮 / `.tile` / `.case-card` / **`.cal-cell` 一律零 blur**。
-
-### 6.2 阴影：pro/paper 近乎为零
-
-| 槽位 | pro | paper | jade |
-|---|---|---|---|
-| `--sh-panel`（面板） | `none` | `none` | 三层：`0 1px 2px rgba(0,0,0,.45)` + `0 22px 48px -30px rgba(0,0,0,.72)` + `inset 0 1px 0 rgba(255,255,255,.05)` |
-| `--sh-top`（顶栏） | `none` | `none` | `0 1px 0 rgba(190,240,214,.04)` |
-| `--sh-qb`（快录条） | `none` | `none` | `0 -16px 42px -26px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.05)` |
-| `--sh-pop`（浮层） | `0 8px 28px -10px rgba(23,24,26,.22)` | `0 10px 30px -14px rgba(28,26,23,.34)` | `0 2px 6px rgba(0,0,0,.5), 0 32px 70px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06)` |
-| `--sh-hover` | `none` | `none` | `0 10px 26px -18px rgba(0,0,0,.7)` |
-| `--btn-sh` / `--cta-sh` / `--dot-sh` / `--step-sh` | 全 `none` | 全 `none` | `inset 0 1px 0 rgba(255,255,255,.05)` / `0 8px 20px -12px rgba(79,214,164,.55)` / `0 1px 3px rgba(0,0,0,.5)` / `none` |
-| `--head-rule` | `none` | **`inset 0 2px 0 0 rgba(28,26,23,.82)`**（牛津粗线） | `inset 0 1px 0 rgba(255,255,255,.04)` |
-
-**规则：** pro 和 paper 的**唯一**阴影是 `--sh-pop`（浮层需要脱离页面）。其余全部为 `none`——这是「扁平」与「纸感」的定义，不是遗漏。
-
-### 6.3 表面不透明度（jade 的 AA 底线）
-
-| 表面 | 值 | 承载文字 | 说明 |
-|---|---|---|---|
-| `--surface` | `rgba(16,30,24,.55)` | ink / muted | 有 blur 兜底，`--ink` 对比度 >10:1 |
-| `--surface-solid` | `rgba(19,36,29,.90)` | ink | **无 blur** 的面必须 ≥.90 |
-| `--surface-bar` | `rgba(11,22,17,.68)` | ink / muted | 顶栏 + 快录条，有 blur |
-| `--surface-pop` | `rgba(19,36,29,.90)` | ink | 浮层，需高对比 |
-
-**条文：** 任何**不上 blur** 的半透明表面，底色不透明度不得低于 **0.90**。
-
----
-
-## 7. 弥散光（仅 jade，克制版）
-
-### 7.1 层结构
-
-pro / paper：`--atmo: none; --grain: 0; --grain-img: none`——**亮色皮肤完全无弥散光、无噪点。**
-
-jade 的 `--atmo` 共 **4 层**（v4 是 13 层：bg + wash×2 + orb×4 + ring×5 + halo + vignette）：
-
-| # | 层 | 值 |
-|---|---|---|
-| 1 | **orb 1** 主翡翠 | `radial-gradient(760px 620px at 16% 6%, rgba(34,178,122,.15), transparent 68%)` |
-| 2 | **orb 2** 青瓷 | `radial-gradient(840px 700px at 88% 74%, rgba(15,155,142,.10), transparent 70%)` |
-| 3 | **ring 1** 玉环 | `radial-gradient(circle 620px at 72% 30%, transparent 614px, rgba(110,231,183,.09) 620px, transparent 627px)` |
-| 4 | **vignette** 暗角 | `radial-gradient(140% 100% at 50% 0%, transparent 62%, rgba(2,10,7,.60) 100%)` |
-
-噪点：`--grain: .05`，`--grain-img` = 180×180 内联 SVG `feTurbulence fractalNoise`（`baseFrequency=0.85`, `numOctaves=2`, `opacity=0.55`），data URI，零外部请求。
-
-### 7.2 挂载点（性能红线，见 §8）
-
-```css
-body::before { position: fixed; inset: 0; z-index: -1; pointer-events: none; background: var(--atmo); }
-body::after  { position: fixed; inset: 0; z-index: -1; pointer-events: none;
-               opacity: var(--grain); background-image: var(--grain-img); background-size: 180px 180px; }
-```
-`html` 承 `--bg-base`；**`body` 必须 `background: transparent`**——不透明 body 会盖住负 z 的光幕伪元素（0.8.6 露底教训）。
-
-### 7.3 预算上限（不许超）
-
-| 项 | 上限 | 当前 |
-|---|---|---|
-| orb（径向光斑） | **≤2** | 2 |
-| ring（环形渐变） | **≤1** | 1 |
-| vignette | ≤1 | 1 |
-| 噪点 opacity | ≤.06 | .05 |
-| **总层数** | **≤4** | **4** |
-
-**缩放系数 `--k` 已删除**——v5 的光幕尺寸写死（px/%），不随视口放大。
-
----
+v4 用多层光斑与光环营造玻璃质感，v5 初期只在「翡翠」保留两处光斑、一圈光环及暗角。现行三套皮肤均设置 `--atmo: none`、`--grain: 0`、`--grain-img: none`。深色面板与卡片用实线边框，已移除渐变描边伪元素。
 
 ## 8. 性能红线（不可违反）
 
 低功耗自托管设备是硬约束。以下每一条都是踩过坑写下来的：
 
-1. **弥散光 / 噪点只挂 `body::before` / `body::after`（fixed 伪元素）** —— 禁 `background-attachment: fixed`（Chromium 重绘炸弹）。
-2. **`backdrop-filter` 只准出现在面板级**：CSS 中 7 条选择器，运行时 **≤12 个元素**。
+1. **保持弥散光和噪点关闭** —— 禁 `background-attachment: fixed`（Chromium 重绘炸弹）。
+2. **暗色全站关闭模糊**，含 `auto` 跟随系统暗色。
 3. **`.cal-cell` 永久禁 blur** —— 单页 42+ 格，`backdrop-filter` 会严重掉帧。走 `--surface-solid`（≥.90 不透明）替代。同理 `.tile` / `.case-card` / 表格行 / chip / 按钮 一律零 blur。
 4. **`overscroll-behavior: none`（挂在 `html`）** —— 关根滚动回弹，防露底（0.8.5 教训，勿删）。
-5. **`html` 承底色、`body` 透明** —— 见 §7.2。
+5. **暗色下 `html` 与 `body` 同用石墨灰底**。
 6. **hover 只做色彩 / 阴影变化，不做 `transform` 位移** —— 位移会触发毛玻璃重绘。
 7. **`.panel { overflow: hidden }`** —— 但这意味着任何溢出内容会被裁掉：`.t-chips` / `.todo-row` / `.pay-row` / `.inb-row` 在窄屏必须 `flex-wrap: wrap`，否则按钮点不到（实测）。
-8. **亮色皮肤零弥散光零 blur** —— pro / paper 的渲染开销近似静态 HTML。
+8. 专业亮色的顶栏与弹层保留原效果，遵循减少透明度设置。
 
 ---
 
@@ -1009,14 +821,7 @@ html.skin-transitioning, html.skin-transitioning * {
 
 @media (prefers-reduced-transparency: reduce) {
   :root, [data-skin="pro"], [data-skin="paper"] { --bf: none; }
-  [data-skin="jade"] {
-    --bf: none;
-    --surface: rgba(16,30,24,.97);
-    --surface-bar: rgba(11,22,17,.98);
-    --surface-pop: rgba(19,36,29,.99);
-    --surface-solid: rgba(19,36,29,.99);
-    --atmo: none; --grain: 0; --grain-img: none;
-  }
+  [data-skin="jade"] { --surface-bar: #111318; }
   /* auto-dark 同款；并兜底关闭任何走字面量 blur 的浮层 */
   .card, .panel, .topnav, .quickbar, .nav-dropdown, .dmodal, #toast, .login-card {
     backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
@@ -1151,12 +956,12 @@ html.skin-transitioning, html.skin-transitioning * {
 
 | # | pro | paper | jade |
 |---|---|---|---|
-| `--chart-1` | `#0E7A56` | `#0E7A56` | `#4FD6A4` |
-| `--chart-2` | `#0891B2` | `#1F6F78` | `#2FA0B4` |
-| `--chart-3` | `#1D4ED8` | `#23538F` | `#5C88DC` |
-| `--chart-4` | `#B45309` | `#C2410C` | `#E0A45C` |
-| `--chart-5` | `#6B7280` | `#6E675E` | `#9AA8A0` |
-| `--chart-6` | `#B42318` | `#B42318` | `#E4685C` |
+| `--chart-1` | `#0E7A56` | `#0E7A56` | `#34D399` |
+| `--chart-2` | `#0891B2` | `#1F6F78` | `#5DD6E5` |
+| `--chart-3` | `#1D4ED8` | `#23538F` | `#60A5FA` |
+| `--chart-4` | `#B45309` | `#C2410C` | `#FBBF24` |
+| `--chart-5` | `#6B7280` | `#6E675E` | `#A6B0BF` |
+| `--chart-6` | `#B42318` | `#B42318` | `#F87171` |
 
 > 第 5 序列是**中性灰**，不是 v4 的紫色（`#7C3AED`）——反 slop 硬约束禁紫渐变。
 
@@ -1174,7 +979,7 @@ html.skin-transitioning, html.skin-transitioning * {
 
 **A-24 弹层无障碍契约：** `.dmodal` 必须是有可访问名称的 `role="dialog"` + `aria-modal="true"`；打开时只把本弹层以外、此前未 inert 的 `body` 直属节点设为 `inert`，关闭时精确恢复。Tab / Shift+Tab 在当前最上层弹层内循环；Escape 与点击遮罩关闭；关闭后把焦点归还仍在文档中的触发元素。嵌套弹层按栈处理，内层不得解除外层原本 inert 的页面。移动端弹层里的 input/select/textarea 与 disclosure summary 均以 44px 为最低可操作高度。
 
-**A-24a 分成计划/公式/结算弹层：** `.dmodal.settlement-modal` 只扩展共享弹层宽高与滚动；内部使用 `.settlement-step`、`.settlement-plan-row`、`.settlement-formula-grid`、`.settlement-deduction-row`、`.settlement-trace-row`、`.settlement-history-item` 等层 A 骨架类。案件页约定管理另用 `.settlement-agreement-group` / `.settlement-agreement-group-head` 把“我应收 / 我应付”分组，应收置前；分组仍在同一 `.panel` 内，不能嵌套面板材质。计算 trace 行不是 `.panel`，避免 jade 重复叠加 blur。所有颜色、表面、边框色、阴影仍只取令牌；边框恒 1px，未决强调使用 `inset box-shadow`，不推动内容。
+**A-24a 分成计划/公式/结算弹层：** `.dmodal.settlement-modal` 只扩展共享弹层宽高与滚动；内部使用 `.settlement-step`、`.settlement-plan-row`、`.settlement-formula-grid`、`.settlement-deduction-row`、`.settlement-trace-row`、`.settlement-history-item` 等层 A 骨架类。案件页约定管理另用 `.settlement-agreement-group` / `.settlement-agreement-group-head` 把“我应收 / 我应付”分组，应收置前；分组仍在同一 `.panel` 内，不能嵌套面板材质。计算 trace 行不是 `.panel`，保持紧凑的内容层级。所有颜色、表面、边框色、阴影仍只取令牌；边框恒 1px，未决强调使用 `inset box-shadow`，不推动内容。
 
 ---
 
@@ -1240,7 +1045,7 @@ const LEGACY = { light: 'pro', dark: 'jade', auto: 'auto' };   // 旧三态 → 
 导出 API：`getSkin()`（偏好）· `getResolvedSkin()`（落地生效值，auto → 跟随 OS）· `setSkin(v)`（写盘 + 300ms 过渡 + 落地）· `initSkinSwitcher(container)`
 
 **JS 只负责 CSS 够不着的三件事**（换肤本体是 CSS 的活）：
-1. `meta[name=theme-color]` → 各皮肤 `--bg-base`（`pro: #F6F7F8` / `paper: #F4EFE3` / `jade: #050D0A`）
+1. `meta[name=theme-color]` → 各皮肤 `--bg-base`（`pro: #F6F7F8` / `paper: #F4EFE3` / `jade: #111318`）
 2. `documentElement.style.colorScheme` → `auto: 'light dark'` / jade: `'dark'` / 其余 `'light'`。**不设的话 jade 暗底上会弹出亮色系统日期选择器**（快录条的 `<input type=date>`）
 3. 切换器 UI 高亮
 
@@ -1251,11 +1056,11 @@ const LEGACY = { light: 'pro', dark: 'jade', auto: 'auto' };   // 旧三态 → 
 **健壮性：** `localStorage` 在隐私模式下会抛 → 全部 `try/catch`（皮肤是装饰，绝不能因此炸掉整页）。脏值（`"undefined"` / 直写的 `light|dark`）一律回落 `auto`，杜绝 `data-skin="light"` 这种非法值。
 `storage` 事件监听 → 跨标签页同步。`matchMedia('(prefers-color-scheme: dark)')` 的 `change` 监听 → auto 时实时跟随。
 
-### 12.3 FOUC 防闪烁（9 页 `<head>` 内联脚本，CSS `<link>` 之前）
+### 12.3 FOUC 防闪烁（各页 `<head>` 内联脚本，CSS `<link>` 之前）
 
 与 `skin.js` **同逻辑、幂等**（谁先跑都得到同一结果）：读键 → 迁移旧键 → 校验 → 设 `data-skin`（auto 则 `removeAttribute`）→ 设 `colorScheme` → 设 `theme-color`。
 
-已确认 9 页（index / cases / case / calendar / fees / share-repairs / stats / profile / login）**全部包含**该脚本。
+15 个在用页面共用同一段脚本，旧过渡页 `phase2.html` 仍由鉴权中间件关闭。
 
 ### 12.4 已废弃
 
@@ -1269,15 +1074,17 @@ const LEGACY = { light: 'pro', dark: 'jade', auto: 'auto' };   // 旧三态 → 
 
 | 令牌 | pro | paper | jade | AA 4.5:1 |
 |---|---|---|---|---|
-| `--ink`（正文） | 16.6:1 | 14.7:1 | 15.3:1 | ✓ |
-| `--ink-2` | 9.1:1 | 8.1:1 | 11.6:1 | ✓ |
-| `--muted` | 6.4:1 | 4.9:1 | 8.8:1 | ✓ |
-| `--meta`（元信息下限） | 4.9:1 | 5.2:1 | 6.6:1 | ✓ |
-| `--green` | 5.3:1 | — | 9.8:1 | ✓ |
-| `--red` | 6.6:1 | — | 5.5:1 | ✓ |
-| `--amber` | 4.9:1 | 4.8:1 | 8.3:1 | ✓ |
-| `--blue` | 7.0:1 | — | 5.2:1 | ✓ |
+| `--ink`（正文） | 16.6:1 | 14.7:1 | 17.01:1 | ✓ |
+| `--ink-2` | 9.1:1 | 8.1:1 | 13.48:1 | ✓ |
+| `--muted` | 6.4:1 | 4.9:1 | 8.48:1 | ✓ |
+| `--meta`（元信息下限） | 4.9:1 | 5.2:1 | 6.85:1 | ✓ |
+| `--green` | 5.3:1 | — | 9.67:1 | ✓ |
+| `--red` | 6.6:1 | — | 6.72:1 | ✓ |
+| `--amber` | 4.9:1 | 4.8:1 | 11.13:1 | ✓ |
+| `--blue` | 7.0:1 | — | 7.31:1 | ✓ |
 | `--faint` | **仅装饰** | **仅装饰** | **仅装饰** | ✗ **禁作正文** |
+
+> 深色卡片 `#181B22` 上，正文、次主文字、辅助说明、元信息对比度分别为 15.78∶1、12.50∶1、7.86∶1、6.35∶1。案件归属标签在 `#1F242D` 上为 5.74∶1。运行 `node tools/phase5/test-case-profile-layout.js` 检查实际页面，主文字须达到 10∶1，辅助文字须达到 4.5∶1。
 
 > **v5 相对 v4 的关键改善：** v4 的 `--st-warn` (3.9:1) / `--st-crit` (3.6:1) 达不到 AA、只能当大字用；
 > v5 三皮肤的状态色**全部 ≥4.8:1**，可直接作小字文字色。
@@ -1301,7 +1108,7 @@ const LEGACY = { light: 'pro', dark: 'jade', auto: 'auto' };   // 旧三态 → 
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--focus); outline-offset: 0; border-color: transparent; }
 .ck input:focus-visible + .box { outline: 2px solid var(--focus); outline-offset: 2px; }
 ```
-`--focus` 三皮肤均为品牌绿（pro/paper `#0E7A56`，jade `#4FD6A4`）——**paper 也不例外**：可访问性优先于「绿只占两处签名位」的纯度。
+专业和纸感的焦点色沿用 `#0E7A56`，深色使用蓝色 `#60A5FA`。
 
 ### 13.4 触控目标（<768px）
 
@@ -1386,7 +1193,7 @@ CTA      --cta-bg --cta-bg-h --cta-bd --cta-ink
 1. 在层 B 新增 `[data-skin="x"]`，把上表**全部**槽位填满。
 2. `skin.js` 的 `SKINS` 数组加名字；`BG` 表加 `--bg-base` 值。
 3. `nav.js` 的 `.skins` 三键加一键（注意顶栏横向预算，见 §11 的 ≤1023px 断点）。
-4. 9 页 `<head>` FOUC 内联脚本的校验白名单加名字。
+4. 各页 `<head>` FOUC 内联脚本的校验白名单加名字。
 5. profile 页 `.theme-card` 加一张卡 + `.swatch` 加一个色卡（硬编码该皮肤自身的颜色）。
 6. 跑 §1.6 验证：三皮肤零位移、总高一致。
 
@@ -1404,8 +1211,8 @@ CTA      --cta-bg --cta-bg-h --cta-bd --cta-ink
 | §2.6 兼容别名 | 运行时已删除；本节仅保留历史映射对照 |
 | §3 排版 | `A-0` + 各组件排版规则 |
 | §4 间距尺度 | `A-0` |
-| §7 弥散光 | `A-1` + jade 的 `--atmo` |
+| §7 背景装饰 | `A-1` 与各皮肤的 `--atmo` |
 | §9.3 降级 | 文件末尾的「降级层」（**必须保持在末尾**，靠源顺序压住字面量 blur / transition） |
 | §10 组件清单 | A-2 ~ A-26 |
 | §11 响应式 | `A-27 响应式` |
-| §12 皮肤切换 | `public/js/skin.js` + 9 页 `<head>` 内联脚本 |
+| §12 皮肤切换 | `public/js/skin.js` + 各页 `<head>` 内联脚本 |

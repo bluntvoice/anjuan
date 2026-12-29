@@ -17,10 +17,9 @@
    三皮肤（data-skin，无该属性 = auto 跟随 OS：亮→pro / 暗→jade）：
      pro   「专业」亮色 · 默认 · 扁平 1px 灰边框 · 等宽数字 · 翡翠绿仅作 accent
      paper 「纸感」亮色 · 暖白纸底 hairline · 零阴影零渐变零玻璃 · 衬线主导
-     jade  「翡翠」暗色 · 墨绿底 + 毛玻璃 · 翡翠亮绿 #4FD6A4 · 衬线大数字
+     jade  「深色」暗色 · 石墨灰实底 · 高对比文字 · 无衬线数字
 
-   性能红线：弥散光/噪点仅 jade，且只挂 body::before/::after（fixed 伪元素，
-   禁 background-attachment:fixed）；backdrop-filter 只有 7 条选择器（面板级），
+   性能红线：深色不使用模糊、弥散光或噪点。
    .cal-cell / .tile / .case-card / 表格行一律不上 blur。
    ═══════════════════════════════════════════════════════════════════════════ */
 
@@ -88,7 +87,7 @@
 /* ── A-1 基座 ── */
 * { box-sizing: border-box; }
 
-/* html 承底色；body 透明——不透明 body 会盖住负 z 的光幕伪元素。
+/* html 承底色，深色下 body 同步使用石墨灰实底。
    overscroll-behavior:none = 关根滚动回弹（0.8.5 露底教训，勿删）。 */
 html {
   background: var(--bg-base);
@@ -98,7 +97,7 @@ html {
 }
 body {
   margin: 0;
-  background: transparent;
+  background: var(--body-bg, transparent);
   color: var(--ink);
   font: 400 var(--fs-body)/1.55 var(--sans);
   font-variant-numeric: tabular-nums;   /* 全局等宽数字（反 slop 硬约束） */
@@ -120,8 +119,7 @@ h1, h2, h3 { margin: 0; line-height: 1.32; letter-spacing: .01em; font-family: v
 b, strong { font-weight: 650; }
 svg.ic { width: 18px; height: 18px; flex: none; vertical-align: -3.5px; }
 
-/* 弥散光 + 噪点：只有 jade 皮肤给 --atmo / --grain-img 赋值，pro/paper 为 none/0。
-   固定伪元素，零布局影响；orb×2 + ring×1（比 v4 的 4 orb + 5 ring 弱 ~40%）。 */
+/* 保留背景装饰槽位，三套皮肤均关闭。 */
 body::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: var(--atmo);
@@ -163,7 +161,7 @@ html.skin-transitioning, html.skin-transitioning * {
 }
 .brand .ic { width: 20px; height: 20px; color: var(--green); }
 .brand b { font-size: 15px; font-weight: 650; letter-spacing: .02em; color: var(--ink); }
-/* 字体锁 sans（同 .sk 的理由，别改回 --f-num）：--f-num 在 pro 是 SF Mono、paper/jade 是 Songti，
+/* 字体锁 sans（同 .sk 的理由，别改回 --f-num）：--f-num 在 pro 是 SF Mono、paper 是 Songti，
    字宽差 9.4px → 版本号一变宽就把整条 .links 和右侧按钮全推走。实测这是本体系唯一一处
    >2px 的跨皮肤容器位移，修掉后 9 页全部零位移。顶栏 chrome 一律锁 sans。 */
 .brand .ver { margin-left: 2px; font: 500 12px/1 var(--sans); color: var(--meta); }
@@ -278,7 +276,7 @@ html.skin-transitioning, html.skin-transitioning * {
 }
 .page-title .date { font: 590 20px/1 var(--f-num); letter-spacing: -.02em; }
 .page-title .wk { font-size: 14px; font-weight: 500; color: var(--muted); }
-.page-title .mid { color: var(--faint); font-weight: 400; }
+.page-title .mid { color: var(--faint-ink, var(--faint)); font-weight: 400; }
 .page-sub { margin: 0; font-size: 13px; color: var(--meta); }
 .pagehead .page-sub { margin-left: auto; }
 .pagehead.with-cta { align-items: center; }
@@ -371,7 +369,7 @@ a.p-title:hover { color: var(--ink); text-decoration: underline; text-underline-
 .fold > summary::-webkit-details-marker { display: none; }
 .fold > summary::before {
   content: '›'; grid-column: 1;
-  width: 18px; color: var(--faint); font: 500 20px/1 var(--f-num);
+  width: 18px; color: var(--faint-ink, var(--faint)); font: 500 20px/1 var(--f-num);
   text-align: center; transform: rotate(0deg); transition: transform .16s;
 }
 .fold[open] > summary::before { transform: rotate(90deg); }
@@ -658,7 +656,7 @@ a.chip:hover { background: var(--hover); border-color: var(--border-h); text-dec
   font-size: 13px; color: var(--hd-meta);
 }
 .hd-meta .case { font-family: var(--f-case); font-size: 12.5px; }
-.hd-meta .sep { color: var(--faint); }
+.hd-meta .sep { color: var(--faint-ink, var(--faint)); }
 /* 头条也可用琥珀调（尚未逾期但最紧的一条） */
 .rw-lead.amb .hd-kick, .rw-lead.amb .hd-num { color: var(--amber); }
 /* 头条冷静态（最近死线 >7 日，today.js leadRow 打 .ok）：整块脱红——
@@ -848,8 +846,8 @@ a.tile:hover { border-color: var(--border-h); background: var(--hover); text-dec
 .tile-warn .tile-v { color: var(--amber); } .tile-warn .ic { color: var(--amber); }
 .tile-good .tile-v { color: var(--green); } .tile-good .ic { color: var(--green); }
 /* 0 值降权（JS 可加 .is-zero；CRITIQUE 修复项 4） */
-.tile.is-zero .tile-v { color: var(--faint); }
-.tile.is-zero .ic { color: var(--faint); }
+.tile.is-zero .tile-v { color: var(--faint-ink, var(--faint)); }
+.tile.is-zero .ic { color: var(--faint-ink, var(--faint)); }
 
 /* 费用总账：第一层只突出净额，右侧把分成如何进入总账直接写成等式。
    这是层 A 信息骨架；三皮肤只通过现有令牌改变材质。 */
@@ -886,7 +884,7 @@ a.tile:hover { border-color: var(--border-h); background: var(--hover); text-dec
 .fee-ledger-term-value { display: block; margin-top: 5px; font-size: 20px; line-height: 1.15; color: var(--ink); white-space: nowrap; }
 .fee-ledger-term.is-payable .fee-ledger-term-value { color: var(--amber); }
 .fee-ledger-term.is-receivable .fee-ledger-term-value { color: var(--blue); }
-.fee-ledger-op { padding-top: 30px; font: 500 22px/1 var(--f-num); color: var(--faint); }
+.fee-ledger-op { padding-top: 30px; font: 500 22px/1 var(--f-num); color: var(--faint-ink, var(--faint)); }
 .fee-ledger-note { margin-top: 13px; font-size: 12px; line-height: 1.45; color: var(--meta); }
 .fee-signals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .fee-case-net { padding-right: 12px; border-right: 1px solid var(--line); }
@@ -1019,7 +1017,7 @@ a.kpi-row:hover { background: var(--hover); text-decoration: none; }
 .fee-row-fold > .fr-sum::-webkit-details-marker { display: none; }
 .fee-row-fold > .fr-sum::before {
   content: '›'; grid-column: 1;
-  width: 18px; color: var(--faint); font: 500 20px/1 var(--f-num);
+  width: 18px; color: var(--faint-ink, var(--faint)); font: 500 20px/1 var(--f-num);
   text-align: center; transform: rotate(0deg); transition: transform .16s;
 }
 .fee-row-fold[open] > .fr-sum::before { transform: rotate(90deg); }
@@ -1108,7 +1106,7 @@ a.kpi-row:hover { background: var(--hover); text-decoration: none; }
 input, select, textarea {
   font: 400 14px/1.4 var(--sans);
   min-height: 32px; padding: 6px 10px;
-  border: 1px solid var(--border); border-radius: var(--r-btn);
+  border: 1px solid var(--control-border, var(--border)); border-radius: var(--r-btn);
   background: var(--ctl-bg); color: var(--ink);
   box-shadow: var(--btn-sh);
 }
@@ -1120,7 +1118,7 @@ input[type=checkbox] { width: 17px; height: 17px; min-height: 0; padding: 0; acc
 input[type=range] { min-height: 0; padding: 0; border: none; background: none; box-shadow: none; accent-color: var(--green); }
 input[type=file] { padding: 5px 8px; }
 /* 原生「选择文件」按钮（全站只有 case 页有：#ev-files / #up-files）。不着色的话
-   jade 下它就是一块系统白，直接砸在暗色毛玻璃面板上；paper 下也不吃 hairline 语言。
+   jade 下它就是一块系统白，直接砸在暗色面板上；paper 下也不吃 hairline 语言。
    ⚠ 两个选择器必须分开写：合并成一条选择器列表时，任一浏览器不认就整条规则被丢弃。 */
 input[type=file]::file-selector-button {
   margin-right: 10px; min-height: 22px; padding: 3px 9px;
@@ -1222,7 +1220,7 @@ details.adder[open] { border-style: solid; border-color: var(--green-line); }
 .step-name { font-size: 11.5px; white-space: nowrap; }
 .step-done { color: var(--meta); }
 .step-cur { color: var(--green); font-weight: 600; }
-.step-todo { color: var(--faint); }
+.step-todo { color: var(--faint-ink, var(--faint)); }
 .step-link { flex: 1 0 14px; min-width: 10px; height: 2px; margin-top: 15px; background: var(--trk-bd); }
 .step-link-done { background: var(--ok-dot); }
 
@@ -1332,7 +1330,7 @@ details.adder[open] { border-style: solid; border-color: var(--green-line); }
 .fee-case-panel > summary .fee-case-identity { grid-column: 2; }
 .fee-case-panel > summary .fee-case-scale { grid-column: 3; }
 .fee-case-panel > summary .fold-summary { grid-column: 4; justify-self: end; text-align: right; }
-.fee-case-panel > summary .fee-case-index { color: var(--faint); }
+.fee-case-panel > summary .fee-case-index { color: var(--faint-ink, var(--faint)); }
 .fee-case-panel > summary .p-title { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fee-case-panel > summary .fee-case-scale { min-width: 80px; }
 .fee-case-panel > summary .fold-summary .hot { color: var(--red); }
@@ -1396,7 +1394,7 @@ details.adder[open] { border-style: solid; border-color: var(--green-line); }
 /* ── A-19 月历 ──
    ⚠ 性能红线：.cal-cell 数量可达 42 —— 任何皮肤都禁 backdrop-filter。 */
 .cal-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 18px 0 12px; }
-/* 标题吸收 flex 余量 —— 否则 paper/jade 的衬线标题比 pro 的无衬线宽 ~20px，
+/* 标题吸收 flex 余量 —— 否则 paper 的衬线标题比 pro 的无衬线宽 ~20px，
    会把右侧翻页按钮整体推移（实测过的跨皮肤位移，唯一一处，已修）。 */
 .cal-head .page-title { margin: 0; flex: 1 1 auto; min-width: 0; }
 .cal-head .page-title .date { font: 600 24px/1.2 var(--f-num); letter-spacing: .02em; }
@@ -1440,14 +1438,14 @@ details.adder[open] { border-style: solid; border-color: var(--green-line); }
 }
 .cal-daynum .hmark { font-size: 10px; font-family: var(--sans); }
 .cal-daynum.is-today { color: var(--today-ink); font-weight: 700; }
-.cal-daynum.other { color: var(--faint); }
+.cal-daynum.other { color: var(--faint-ink, var(--faint)); }
 .cal-day-chips { min-width: 0; padding: 0 3px 3px; }
 /* ① display:block 而非 flex —— text-overflow:ellipsis 只对 block container 的行内内容生效，
       对 flex 容器里的匿名 flex item 无效 → 长案名原本在 chip 右缘被拦腰硬切。
       chip 里只有一个纯文本子节点，flex 的 gap/align-items 本来也没派上用场。
    ② 基础态（= 一般 severity 死线）边条改 --ok-dot：原来与 .hearing 同为 --blue-dot，
       「一般死线」和「开庭」左边条同色。蓝从此归开庭独占，图例可加 .lg-ok「一般死线」配对。
-      三皮肤自动取值：pro #0E7A56 / paper #4A443C（墨，不喧宾夺主）/ jade #4FA878。
+      三皮肤自动取值：pro #0E7A56 / paper #4A443C（墨，不喧宾夺主）/ jade #34D399。
    ③ 12px = 标签字号下限（.cal-cell 是 min-height 不是定高，加 .5px 不会溢出）。 */
 .cal-chip {
   display: flex; align-items: center; gap: 5px; min-width: 0;
@@ -1820,8 +1818,8 @@ body.cal-dragging { user-select: none; cursor: grabbing; }
 .settings-row .label { font-size: 14px; color: var(--ink); }
 .settings-row .desc { margin-top: 2px; font-size: 12.5px; color: var(--meta); }
 /* settings-row 右侧的「滑块 + 数值」控件簇（通知偏好两行在用）。
-   ⚠ 宽度必须钉死、不能 shrink-to-fit：.num 走 --f-num（pro=SF Mono / paper·jade=Songti），
-     字宽不同 → 容器自适应时 pro 168px vs paper/jade 161px，是本页唯一一处跨皮肤位移。
+   ⚠ 宽度必须钉死、不能 shrink-to-fit：.num 走 --f-num（pro=SF Mono / paper=Songti），
+     字宽不同 → 容器自适应时 pro 168px vs paper 161px，是本页唯一一处跨皮肤位移。
      钉死 width 后包围盒三皮肤恒等。 */
 .set-ctl { display: flex; align-items: center; gap: 12px; flex: none; width: min(240px, 100%); }
 .set-ctl input[type=range] { flex: 1; min-width: 0; }
@@ -1854,9 +1852,9 @@ body.cal-dragging { user-select: none; cursor: grabbing; }
 .swatch { display: block; height: 34px; margin-bottom: 10px; border: 1px solid var(--border); border-radius: var(--r-chip); }
 .sw-pro   { background: linear-gradient(135deg, #FFFFFF 50%, #E4E6EA 50%); }
 .sw-paper { background: linear-gradient(135deg, #FBF9F4 50%, #E6E0D2 50%); }
-.sw-jade  { background: linear-gradient(135deg, #0C1F17 50%, #4FD6A4 50%); }
+.sw-jade  { background: linear-gradient(#D6DCE6 0 0) 12% 50% / 32% 3px no-repeat, linear-gradient(135deg, #111318 50%, #222732 50%); }
 /* 「跟随系统」：对角亮/暗对半 —— 字面表达「OS 亮 → pro / OS 暗 → jade」 */
-.sw-auto  { background: linear-gradient(135deg, #FFFFFF 50%, #0C1F17 50%); }
+.sw-auto  { background: linear-gradient(135deg, #F7F8FA 50%, #111318 50%); }
 
 .contact-card {
   display: flex; align-items: center; gap: 10px;
@@ -2000,7 +1998,7 @@ body.cal-dragging { user-select: none; cursor: grabbing; }
   background: var(--surface-2); border: 1px solid var(--line);
   font-size: 13px; line-height: 1.85; color: var(--ink-2); white-space: pre-wrap;
 }
-.basis-art-src { margin-top: 6px; font-size: 11.5px; color: var(--faint); }
+.basis-art-src { margin-top: 6px; font-size: 11.5px; color: var(--faint-ink, var(--faint)); }
 .basis-calc {
   margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line);
   font-size: 12.5px; line-height: 1.7; color: var(--meta);
@@ -2215,10 +2213,6 @@ body:has(.login-wrap) { padding-bottom: 0; }   /* 登录页无顶栏无快录条
 .login-card input { width: 100%; font-size: 15px; }
 .login-card .btn { width: 100%; margin-top: 16px; min-height: 40px; font-size: 15px; }
 .login-err { margin-top: 10px; min-height: 18px; font-size: 13px; color: var(--red); }
-/* 兜底：login.html 尚有一段旧内联 <style>，里面是字面量 backdrop-filter:blur(20px)，
-   源顺序在本表之后、特异性持平 → 会在 pro/paper 里漏出毛玻璃，破坏「blur 只在 jade」红线。
-   用 html 前缀把特异性抬到 (0,1,1) 压掉它。改造 login.html 删掉那段内联 <style> 后，
-   本行退化为无副作用的恒等式，可保留。 */
 html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf); }
 
 /* ── A-26 滚动条 ── */
@@ -2466,7 +2460,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 .fee-ledger-inline.is-payable .fee-ledger-inline-value { color: var(--amber); }
 .fee-ledger-inline.is-receivable .fee-ledger-inline-value { color: var(--blue); }
 .fee-ledger-equation .fee-ledger-op {
-  padding: 0; color: var(--faint); font-size: 16px;
+  padding: 0; color: var(--faint-ink, var(--faint)); font-size: 16px;
 }
 .fee-ledger-lead .fee-ledger-note {
   margin-top: 8px; font-size: 11.5px;
@@ -2505,7 +2499,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 .fee-signal-value { font-size: 16px; }
 .fee-signal-row.is-warn .fee-signal-value { color: var(--amber); }
 .fee-signal-row.is-crit .fee-signal-value { color: var(--red); }
-.fee-signal-row.is-zero { color: var(--faint); }
+.fee-signal-row.is-zero { color: var(--faint-ink, var(--faint)); }
 .fee-repairs {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 12px 16px; color: var(--meta);
@@ -2531,8 +2525,8 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   display: flex; gap: 1px; width: min(320px, 100%); height: 6px; margin-top: 10px;
   overflow: hidden; border-radius: 4px; background: var(--trk-bg);
 }
-.fee-case-scale .is-paid { background: var(--fill-ok-soft); }
-.fee-case-scale .is-unpaid { background: var(--fill-warn-soft); }
+.fee-case-scale .is-paid { background: var(--scale-paid, var(--fill-ok-soft)); }
+.fee-case-scale .is-unpaid { background: var(--scale-unpaid, var(--fill-warn-soft)); }
 
 .fee-item-vouchers {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -2695,7 +2689,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   .fee-case-panel > summary .fold-summary { grid-column: 3; max-width: 46vw; }
   /* 计数与标题同一行、按基线对齐；工具条独占第二行。
      ⚠ 标题别再写死给计数留宽（旧 calc(100% - 92px)）：.fee-case-count 走 --f-num，
-       pro=SF Mono 86.6px / paper·jade=Songti 65.8px（「8 案 · 展开 2」），两位数案件更宽，
+       pro=SF Mono 86.6px / paper=Songti 65.8px（「8 案 · 展开 2」），两位数案件更宽，
        超出预留就整块掉到第二行，pro 比另两皮肤高 16px。basis 0 让标题吃剩余宽度，
        计数按自身字宽排在右侧，行高只由标题决定 → 三皮肤包围盒恒等。 */
   .fee-section-head { align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
@@ -3077,7 +3071,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
    #1C1A17 → 同色不可见，实测对比度 1.03:1（今日格整块变黑，三条 chip 肉眼消失）。
    只在月历格内重映射这三个令牌：纸白底 + 2px inset 墨规则线 + 墨字
    （border-width 恒 1px 铁律 → 粗线走 inset box-shadow，且它不推包围盒）。
-   .strip-today 不受影响，反白块原样保留。pro 15.9:1 / jade 10.6:1 本来就正常，无需特判。 */
+   .strip-today 不受影响，反白块原样保留。pro / jade 使用浅色或低透明度底，无需特判。 */
 /* ⚠ 车道化后日期数字 .cal-daynum 是 .cal-cell 的兄弟节点（不再是后代），拿不到格上的
    --today-ink 重映射 —— 必须同时点名它，否则 paper 的今日数字会退回反白色、白底上不可见。 */
 [data-skin="paper"] .cal-cell.today,
@@ -3088,228 +3082,148 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 }
 
 /* ─────────────────────────────────────────────────────────────────────────
-   皮肤 3 · jade「翡翠」— 暗色（本次关键变更：jade = 暗玻璃，不再是亮玻璃）
-   墨绿 / 翡冷翠底 · 毛玻璃（面板级 blur）· 翡翠亮绿 #4FD6A4 · 衬线大数字
-   令牌值承接现行 style.css 已上线验证过的 [data-theme=dark] 段
+   皮肤 3 · jade「深色」— 与下方 auto 暗色保持一致，沿用历史偏好值。
    ───────────────────────────────────────────────────────────────────────── */
 [data-skin="jade"] {
-  --bg-base: #050D0A;
-  /* 弥散光：orb×2 + ring×1（v4 是 orb×4 + ring×5，本版强度再降 ~40%） */
-  --atmo:
-    radial-gradient(760px 620px at 16% 6%, rgba(34,178,122,.15), transparent 68%),
-    radial-gradient(840px 700px at 88% 74%, rgba(15,155,142,.10), transparent 70%),
-    radial-gradient(circle 620px at 72% 30%, transparent 614px, rgba(110,231,183,.09) 620px, transparent 627px),
-    radial-gradient(140% 100% at 50% 0%, transparent 62%, rgba(2,10,7,.60) 100%);
-  --grain: .05;
-  --grain-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+  --bg-base: #111318; --body-bg: var(--bg-base);
+  --atmo: none; --grain: 0; --grain-img: none; --bf: none;
 
-  --surface: rgba(16,30,24,.55);
-  --surface-2: rgba(190,240,214,.035);
-  --surface-solid: rgba(19,36,29,.90);     /* 无 blur 的面（cal-cell / tile / case-card） */
-  --surface-bar: rgba(11,22,17,.68);
-  --surface-pop: rgba(19,36,29,.90);
-  --head-bg: rgba(190,240,214,.04);
-  --hover: rgba(79,214,164,.09);
-  --raise: rgba(190,240,214,.16); --span-sh: rgba(0,0,0,.55);
-  --ctl-bg: rgba(190,240,214,.06);
-  --we-bg: rgba(2,10,7,.32);
-  --sel: rgba(79,214,164,.24);
-  --scrim: rgba(0,0,0,.56);
+  --surface: #181B22;
+  --surface-solid: #181B22;
+  --surface-2: #1F242D;
+  --surface-bar: rgba(17,19,24,.92);
+  --surface-pop: #202530;
+  --head-bg: #181B22;
+  --ctl-bg: #1E232C;
+  --hover: #262C37;
+  --raise: #2C3340; --span-sh: rgba(0,0,0,.55);
+  --we-bg: rgba(255,255,255,.025);
+  --sel: rgba(96,165,250,.24);
+  --scrim: rgba(0,0,0,.64);
 
-  --ink: #E7EFEA;      /* 15.3:1 on #050D0A */
-  --ink-2: #C3D2CA;    /* 11.6:1 */
-  --muted: #A7B6AD;    /*  8.8:1 */
-  --meta: #8FA096;     /*  6.6:1 */
-  --faint: #5E6F66;
+  --ink: #F3F5F8; --ink-2: #D6DCE6;
+  --muted: #A6B0BF; --meta: #939EAE; --faint: #6E7888; --faint-ink: var(--meta);
+  --border: #2B3240; --border-h: #3D4657;
+  --line: #232935; --rule: #3A4354;
 
-  --border: rgba(190,240,214,.14); --border-h: rgba(190,240,214,.28);
-  --line: rgba(190,240,214,.08);   --rule: rgba(190,240,214,.30);
+  --green: #34D399; --green-deep: #10B981;
+  --green-bg: rgba(52,211,153,.14); --green-bg-h: rgba(52,211,153,.22); --green-line: rgba(52,211,153,.34);
+  --red: #F87171; --red-dot: #F87171;
+  --red-bg: rgba(248,113,113,.15); --red-line: rgba(248,113,113,.34); --red-soft-ink: #FCA5A5;
+  --amber: #FBBF24; --amber-dot: #FBBF24;
+  --amber-bg: rgba(251,191,36,.14); --amber-line: rgba(251,191,36,.32);
+  --blue: #60A5FA; --blue-dot: #60A5FA;
+  --blue-bg: rgba(96,165,250,.15); --blue-line: rgba(96,165,250,.34);
+  --teal: #5DD6E5; --ok-dot: var(--green); --gray-dot: var(--meta);
+  --focus: #60A5FA; --link: #93C5FD; --link-h: #BFDBFE; --on-solid: #111318;
 
-  --green: #4FD6A4; --green-deep: #2FBE8C;   /* 9.8:1 —— 暗色态品牌绿 */
-  --green-bg: rgba(79,214,164,.14); --green-bg-h: rgba(79,214,164,.22); --green-line: rgba(79,214,164,.32);
-  --red: #E4685C;   --red-dot: #E4685C;      /* 5.5:1 */
-  --red-bg: rgba(228,104,92,.15); --red-line: rgba(228,104,92,.34); --red-soft-ink: #EFA79F;
-  --amber: #E0A45C; --amber-dot: #E0A45C;    /* 8.3:1 */
-  --amber-bg: rgba(224,164,92,.14); --amber-line: rgba(224,164,92,.32);
-  --blue: #5C88DC;  --blue-dot: #5C88DC;     /* 5.2:1 */
-  --blue-bg: rgba(92,136,220,.14); --blue-line: rgba(92,136,220,.32);
-  --teal: #2FA0B4;
-  --ok-dot: #4FA878;
-  --gray-dot: #7D8F85;
-  --focus: #4FD6A4;
-  --link: #83E7C4; --link-h: #4FD6A4;
-  --on-solid: #06231B;
+  --chip-bg: var(--surface-2); --chip-bd: var(--border-h);
+  --control-border: var(--faint); --ck-bd: var(--faint); --ck-bg: var(--ctl-bg);
+  --kbd-bg: var(--surface-2); --kbd-bd: var(--border-h); --kbd-ink: var(--ink-2);
+  --kbd-sh: 0 1px 0 rgba(0,0,0,.35);
 
-  --chip-bg: rgba(190,240,214,.05); --chip-bd: rgba(190,240,214,.12);
-  --ck-bd: rgba(190,240,214,.28); --ck-bg: rgba(190,240,214,.06);
-  --kbd-bg: rgba(190,240,214,.07); --kbd-bd: rgba(190,240,214,.16); --kbd-ink: #A7B6AD;
-  --kbd-sh: inset 0 1px 0 rgba(255,255,255,.06);
-
-  --r-panel: 16px; --r-btn: 10px; --r-chip: 6px; --r-pill: 20px; --r-seal: 8px;
-
-  --bf: blur(12px) saturate(1.35);
-  --sh-panel: 0 1px 2px rgba(0,0,0,.45), 0 22px 48px -30px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.05);
-  --sh-top: 0 1px 0 rgba(190,240,214,.04);
-  --sh-qb: 0 -16px 42px -26px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.05);
-  --sh-pop: 0 2px 6px rgba(0,0,0,.5), 0 32px 70px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06);
-  --sh-hover: 0 10px 26px -18px rgba(0,0,0,.7);
-  --btn-sh: inset 0 1px 0 rgba(255,255,255,.05);
-  --cta-sh: 0 8px 20px -12px rgba(79,214,164,.55);
+  --r-panel: 12px; --r-btn: 8px; --r-chip: 6px; --r-pill: 999px; --r-seal: 7px;
+  --sh-panel: 0 1px 2px rgba(0,0,0,.24);
+  --sh-top: 0 1px 0 rgba(0,0,0,.25);
+  --sh-qb: 0 -8px 24px -12px rgba(0,0,0,.5);
+  --sh-pop: 0 12px 32px -8px rgba(0,0,0,.55);
+  --sh-hover: 0 8px 24px -12px rgba(0,0,0,.5);
+  --btn-sh: 0 1px 2px rgba(0,0,0,.25);
+  --cta-sh: 0 1px 2px rgba(0,0,0,.35);
   --dot-sh: 0 1px 3px rgba(0,0,0,.5);
-  --head-rule: inset 0 1px 0 rgba(255,255,255,.04);
-  --step-sh: none;
+  --head-rule: none; --step-sh: none;
 
-  --f-num: var(--serif);     /* 衬线大数字 = 翡翠皮肤的数字语言 */
-  --f-case: var(--sans);
-  --f-quote: var(--serif);
-  --f-display: var(--serif);
+  --f-num: var(--sans); --f-case: var(--sans); --f-display: var(--sans); --f-quote: var(--serif);
+  --seal-bg: #181B22; --seal-ink: #F3F5F8; --seal-sh: inset 0 0 0 1px rgba(255,255,255,.18);
+  --pill-bg: var(--red); --pill-ink: var(--on-solid); --notify-ink: var(--on-solid);
+  --nav-on-ink: #F3F5F8; --nav-on-bg: #242A36; --nav-on-bar: #F3F5F8;
+  --sw-on-bg: var(--ink); --sw-on-ink: var(--on-solid);
 
-  --seal-bg: linear-gradient(135deg, #65E3B5, #2FBE8C); --seal-ink: #06231B;
-  --seal-sh: inset 0 0 0 1px rgba(255,255,255,.20), 0 2px 8px -3px rgba(79,214,164,.5);
-  --pill-bg: #E4685C; --pill-ink: #2A0B08;
-  --nav-on-ink: #83E7C4; --nav-on-bg: rgba(79,214,164,.10); --nav-on-bar: #4FD6A4;
-  --sw-on-bg: rgba(79,214,164,.90); --sw-on-ink: #06231B;
+  --hd-bg: var(--red-bg); --hd-bg-h: rgba(248,113,113,.2);
+  --hd-edge: inset 3px 0 0 var(--red); --hd-edge-ok: inset 3px 0 0 var(--green);
+  --hd-ink: var(--ink); --hd-meta: var(--ink-2); --hd-rule: var(--green);
+  --trk-bg: #2C3340; --trk-bd: var(--border-h); --trk-tick: var(--faint);
+  --fill-over: repeating-linear-gradient(135deg, var(--red) 0 4px, var(--red-line) 4px 8px);
+  --fill-crit: var(--red); --fill-warn: var(--amber); --fill-ok: var(--green);
+  --scale-paid: var(--green); --scale-unpaid: var(--amber); --fill-ok-soft: var(--green-bg); --fill-warn-soft: var(--amber-bg);
+  --fill-danger-soft: rgba(248,113,113,.15); --dot-ring: var(--surface-solid);
 
-  --hd-bg: rgba(228,104,92,.10); --hd-bg-h: rgba(228,104,92,.15);
-  --hd-edge: inset 3px 0 0 0 rgba(228,104,92,.85);
-  --hd-edge-ok: inset 3px 0 0 0 rgba(79,214,164,.55);   /* 冷静态：翡翠栏杆（暗色皮肤的 accent 语言） */
-  --hd-ink: #F3E4E1; --hd-meta: #C6ABA6; --hd-rule: linear-gradient(90deg, #4FD6A4, rgba(79,214,164,.06));
-
-  --trk-bg: rgba(190,240,214,.05); --trk-bd: rgba(190,240,214,.10); --trk-tick: rgba(190,240,214,.10);
-  --fill-over: repeating-linear-gradient(135deg, rgba(228,104,92,.9) 0 4px, rgba(228,104,92,.22) 4px 8px);
-  --fill-crit: #E4685C;
-  --fill-warn: linear-gradient(90deg, rgba(224,164,92,.35), rgba(224,164,92,.92));
-  --fill-ok: linear-gradient(90deg, rgba(79,214,164,.30), rgba(79,214,164,.85));
-  --fill-ok-soft: rgba(79,214,164,.55); --fill-warn-soft: rgba(224,164,92,.55);
-  --fill-danger-soft: rgba(228,104,92,.16);   /* 逾期 chip 软底（与 --red-bg 同源更浅） */
-  --dot-ring: #0C1F17;
-
-  --cta-bg: linear-gradient(135deg, #65E3B5, #2FBE8C);
-  --cta-bg-h: linear-gradient(135deg, #79EBC0, #3ACD99);
-  --cta-bd: transparent; --cta-ink: #06231B;
-  --today-bg: rgba(79,214,164,.16); --today-sh: inset 0 0 0 1px #4FD6A4; --today-ink: #83E7C4;
-
-  --chart-1: #4FD6A4; --chart-2: #2FA0B4; --chart-3: #5C88DC;
-  --chart-4: #E0A45C; --chart-5: #9AA8A0; --chart-6: #E4685C;
+  --ledger-primary: var(--ink); --cta-bg: #F3F5F8; --cta-bg-h: #FFFFFF; --cta-bd: #F3F5F8; --cta-ink: #111318;
+  --today-bg: var(--blue-bg); --today-sh: inset 0 0 0 1px var(--blue); --today-ink: var(--link-h);
+  --chart-1: var(--green); --chart-2: var(--teal); --chart-3: var(--blue);
+  --chart-4: var(--amber); --chart-5: var(--muted); --chart-6: var(--red);
 }
-/* 渐变发丝描边（absolute + inset:0 + pointer-events:none 的遮罩伪元素，零布局影响） */
-[data-skin="jade"] .panel::before,
-[data-skin="jade"] .card::before {
-  content: ''; position: absolute; inset: 0; padding: 1px;
-  border-radius: inherit; pointer-events: none;
-  background: linear-gradient(150deg, rgba(255,255,255,.22), rgba(255,255,255,.04) 42%, rgba(79,214,164,.20));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  mask-composite: exclude;
-}
-[data-skin="jade"] .panel:hover, [data-skin="jade"] .card:hover { border-color: rgba(190,240,214,.20); }
-
-/* ─────────────────────────────────────────────────────────────────────────
-   auto（无 data-skin 属性 / data-skin="auto"）：OS 亮 → pro（:root 已给）；
-   OS 暗 → 回落 jade 的全套令牌。
-   skin.js 约定：选 auto 时 removeAttribute('data-skin')。
-   ───────────────────────────────────────────────────────────────────────── */
 @media (prefers-color-scheme: dark) {
   :root:not([data-skin="pro"]):not([data-skin="paper"]):not([data-skin="jade"]) {
-    --bg-base: #050D0A;
-    --atmo:
-      radial-gradient(760px 620px at 16% 6%, rgba(34,178,122,.15), transparent 68%),
-      radial-gradient(840px 700px at 88% 74%, rgba(15,155,142,.10), transparent 70%),
-      radial-gradient(circle 620px at 72% 30%, transparent 614px, rgba(110,231,183,.09) 620px, transparent 627px),
-      radial-gradient(140% 100% at 50% 0%, transparent 62%, rgba(2,10,7,.60) 100%);
-    --grain: .05;
-    --grain-img: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)' opacity='0.55'/%3E%3C/svg%3E");
+    --bg-base: #111318; --body-bg: var(--bg-base);
+    --atmo: none; --grain: 0; --grain-img: none; --bf: none;
 
-    --surface: rgba(16,30,24,.55);
-    --surface-2: rgba(190,240,214,.035);
-    --surface-solid: rgba(19,36,29,.90);
-    --surface-bar: rgba(11,22,17,.68);
-    --surface-pop: rgba(19,36,29,.90);
-    --head-bg: rgba(190,240,214,.04);
-    --hover: rgba(79,214,164,.09);
-    --raise: rgba(190,240,214,.16); --span-sh: rgba(0,0,0,.55);
-    --ctl-bg: rgba(190,240,214,.06);
-    --we-bg: rgba(2,10,7,.32);
-    --sel: rgba(79,214,164,.24);
-    --scrim: rgba(0,0,0,.56);
+    --surface: #181B22;
+    --surface-solid: #181B22;
+    --surface-2: #1F242D;
+    --surface-bar: rgba(17,19,24,.92);
+    --surface-pop: #202530;
+    --head-bg: #181B22;
+    --ctl-bg: #1E232C;
+    --hover: #262C37;
+    --raise: #2C3340; --span-sh: rgba(0,0,0,.55);
+    --we-bg: rgba(255,255,255,.025);
+    --sel: rgba(96,165,250,.24);
+    --scrim: rgba(0,0,0,.64);
 
-    --ink: #E7EFEA; --ink-2: #C3D2CA; --muted: #A7B6AD; --meta: #8FA096; --faint: #5E6F66;
-    --border: rgba(190,240,214,.14); --border-h: rgba(190,240,214,.28);
-    --line: rgba(190,240,214,.08);   --rule: rgba(190,240,214,.30);
+    --ink: #F3F5F8; --ink-2: #D6DCE6;
+    --muted: #A6B0BF; --meta: #939EAE; --faint: #6E7888; --faint-ink: var(--meta);
+    --border: #2B3240; --border-h: #3D4657;
+    --line: #232935; --rule: #3A4354;
 
-    --green: #4FD6A4; --green-deep: #2FBE8C;
-    --green-bg: rgba(79,214,164,.14); --green-bg-h: rgba(79,214,164,.22); --green-line: rgba(79,214,164,.32);
-    --red: #E4685C; --red-dot: #E4685C;
-    --red-bg: rgba(228,104,92,.15); --red-line: rgba(228,104,92,.34); --red-soft-ink: #EFA79F;
-    --amber: #E0A45C; --amber-dot: #E0A45C;
-    --amber-bg: rgba(224,164,92,.14); --amber-line: rgba(224,164,92,.32);
-    --blue: #5C88DC; --blue-dot: #5C88DC;
-    --blue-bg: rgba(92,136,220,.14); --blue-line: rgba(92,136,220,.32);
-    --teal: #2FA0B4; --ok-dot: #4FA878; --gray-dot: #7D8F85;
-    --focus: #4FD6A4; --link: #83E7C4; --link-h: #4FD6A4; --on-solid: #06231B;
+    --green: #34D399; --green-deep: #10B981;
+    --green-bg: rgba(52,211,153,.14); --green-bg-h: rgba(52,211,153,.22); --green-line: rgba(52,211,153,.34);
+    --red: #F87171; --red-dot: #F87171;
+    --red-bg: rgba(248,113,113,.15); --red-line: rgba(248,113,113,.34); --red-soft-ink: #FCA5A5;
+    --amber: #FBBF24; --amber-dot: #FBBF24;
+    --amber-bg: rgba(251,191,36,.14); --amber-line: rgba(251,191,36,.32);
+    --blue: #60A5FA; --blue-dot: #60A5FA;
+    --blue-bg: rgba(96,165,250,.15); --blue-line: rgba(96,165,250,.34);
+    --teal: #5DD6E5; --ok-dot: var(--green); --gray-dot: var(--meta);
+    --focus: #60A5FA; --link: #93C5FD; --link-h: #BFDBFE; --on-solid: #111318;
 
-    --chip-bg: rgba(190,240,214,.05); --chip-bd: rgba(190,240,214,.12);
-    --ck-bd: rgba(190,240,214,.28); --ck-bg: rgba(190,240,214,.06);
-    --kbd-bg: rgba(190,240,214,.07); --kbd-bd: rgba(190,240,214,.16); --kbd-ink: #A7B6AD;
-    --kbd-sh: inset 0 1px 0 rgba(255,255,255,.06);
+    --chip-bg: var(--surface-2); --chip-bd: var(--border-h);
+    --control-border: var(--faint); --ck-bd: var(--faint); --ck-bg: var(--ctl-bg);
+    --kbd-bg: var(--surface-2); --kbd-bd: var(--border-h); --kbd-ink: var(--ink-2);
+    --kbd-sh: 0 1px 0 rgba(0,0,0,.35);
 
-    --r-panel: 16px; --r-btn: 10px; --r-chip: 6px; --r-pill: 20px; --r-seal: 8px;
-
-    --bf: blur(12px) saturate(1.35);
-    --sh-panel: 0 1px 2px rgba(0,0,0,.45), 0 22px 48px -30px rgba(0,0,0,.72), inset 0 1px 0 rgba(255,255,255,.05);
-    --sh-top: 0 1px 0 rgba(190,240,214,.04);
-    --sh-qb: 0 -16px 42px -26px rgba(0,0,0,.7), inset 0 1px 0 rgba(255,255,255,.05);
-    --sh-pop: 0 2px 6px rgba(0,0,0,.5), 0 32px 70px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.06);
-    --sh-hover: 0 10px 26px -18px rgba(0,0,0,.7);
-    --btn-sh: inset 0 1px 0 rgba(255,255,255,.05);
-    --cta-sh: 0 8px 20px -12px rgba(79,214,164,.55);
+    --r-panel: 12px; --r-btn: 8px; --r-chip: 6px; --r-pill: 999px; --r-seal: 7px;
+    --sh-panel: 0 1px 2px rgba(0,0,0,.24);
+    --sh-top: 0 1px 0 rgba(0,0,0,.25);
+    --sh-qb: 0 -8px 24px -12px rgba(0,0,0,.5);
+    --sh-pop: 0 12px 32px -8px rgba(0,0,0,.55);
+    --sh-hover: 0 8px 24px -12px rgba(0,0,0,.5);
+    --btn-sh: 0 1px 2px rgba(0,0,0,.25);
+    --cta-sh: 0 1px 2px rgba(0,0,0,.35);
     --dot-sh: 0 1px 3px rgba(0,0,0,.5);
-    --head-rule: inset 0 1px 0 rgba(255,255,255,.04);
-    --step-sh: none;
+    --head-rule: none; --step-sh: none;
 
-    --f-num: var(--serif); --f-case: var(--sans); --f-quote: var(--serif); --f-display: var(--serif);
+    --f-num: var(--sans); --f-case: var(--sans); --f-display: var(--sans); --f-quote: var(--serif);
+    --seal-bg: #181B22; --seal-ink: #F3F5F8; --seal-sh: inset 0 0 0 1px rgba(255,255,255,.18);
+    --pill-bg: var(--red); --pill-ink: var(--on-solid); --notify-ink: var(--on-solid);
+    --nav-on-ink: #F3F5F8; --nav-on-bg: #242A36; --nav-on-bar: #F3F5F8;
+    --sw-on-bg: var(--ink); --sw-on-ink: var(--on-solid);
 
-    --seal-bg: linear-gradient(135deg, #65E3B5, #2FBE8C); --seal-ink: #06231B;
-    --seal-sh: inset 0 0 0 1px rgba(255,255,255,.20), 0 2px 8px -3px rgba(79,214,164,.5);
-    --pill-bg: #E4685C; --pill-ink: #2A0B08;
-    --nav-on-ink: #83E7C4; --nav-on-bg: rgba(79,214,164,.10); --nav-on-bar: #4FD6A4;
-    --sw-on-bg: rgba(79,214,164,.90); --sw-on-ink: #06231B;
+    --hd-bg: var(--red-bg); --hd-bg-h: rgba(248,113,113,.2);
+    --hd-edge: inset 3px 0 0 var(--red); --hd-edge-ok: inset 3px 0 0 var(--green);
+    --hd-ink: var(--ink); --hd-meta: var(--ink-2); --hd-rule: var(--green);
+    --trk-bg: #2C3340; --trk-bd: var(--border-h); --trk-tick: var(--faint);
+    --fill-over: repeating-linear-gradient(135deg, var(--red) 0 4px, var(--red-line) 4px 8px);
+    --fill-crit: var(--red); --fill-warn: var(--amber); --fill-ok: var(--green);
+    --scale-paid: var(--green); --scale-unpaid: var(--amber); --fill-ok-soft: var(--green-bg); --fill-warn-soft: var(--amber-bg);
+    --fill-danger-soft: rgba(248,113,113,.15); --dot-ring: var(--surface-solid);
 
-    --hd-bg: rgba(228,104,92,.10); --hd-bg-h: rgba(228,104,92,.15);
-    --hd-edge: inset 3px 0 0 0 rgba(228,104,92,.85);
-    --hd-edge-ok: inset 3px 0 0 0 rgba(79,214,164,.55);
-    --hd-ink: #F3E4E1; --hd-meta: #C6ABA6; --hd-rule: linear-gradient(90deg, #4FD6A4, rgba(79,214,164,.06));
-
-    --trk-bg: rgba(190,240,214,.05); --trk-bd: rgba(190,240,214,.10); --trk-tick: rgba(190,240,214,.10);
-    --fill-over: repeating-linear-gradient(135deg, rgba(228,104,92,.9) 0 4px, rgba(228,104,92,.22) 4px 8px);
-    --fill-crit: #E4685C;
-    --fill-warn: linear-gradient(90deg, rgba(224,164,92,.35), rgba(224,164,92,.92));
-    --fill-ok: linear-gradient(90deg, rgba(79,214,164,.30), rgba(79,214,164,.85));
-    --fill-ok-soft: rgba(79,214,164,.55); --fill-warn-soft: rgba(224,164,92,.55);
-    --dot-ring: #0C1F17;
-
-    --cta-bg: linear-gradient(135deg, #65E3B5, #2FBE8C);
-    --cta-bg-h: linear-gradient(135deg, #79EBC0, #3ACD99);
-    --cta-bd: transparent; --cta-ink: #06231B;
-    --today-bg: rgba(79,214,164,.16); --today-sh: inset 0 0 0 1px #4FD6A4; --today-ink: #83E7C4;
-
-    --chart-1: #4FD6A4; --chart-2: #2FA0B4; --chart-3: #5C88DC;
-    --chart-4: #E0A45C; --chart-5: #9AA8A0; --chart-6: #E4685C;
-  }
-  /* auto-dark 也吃 jade 的发丝描边 */
-  :root:not([data-skin="pro"]):not([data-skin="paper"]) .panel::before,
-  :root:not([data-skin="pro"]):not([data-skin="paper"]) .card::before {
-    content: ''; position: absolute; inset: 0; padding: 1px;
-    border-radius: inherit; pointer-events: none;
-    background: linear-gradient(150deg, rgba(255,255,255,.22), rgba(255,255,255,.04) 42%, rgba(79,214,164,.20));
-    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    -webkit-mask-composite: xor;
-    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-    mask-composite: exclude;
+    --ledger-primary: var(--ink); --cta-bg: #F3F5F8; --cta-bg-h: #FFFFFF; --cta-bd: #F3F5F8; --cta-ink: #111318;
+    --today-bg: var(--blue-bg); --today-sh: inset 0 0 0 1px var(--blue); --today-ink: var(--link-h);
+    --chart-1: var(--green); --chart-2: var(--teal); --chart-3: var(--blue);
+    --chart-4: var(--amber); --chart-5: var(--muted); --chart-6: var(--red);
   }
 }
-
 
 /* ╔═════════════════════════════════════════════════════════════════════════╗
    ║  折叠再优化 · 三手法（factstrip / ledger / archive-door）                ║
@@ -3343,7 +3257,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   white-space: nowrap;
   font: 600 11px/1.5 var(--sans);
   letter-spacing: .06em;
-  color: var(--faint);
+  color: var(--faint-ink, var(--faint));
 }
 .factstrip-fact {
   grid-column: 2;
@@ -3354,7 +3268,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   font: 500 12.5px/1.6 var(--sans);
   color: var(--ink);
 }
-.factstrip-fact.is-empty { color: var(--faint); }   /* 未设置分成等空态 */
+.factstrip-fact.is-empty { color: var(--faint-ink, var(--faint)); }   /* 未设置分成等空态 */
 .factstrip-edit {
   grid-column: 3;
   justify-self: end;
@@ -3414,7 +3328,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 .ledger-head > span {
   font: 600 10.5px/1 var(--sans);
   letter-spacing: .08em;
-  color: var(--faint);
+  color: var(--faint-ink, var(--faint));
 }
 .ledger-head > span.is-num { justify-self: end; }   /* 数字列表头右对齐 */
 
@@ -3434,7 +3348,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 .ledger-row:hover { background: var(--hover); }
 .ledger-caret {
   font: 400 10px/1 var(--sans);
-  color: var(--faint);
+  color: var(--faint-ink, var(--faint));
 }
 .ledger-name {
   grid-column: 2;
@@ -3442,7 +3356,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   font: 550 13.5px/1.5 var(--sans); color: var(--ink);
 }
 .ledger-caret { grid-column: 1; }
-.ledger-stage { flex: none; font: 450 11px/1.5 var(--sans); color: var(--faint); }
+.ledger-stage { flex: none; font: 450 11px/1.5 var(--sans); color: var(--faint-ink, var(--faint)); }
 .ledger-num { font-family: var(--f-num); }
 .ledger-row-metrics { display: contents; }
 .ledger-row-metrics > [data-slot="paid"] { grid-column: 4; }
@@ -3544,13 +3458,13 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   font: 450 12px/1.5 var(--sans); color: var(--meta);
 }
 .ledger-item-amt { justify-self: end; font: 600 13px/1 var(--f-num); color: var(--ink); }
-.ledger-item-amt.is-muted { color: var(--faint); }
+.ledger-item-amt.is-muted { color: var(--faint-ink, var(--faint)); }
 .ledger-item-share {
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 450 12px/1.5 var(--sans); color: var(--ink-2);
 }
 .ledger-item-share.is-warn { color: var(--amber-dot); }
-.ledger-item-share.is-faint { color: var(--faint); }
+.ledger-item-share.is-faint { color: var(--faint-ink, var(--faint)); }
 .ledger-item-vou { justify-self: end; white-space: nowrap; font: 500 11.5px/1.5 var(--sans); color: var(--meta); }
 .ledger-item-vou.is-missing { color: var(--red-dot); }
 .ledger-item-acts { justify-self: end; display: flex; gap: 6px; }
@@ -3590,7 +3504,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   border: 0; border-radius: 6px;
   font: 600 11.5px/1 var(--sans); cursor: pointer;
 }
-.ledger-btn.primary { background: var(--green); color: var(--on-solid); }
+.ledger-btn.primary { background: var(--ledger-primary, var(--green)); color: var(--on-solid); }
 .ledger-btn.primary.is-paid { background: var(--surface-solid); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--border); }
 .ledger-btn.ghost {
   height: 28px; padding: 0 9px; border: 1px solid var(--border); border-radius: 6px;
@@ -3630,9 +3544,9 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   padding: 0 9px 0 11px;
   cursor: pointer;
 }
-.archive-door-caret { grid-column: 1; font: 400 9.5px/1 var(--sans); color: var(--faint); }
+.archive-door-caret { grid-column: 1; font: 400 9.5px/1 var(--sans); color: var(--faint-ink, var(--faint)); }
 .archive-door-text { grid-column: 2; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 590 12px/1.5 var(--sans); color: var(--ink-2); }
-.archive-door-count { grid-column: 3; justify-self: end; white-space: nowrap; font: 450 11px/1.5 var(--sans); color: var(--faint); }
+.archive-door-count { grid-column: 3; justify-self: end; white-space: nowrap; font: 450 11px/1.5 var(--sans); color: var(--faint-ink, var(--faint)); }
 .archive-door-body {
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -3795,7 +3709,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 }
 /* 旧值降权、新值留正文色：一眼看出去向，旧值只在需要回溯时才读 */
 .case-changes-from { color: var(--meta); }
-.case-changes-arrow { margin: 0 4px; color: var(--faint); font-family: var(--f-num); }
+.case-changes-arrow { margin: 0 4px; color: var(--faint-ink, var(--faint)); font-family: var(--f-num); }
 /* 字段名与「新值」都落在正文列，必须分开：字段名降一档色调 + 加粗，
    否则「状态 在追 → 已完成」会被读成三段并列的值。 */
 .case-changes-fieldname { color: var(--ink-2); font-weight: 550; }
@@ -3805,12 +3719,12 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 .case-changes-row.is-delete .case-changes-diff {
   color: var(--meta);
   text-decoration: line-through;
-  text-decoration-color: var(--faint);
+  text-decoration-color: var(--faint-ink, var(--faint));
 }
 .case-changes-who {
   justify-self: end; white-space: nowrap;
   font: 450 11px/1.6 var(--sans);
-  color: var(--faint);
+  color: var(--faint-ink, var(--faint));
 }
 /* 动作语义色：新增=蓝（记事实）· 修改=赭（须留意）· 删除=红（不可回退） */
 .case-changes-op { flex: none; font: 590 10.5px/1.5 var(--sans); letter-spacing: .02em; }
@@ -3845,26 +3759,12 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
   html.skin-transitioning, html.skin-transitioning * { transition: none !important; }
 }
 
-/* 减少透明度：关掉全部毛玻璃、把半透明表面提到近实色 */
+/* 减少透明度时顶栏也用实底。 */
 @media (prefers-reduced-transparency: reduce) {
   :root, [data-skin="pro"], [data-skin="paper"] { --bf: none; }
-  [data-skin="jade"] {
-    --bf: none;
-    --surface: rgba(16,30,24,.97);
-    --surface-bar: rgba(11,22,17,.98);
-    --surface-pop: rgba(19,36,29,.99);
-    --surface-solid: rgba(19,36,29,.99);
-    --atmo: none; --grain: 0; --grain-img: none;
-  }
+  [data-skin="jade"] { --surface-bar: #111318; }
   @media (prefers-color-scheme: dark) {
-    :root:not([data-skin="pro"]):not([data-skin="paper"]) {
-      --bf: none;
-      --surface: rgba(16,30,24,.97);
-      --surface-bar: rgba(11,22,17,.98);
-      --surface-pop: rgba(19,36,29,.99);
-      --surface-solid: rgba(19,36,29,.99);
-      --atmo: none; --grain: 0; --grain-img: none;
-    }
+    :root:not([data-skin="pro"]):not([data-skin="paper"]):not([data-skin="jade"]) { --surface-bar: #111318; }
   }
   /* 兜底：任何走字面量 blur 的浮层一并关闭 */
   .card, .panel, .topnav, .quickbar, .nav-dropdown, .dmodal, #toast, .login-card {
@@ -3890,7 +3790,7 @@ html .login-card { backdrop-filter: var(--bf); -webkit-backdrop-filter: var(--bf
 .notify-count {
   position: absolute; top: -2px; right: -2px;
   min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
-  background: var(--red, #b42318); color: #fff; font: 11px/1 var(--mono, monospace);
+  background: var(--red, #b42318); color: var(--notify-ink, #fff); font: 11px/1 var(--mono, monospace);
 }
 .notify-count:not([hidden]) { display: grid; place-items: center; }
 .notify-dropdown{position:absolute;right:0;top:calc(100% + .5rem);z-index:20;width:min(360px,calc(100vw - 24px));padding:.75rem;background:var(--surface-solid,#fff);border:1px solid var(--line,#ddd);box-shadow:0 10px 30px rgba(0,0,0,.16);border-radius:.6rem}.notify-dropdown[hidden]{display:none}.notify-state{display:flex;justify-content:space-between;gap:.5rem;align-items:center;margin-bottom:.5rem;font-size:.85rem}.notify-off{color:var(--amber,#9a6700)}.notify-list{display:grid;gap:.45rem;max-height:320px;overflow:auto}.notify-item{display:flex;justify-content:space-between;gap:.5rem;padding:.45rem 0;border-bottom:1px solid var(--line,#eee);font-size:.82rem}.notify-item small{display:block;color:var(--muted,#6b7280)}.notify-status{margin-left:.4rem}.notify-status.queued{color:var(--amber,#9a6700)}.notify-status.shown{color:var(--green,#16794c)}.reminder-list{display:grid;gap:.45rem}.reminder-row{display:flex;align-items:center;gap:.6rem;justify-content:space-between;padding:.45rem 0;border-bottom:1px solid var(--line,#eee)}

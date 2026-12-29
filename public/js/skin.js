@@ -17,9 +17,9 @@ const OLD_KEY = 'anjian-theme';
 export const SKINS = ['pro', 'paper', 'jade', 'auto'];
 
 /** 各皮肤的 --bg-base 实际值（对齐 style.css 层 B；改 CSS 底色记得同步这里） */
-const BG = { pro: '#F6F7F8', paper: '#F4EFE3', jade: '#050D0A' };
+const BG = { pro: '#F6F7F8', paper: '#F4EFE3', jade: '#111318' };
 
-/** 旧三态 → 新皮肤。亮=专业、暗=翡翠（jade 就是暗色皮肤），auto 原样保留。 */
+/** 旧三态 → 新皮肤。亮=专业、暗=深色（jade），auto 原样保留。 */
 const LEGACY = { light: 'pro', dark: 'jade', auto: 'auto' };
 
 const DARK_MQ = matchMedia('(prefers-color-scheme: dark)');
@@ -33,7 +33,7 @@ function lsDel(k) { try { localStorage.removeItem(k); } catch { /* noop */ } }
 
 /**
  * 读偏好，并就地迁移旧键。
- * 与 9 页 <head> 内联防闪烁脚本同逻辑——两处谁先跑都得到同一结果（幂等）。
+ * 与 各页 <head> 内联防闪烁脚本同逻辑——两处谁先跑都得到同一结果（幂等）。
  * 脏值（历史污染的 "undefined" / 直写的 light|dark）一律回落 auto，杜绝 data-skin="light" 这种非法值。
  */
 export function getSkin() {

@@ -38,6 +38,11 @@ try {
   const page = await browser.newPage({ hasTouch: true });
   page.setDefaultTimeout(5000);
   const errors = [];
+  page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+  const darkPalette = [
+    '#F3F5F8', '#111318', '#64748B', '#2B3240', '#222834', '#242A36', '#34D399', '#F87171',
+    'rgb(17, 19, 24)', 'rgb(24, 27, 34)', 'rgb(43, 50, 64)', 'rgb(243, 245, 248)', 'rgb(166, 176, 191)',
+  ];
   page.on('pageerror', e => errors.push(e.message));
   // Load the actual live entry point and exported document. No server, credentials or network.
   await page.route('**/*', route => {
@@ -64,9 +69,26 @@ try {
       const bars = chart.locator('.ov-click-bar');
       assert.equal(await bars.count(), 8);
       const preview = page.locator('.ov-claim-preview');
-      for (const skin of ['pro', 'paper', 'jade']) {
+      for (const skin of ['pro', 'paper', 'jade', 'auto']) {
         const context = [live ? 'live' : 'offline', width, skin].join(' ');
-        await page.evaluate(s => { document.documentElement.dataset.skin = s; }, skin);
+        await page.emulateMedia({ colorScheme: skin === 'auto' ? 'dark' : 'light', reducedMotion: 'reduce' });
+        await page.evaluate(s => {
+          if (s === 'auto') document.documentElement.removeAttribute('data-skin');
+          else document.documentElement.dataset.skin = s;
+        }, skin);
+        if (skin === 'jade' || skin === 'auto') {
+          const palette = await page.locator('#overview').evaluate(root => {
+            const style = getComputedStyle(root);
+            const panel = getComputedStyle(root.querySelector('.ov-panel'));
+            return [
+              ...['ink-line', 'ink-invert', 'silver-line', 'axis', 'grid', 'track', 'up', 'down']
+                .map(k => style.getPropertyValue('--ov-' + k).trim()),
+              getComputedStyle(document.body).backgroundColor, panel.backgroundColor, panel.borderTopColor,
+              style.color, getComputedStyle(root.querySelector('.ov-caption')).color,
+            ];
+          });
+          assert.deepEqual(palette, darkPalette, context);
+        }
         await chart.scrollIntoViewIfNeeded();
         const metrics = await chart.evaluate(async svg => {
           await document.fonts.ready;

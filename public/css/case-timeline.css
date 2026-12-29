@@ -14,7 +14,7 @@
 #open-tasks .todo-row {flex-wrap:wrap}
 #case-attribution a {color:var(--green)}
 .trace-dialog {width:min(610px,94vw);max-height:90vh;overflow:auto;padding:24px;color:var(--ink);background:var(--surface-pop);border:1px solid var(--rule);border-radius:var(--r-panel)}
-.trace-dialog::backdrop {background:#081b2780}
+.trace-dialog::backdrop {background:var(--dialog-scrim,#081b2780)}
 .trace-dialog h2 {margin-bottom:16px}
 .trace-dialog .formgrid {grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))}
 .trace-dialog label:has(textarea) {grid-column:1/-1}

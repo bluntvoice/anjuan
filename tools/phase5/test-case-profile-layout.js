@@ -114,6 +114,113 @@ async function measure(page, name, width, skin) {
   }
 }
 
+// 每页从可见的业务内容取色。沿祖先查找实际不透明底，避免把透明背景当黑色。
+const samples = {
+  cases: ['.case-card', '.case-card .cname', '.case-card-amount .meta'],
+  case: ['#case-overview', '#case-overview .p-title', '#case-attribution .meta'],
+  profile: ['.theme-card[data-skin-value="paper"]', '.theme-card .name', '.theme-card .desc'],
+  overview: ['.ov-panel', '.ov-panel h2', '.ov-panel .ov-dot-legend'],
+  index: ['.today-dashboard', '.today-dashboard .p-title', '#strip-range'],
+  calendar: ['.cal-tray', '.cal-tray-title', '.cal-dow'],
+};
+
+function luminance(rgb) {
+  const channels = rgb.match(/^rgb\((\d+), (\d+), (\d+)\)$/);
+  assert(channels, 'expected opaque sRGB, got ' + rgb);
+  const [r, g, b] = channels.slice(1).map(v => {
+    const c = Number(v) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast([ink, bg]) {
+  const a = luminance(ink), b = luminance(bg);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+
+async function checkSkins(page, name) {
+  const selectors = samples[name];
+  for (const selector of selectors) await page.locator(selector).first().waitFor();
+  await page.mouse.move(0, 0);
+  for (const width of [1440, 390, 360]) {
+    await page.setViewportSize({ width, height: 900 });
+    let explicit;
+    for (const skin of ['pro', 'paper', 'jade', 'auto']) {
+      const context = [name, width, skin].join(' ');
+      await page.emulateMedia({ colorScheme: skin === 'jade' ? 'light' : 'dark', reducedMotion: 'reduce' });
+      await page.evaluate(async value => (await import('/js/skin.js')).setSkin(value), skin);
+      const result = await page.evaluate(async ([card, title, label]) => {
+        await document.fonts.ready;
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        const root = document.documentElement;
+        const style = getComputedStyle(root);
+        const first = selector => [...document.querySelectorAll(selector)].find(el => el.getClientRects().length);
+        function pair(selector) {
+          const el = first(selector);
+          if (!el?.textContent.trim()) throw new Error('Missing text ' + selector);
+          for (let p = el; p; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (s.backgroundImage !== 'none' || s.opacity !== '1') throw new Error('Unexpected layer ' + selector);
+            if (s.backgroundColor !== 'rgba(0, 0, 0, 0)') return [getComputedStyle(el).color, s.backgroundColor];
+          }
+          throw new Error('No background ' + selector);
+        }
+        const colors = {};
+        for (const selector of ['.sk.on', '.topnav .active', 'input[type=search]', '.btn.primary',
+          '.case-type', '.sync-pill', '.sync-conflict-title', '.cal-daynum.is-today > span', '.theme-card.selected']) {
+          const el = first(selector);
+          if (!el) continue;
+          const s = getComputedStyle(el);
+          colors[selector] = [s.color, s.backgroundColor, s.borderColor, s.boxShadow];
+        }
+        return {
+          pref: localStorage.getItem('anjian-skin'), skin: root.getAttribute('data-skin'),
+          active: document.querySelector('.sk[aria-pressed=true]')?.dataset.skinValue,
+          overflow: [root, document.body, document.querySelector('main')].filter(n => n.scrollWidth > n.clientWidth).map(n => n.tagName),
+          palette: ['--bg-base', '--ink', '--surface-solid', '--muted'].map(k => style.getPropertyValue(k).trim()),
+          dark: ['pro', 'paper'].includes(root.dataset.skin) ? null : {
+            colors, title: pair(title), label: pair(label), card: getComputedStyle(first(card)).backgroundColor,
+            body: getComputedStyle(document.body).backgroundColor, theme: document.querySelector('meta[name=theme-color]').content,
+            effects: ['--bf', '--atmo', '--grain', '--grain-img'].map(k => style.getPropertyValue(k).trim()),
+            blurred: [...document.querySelectorAll('body, body *')].filter(el => getComputedStyle(el).backdropFilter !== 'none')
+              .map(el => el.id || el.className || el.tagName),
+          },
+        };
+      }, selectors);
+      assert.equal(result.pref, skin, context);
+      assert.equal(result.skin, skin === 'auto' ? null : skin, context);
+      assert.equal(result.active, skin === 'auto' ? 'jade' : skin, context);
+      assert.deepEqual(result.overflow, [], context);
+      if (skin === 'pro' || skin === 'paper') {
+        assert.deepEqual(result.palette, skin === 'pro'
+          ? ['#F7F8FA', '#111827', '#FFFFFF', '#525B68']
+          : ['#F4EFE3', '#1C1A17', '#FDFCF8', '#6E675E'], context);
+        continue;
+      }
+      const d = result.dark;
+      assert.equal(d.body, 'rgb(17, 19, 24)', context);
+      assert.equal(d.theme, '#111318', context);
+      assert.equal(d.card, 'rgb(24, 27, 34)', context);
+      assert.deepEqual(d.effects, ['none', 'none', '0', 'none'], context);
+      assert.deepEqual(d.blurred, [], context);
+      assert.equal(d.title[1], d.card, context);
+      // 案件归属字段位于卡片内的次级表面，同时校验两层。
+      assert.equal(d.label[1], name === 'case' ? 'rgb(31, 36, 45)' : d.card, context);
+      assert(contrast([d.label[0], d.card]) >= 4.5, context);
+      const main = contrast(d.title), aux = contrast(d.label);
+      console.log(context, 'WCAG', main.toFixed(2), aux.toFixed(2));
+      assert(main >= 10 && aux >= 4.5, context);
+      for (const selector of ['.sk.on', '.btn.primary', '.cal-daynum.is-today > span']) {
+        if (d.colors[selector]) assert(contrast(d.colors[selector]) >= 10, context + ' ' + selector);
+      }
+      if (skin === 'jade') explicit = d;
+      else assert.deepEqual(d, explicit, context);
+    }
+  }
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+}
+
 async function run() {
   const { page, caseId } = await setup();
   async function check(name) {
@@ -121,16 +228,34 @@ async function run() {
       for (const skin of ['pro', 'paper', 'jade']) await measure(page, name, width, skin);
     }
   }
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('anjian-skin')) localStorage.setItem('anjian-theme', 'dark');
+  });
   await page.goto('/cases.html');
   await page.waitForSelector('.case-card .claim-summary');
   assert.equal(await page.textContent('.case-card .claim-summary'), expected);
+  assert.deepEqual(await page.evaluate(() => [
+    localStorage.getItem('anjian-theme'), localStorage.getItem('anjian-skin'),
+    document.documentElement.dataset.skin, document.querySelector('meta[name=theme-color]').content,
+  ]), [null, 'jade', 'jade', '#111318']);
+  assert.equal(await page.textContent('.sk[data-skin-value=jade]'), '深色');
+  await checkSkins(page, 'cases');
   await check('cases');
   await page.click('#new-case');
   for (let i = 1; i < claims.length; i++) await page.click('[data-add-claim]');
   await check('new');
+  for (const value of ['jade', 'auto']) {
+    await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+    await page.evaluate(async skin => (await import('/js/skin.js')).setSkin(skin), value);
+    assert.deepEqual(await page.locator('#new-case-dialog[open]').evaluate(dialog => [
+      getComputedStyle(dialog).backgroundColor, getComputedStyle(dialog, '::backdrop').backdropFilter,
+    ]), ['rgb(32, 37, 48)', 'none'], value);
+  }
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
   await page.goto('/case.html?id=' + caseId);
   await page.waitForSelector('#case-claims-edit');
   assert.equal(await page.textContent('#case-attribution .claim-summary'), expected);
+  await checkSkins(page, 'case');
   await page.click('.case-info-adjunct summary');
   await page.click('#case-claims-edit');
   await check('case');
@@ -138,7 +263,13 @@ async function run() {
   await page.click('#profile-security-toggle');
   await page.waitForSelector('.sync-side-card');
   await page.locator('#sync-panel details').evaluateAll(nodes => nodes.forEach(n => { n.open = true; }));
+  await checkSkins(page, 'profile');
   await check('profile');
+  assert.equal(await page.textContent('#skin-now'), '深色 · 暗');
+  for (const name of ['overview', 'index', 'calendar']) {
+    await page.goto('/' + name + '.html');
+    await checkSkins(page, name);
+  }
   assert.deepEqual(errors, []);
   console.log('Edge layout passed; no console or page errors');
 }

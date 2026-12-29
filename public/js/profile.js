@@ -29,7 +29,7 @@ bindStrip('profile-security-toggle', 'profile-security-more');
 const $ = (id) => document.getElementById(id);
 
 /* ── 皮肤选择卡 ── */
-const SKIN_LABEL = { pro: '专业 · 亮', paper: '纸感 · 亮', jade: '翡翠 · 暗' };
+const SKIN_LABEL = { pro: '专业 · 亮', paper: '纸感 · 亮', jade: '深色 · 暗' };
 const cards = document.querySelectorAll('.theme-card');
 const nowEl = $('skin-now');
 

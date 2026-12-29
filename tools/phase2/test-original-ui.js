@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { amountSummary } from '../../public/js/case-claims.js';
 import { icon } from '../../public/js/icons.js';
 import { overviewModel } from '../../public/js/overview-model.js';
@@ -750,6 +750,15 @@ if (scope === 'all' || scope === 'w3') {
 }
 
 if (scope === 'all') {
+  const dir = new URL('../../public/', import.meta.url);
+  const scripts = new Set();
+  for (const file of readdirSync(dir).filter(f => f.endsWith('.html') && f !== 'phase2.html')) {
+    const html = readFileSync(new URL(file, dir), 'utf8');
+    const script = html.match(/<script>.*anjian-skin.*<\/script>/)?.[0];
+    assert(script?.includes("jade:'#111318'") && html.indexOf(script) < html.indexOf('rel="stylesheet"'), file);
+    scripts.add(script);
+  }
+  assert.equal(scripts.size, 1, 'skin bootstrap must match on all active pages');
   const css = readFileSync(new URL('../../public/css/overview.css', import.meta.url), 'utf8');
   assert.match(css, /#overview,#overview \* \{box-sizing:border-box/);
   assert.match(css, /\.ov-filter-box :is\(input,button,select\) \{min-width:0;width:100%/);

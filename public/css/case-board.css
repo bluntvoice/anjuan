@@ -6,6 +6,24 @@
   --green: #12684d; --green-bg: #e1f4ec; --red: #a23025; --red-bg: #fff0ee; --line: #dce3e4;
   background: #f6f7f8; color: var(--ink); margin: 0; font: 14px/1.6 var(--sans);
 }
+[data-skin="jade"] .board-offline {
+  color-scheme: dark; background: #111318;
+  --ink: #F3F5F8; --meta: #939EAE; --surface-solid: #181B22; --surface-2: #1F242D;
+  --border: #2B3240; --line: #232935; --blue: #60A5FA;
+  --green: #34D399; --green-bg: rgba(52,211,153,.14);
+  --amber: #FBBF24; --amber-bg: rgba(251,191,36,.14);
+  --red: #FCA5A5; --red-bg: rgba(248,113,113,.15);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-skin]) .board-offline {
+    color-scheme: dark; background: #111318;
+    --ink: #F3F5F8; --meta: #939EAE; --surface-solid: #181B22; --surface-2: #1F242D;
+    --border: #2B3240; --line: #232935; --blue: #60A5FA;
+    --green: #34D399; --green-bg: rgba(52,211,153,.14);
+    --amber: #FBBF24; --amber-bg: rgba(251,191,36,.14);
+    --red: #FCA5A5; --red-bg: rgba(248,113,113,.15);
+  }
+}
 .board-offline footer { color: var(--meta); text-align: center; padding: 30px; }
 #case-board, .cb-editor { font-family: var(--sans); font-variant-numeric: tabular-nums; }
 #case-board { max-width: 1500px; margin: 24px auto; padding: 0 clamp(12px, 3vw, 44px); overflow-wrap: anywhere; }
@@ -82,11 +100,11 @@
 .cb-sentence { width: 100%; margin: 10px 0; }
 .cb-empty { text-align: center; padding: 48px 10px; color: var(--meta); }
 .cb-editor { margin: auto; width: min(530px, 92vw); max-height: 85dvh; overflow: auto; padding: 20px; background: var(--surface-solid); border-radius: 14px; color: var(--ink); border: 1px solid var(--line); }
-.cb-editor::backdrop { background: rgb(0 0 0 / 38%); }
+.cb-editor::backdrop { background: var(--dialog-scrim, rgb(0 0 0 / 38%)); }
 .cb-editor form, .cb-editor label { display: grid; gap: 8px; min-width: 0; }
 .cb-editor :is(input,select,textarea) { width: 100%; min-width: 0; }
 .cb-editor .cb-row { position: sticky; bottom: -20px; padding: 12px 0; background: var(--surface-solid); }
-.board-offline :is(input[type="search"], .btn) { background: white; border-radius: 7px; border: 1px solid var(--line); padding: 8px; }
+.board-offline :is(input[type="search"], .btn) { background: var(--surface-solid); border-radius: 7px; border: 1px solid var(--line); padding: 8px; }
 @media (max-width: 900px) {
   body:has(#case-board) #nav-identity { display: none; }
   .cb-body { grid-template-columns: minmax(0, 1fr); }

@@ -12,6 +12,7 @@ const MARKER = '.anjuan-wp0.json';
 const AUTOMATION = 'wp0-automation';
 const USER = 'wp0-user-preview';
 const BOOT_FILES = [
+  'electron/windows-updater.cjs',
   'electron/main.js', 'electron/backend-env.js', 'electron/preview-mode.cjs',
   'electron/preview-node.cjs', 'electron/preview-session.cjs', 'electron/preview-backend.cjs',
   'electron/preload.js', 'electron/onboarding.html', 'electron/onboarding.js', 'electron/updater.js',

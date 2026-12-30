@@ -105,6 +105,27 @@ assert.match(winWorkflow, /build-release-candidate\.cjs/u, 'Windows dry-run work
 const runnerSrc = readText('tools/phase5/run-dual-runtime-suite.cjs');
 assert.match(runnerSrc, /test-e2e-integration\.js/u, 'dual-runtime runner must include Phase 5 E2E test');
 
+// Keep the opt-in Windows updater and the real release path separate from upstream and dry-run.
+const updater = readText('electron/windows-updater.cjs');
+assert(updater.includes('https://api.github.com/repos/bluntvoice/anjuan/releases/latest'));
+assert.match(updater, /createHash\('sha256'\)/u);
+assert(previewMode.BOOT_FILES.includes('electron/windows-updater.cjs'));
+assert.match(mainJs, /require\('\.\/windows-updater\.cjs'\)/u);
+assert(readText('CHANGELOG.md').split(/\r?\n/u).find(line => line.startsWith('## '))?.startsWith('## v' + pkg.version + '（'));
+const prepare = readText('tools/phase5/prepare-release.cjs');
+for (const flag of ['check-version', 'validate-target', 'set-version', 'prepend-changelog']) assert(prepare.includes(flag));
+for (const test of ['tools/windows/test-windows-updater.js', 'tools/phase2/test-release-notes.js']) assert(runnerSrc.includes(test));
+const release = readText('.github/workflows/anjuan-windows-release.yml');
+assert.doesNotMatch(release, /pull_request_target|zj-ai-lab\/anqi/iu);
+assert.match(release, /^on:\s+workflow_dispatch:/mu);
+assert.match(release, /permissions:\s+contents: write/u);
+assert.match(release, /confirm_real_release:\s+description: [^\n]+\s+type: boolean\s+default: false/u);
+assert.match(release, /if: .*default_branch.*&& github\.event\.inputs\.confirm_real_release == 'true'/u);
+for (const gate of ['prepare-release.cjs', 'check-release-readiness.js', 'run-dual-runtime-suite.cjs',
+  'test-install-guard.ps1', 'build-release-candidate.cjs', 'git push --atomic', '--prerelease', '--latest',
+  'anjuan-$env:VERSION-src.zip', 'anjuan-$env:VERSION-x64-setup.exe']) assert(release.includes(gate), gate);
+assert.match(release, /gh release create .*--verify-tag .*\$installer "\$installer\.sha256" \$source "\$source\.sha256"/u);
+
 // 6. Independent Windows release documentation consistency
 const winDocPath = 'docs/WINDOWS-RELEASING.md';
 assert(fs.existsSync(path.join(root, winDocPath)), 'missing docs/WINDOWS-RELEASING.md');

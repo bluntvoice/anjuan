@@ -42,6 +42,12 @@ const desktopPortReport = process.connected && process.env.PORT === '0' && !proc
 if (process.connected) {
   if (desktopPortReport) process.once('disconnect', () => { gracefulShutdown('IPC disconnect').catch(() => process.exit(1)); });
   process.on('message', message => {
+    if (message?.type === 'anjuan:busy-query') {
+      const transferActive = Boolean(dataTransfer?.active());
+      const syncBusy = Boolean(syncService?.isBusy());
+      process.send({ type: 'anjuan:busy-reply', id: message.id, busy: transferActive || syncBusy, transferActive, syncBusy });
+      return;
+    }
     if (message?.type === 'anjuan:bootstrap-revoke') { bootstrapAuthority.revoke(); return; }
     if (message?.type === 'anjuan:shutdown') {
       gracefulShutdown('IPC').catch(() => process.exit(1));

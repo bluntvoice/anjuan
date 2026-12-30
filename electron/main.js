@@ -43,6 +43,7 @@ const http = require('node:http');
 const initAutoUpdater = !preview && process.platform === 'darwin' ? require('./updater').initAutoUpdater : null;
 const { buildBackendEnv, shouldRedirectTestUserData, waitForBackend } = require('./backend-env');
 const { shouldPreventClose } = require('./window-policy');
+const { createWindowsUpdater } = require('./windows-updater.cjs');
 
 // dev 环境（未签名）禁用 sandbox，避免 macOS "Operation not permitted" 刷屏。
 // 打包发版后走正规签名 + sandbox；dev 只是绕过本机权限限制。
@@ -272,6 +273,61 @@ function createMainWindow(port) {
 
   // Windows updates are installed locally from a separately verified NSIS package.
   if (!isolatedTestRun) initAutoUpdater?.(mainWindow);
+}
+
+function isBackendBusy() {
+  return new Promise((resolve, reject) => {
+    const proc = backendProc;
+    if (!proc?.connected) return reject(new Error('后端未连接'));
+    const id = crypto.randomUUID();
+    const timeout = setTimeout(() => finish(new Error('查询后端超时')), 3000);
+    function finish(error, busy) {
+      clearTimeout(timeout);
+      proc.off('message', receive);
+      proc.off('disconnect', disconnected);
+      if (error) reject(error);
+      else resolve(busy);
+    }
+    function disconnected() { finish(new Error('后端连接已断开')); }
+    function receive(message) {
+      if (message?.type === 'anjuan:busy-reply' && message.id === id) {
+        finish(null, proc !== backendProc || message.busy !== false);
+      }
+    }
+    proc.on('message', receive);
+    proc.once('disconnect', disconnected);
+    try {
+      proc.send({ type: 'anjuan:busy-query', id }, error => { if (error) finish(error); });
+    } catch (error) { finish(error); }
+  });
+}
+
+const windowsUpdater = createWindowsUpdater({
+  currentVersion: app.getVersion(), platform: process.platform, isPackaged: app.isPackaged,
+  disabledReason: preview || isolatedTestRun ? '预览和隔离测试环境禁用更新' : '',
+  isBackendBusy, quitApp: () => app.quit(), openExternal: url => shell.openExternal(url),
+  emitState(state) {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const contents = mainWindow.webContents;
+    if (contents.isDestroyed() || !contents.getURL().startsWith(workspaceOrigin + '/')) return;
+    contents.send('updater:state-changed', state);
+  },
+});
+
+for (const [channel, method] of Object.entries({
+  state: 'getState', check: 'check', download: 'download', cancel: 'cancel', install: 'install',
+  'open-release': 'openReleasePage',
+})) {
+  ipcMain.handle('updater:' + channel, event => {
+    const frame = event.senderFrame;
+    if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents ||
+        !frame || frame !== mainWindow.webContents.mainFrame) throw new Error('更新请求来源不正确');
+    const url = new URL(frame.url);
+    if (!workspaceOrigin || url.origin !== workspaceOrigin || (channel !== 'state' && url.pathname !== '/about.html')) {
+      throw new Error('此页面不可执行更新操作');
+    }
+    return windowsUpdater[method]();
+  });
 }
 
 ipcMain.handle('workspace:choose-directory', async event => {

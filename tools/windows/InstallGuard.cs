@@ -7,6 +7,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using Microsoft.Win32.SafeHandles;
 
@@ -14,6 +15,60 @@ internal static class InstallGuard
 {
     private const string Manifest = ".anjuan-install-manifest";
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+    private static readonly Regex SemVerPattern = new Regex(
+        @"^(\d+)\.(\d+)\.(\d+)(?:-(alpha|beta|rc)\.(\d+))?$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private struct SemVer : IComparable<SemVer>
+    {
+        public ulong Major, Minor, Patch, PreNumber;
+        public int StageRank;
+
+        public int CompareTo(SemVer other)
+        {
+            int c = Major.CompareTo(other.Major);
+            if (c != 0) return c;
+            c = Minor.CompareTo(other.Minor);
+            if (c != 0) return c;
+            c = Patch.CompareTo(other.Patch);
+            if (c != 0) return c;
+            c = StageRank.CompareTo(other.StageRank);
+            if (c != 0) return c;
+            return PreNumber.CompareTo(other.PreNumber);
+        }
+    }
+
+    private static ulong ParseSemVerNumber(string segment)
+    {
+        Require(!string.IsNullOrEmpty(segment) && !(segment.Length > 1 && segment[0] == '0'),
+            "Invalid semantic version.");
+        ulong value;
+        Require(ulong.TryParse(segment, out value), "Invalid semantic version.");
+        return value;
+    }
+
+    private static SemVer ParseSemVer(string raw)
+    {
+        Require(!string.IsNullOrEmpty(raw), "Invalid semantic version.");
+        var match = SemVerPattern.Match(raw);
+        Require(match.Success, "Invalid semantic version.");
+        string stage = match.Groups[4].Value;
+        int rank = stage == "alpha" ? 0 : stage == "beta" ? 1 : stage == "rc" ? 2 : 3;
+        ulong preNumber = match.Groups[5].Success ? ParseSemVerNumber(match.Groups[5].Value) : 0UL;
+        return new SemVer
+        {
+            Major = ParseSemVerNumber(match.Groups[1].Value),
+            Minor = ParseSemVerNumber(match.Groups[2].Value),
+            Patch = ParseSemVerNumber(match.Groups[3].Value),
+            StageRank = rank,
+            PreNumber = preNumber
+        };
+    }
+
+    private static int CompareVersions(string left, string right)
+    {
+        return ParseSemVer(left).CompareTo(ParseSemVer(right));
+    }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern SafeFileHandle CreateFile(string path, uint access, uint share,
@@ -211,7 +266,7 @@ internal static class InstallGuard
                 var uninstallPath = Path.Combine(target, uninstaller);
                 Require(Names.Equals((string)installed.GetValue("UninstallString"), "\"" + uninstallPath + "\" /currentuser"),
                     "The existing uninstaller does not match the registered installation.");
-                Require(Version.Parse(version) >= Version.Parse(installedVersion), "Downgrade is not supported. Use the installed version or a later version.");
+                Require(CompareVersions(version, installedVersion) >= 0, "Downgrade is not supported. Use the installed version or a later version.");
                 CheckEntity(uninstallPath, false);
                 string manifestPath = Path.Combine(target, Manifest);
                 CheckEntity(manifestPath, false);

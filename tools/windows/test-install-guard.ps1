@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory)][string]$Guard,
   [Parameter(Mandatory)][string]$Fixture
 )
@@ -45,6 +45,10 @@ try {
   Check-Guard 'Record signed-off inventory after setup' record $old $target 0
   Check-Guard 'Same version' install $old $target 0
   Check-Guard 'Upgrade preflight' install $new $target 0
+  Check-Guard 'Upgrade to prerelease of next version' install '2.12.7-alpha.1' $target 0
+  Check-Guard 'Downgrade to prerelease of same version refused' install '2.12.6-rc.1' $target 42
+  Check-Guard 'Invalid prerelease suffix refused' install '2.12.7-dev.1' $target 42
+  Check-Guard 'Leading-zero version refused' install '2.12.07' $target 42
   Check-Guard 'Downgrade refused' install 2.12.5 $target 42
   $handle = [IO.File]::Open((Join-Path $target $app),'Open','Read','None')
   try { Check-Guard 'Exclusive lock refused' install $new $target 42 } finally { $handle.Dispose() }
@@ -67,6 +71,37 @@ try {
       ![IO.File]::Exists((Join-Path $target $uninstaller))) {
     throw 'Guard removal scope failed.'
   }
+
+  # Verify prerelease version record, upgrade, numeric pre-number ordering, downgrade refusal, and removal.
+  $preTarget = Join-Path $root 'prerelease-target'
+  [IO.Directory]::CreateDirectory($preTarget) > $null
+  $preVer = '2.12.7-beta.2'
+  $registry.DeleteSubKey("$keys\Uninstall",$false)
+  $registry.DeleteSubKey("$keys\Install",$false)
+  Check-Guard 'Fresh prerelease install target' install $preVer $preTarget 0
+  [IO.File]::WriteAllText((Join-Path $preTarget $app),'fixture prerelease application')
+  [IO.File]::WriteAllText((Join-Path $preTarget $uninstaller),'fixture prerelease uninstaller')
+  $preHash = (Get-FileHash -LiteralPath (Join-Path $preTarget $app)).Hash.ToLowerInvariant()
+  $preInventory = "$identity" + [char]9 + $preVer + [char]9 + $app + [char]10 + $preHash + [char]9 + $app + [char]10
+  [IO.File]::WriteAllText((Join-Path $preTarget '.anjuan-install-manifest'),$preInventory,[Text.UTF8Encoding]::new($false))
+  $preInstallKey = $registry.CreateSubKey("$keys\Install")
+  try { $preInstallKey.SetValue('InstallLocation',$preTarget) } finally { $preInstallKey.Dispose() }
+  $preUninstallKey = $registry.CreateSubKey("$keys\Uninstall")
+  try {
+    $preUninstallKey.SetValue('DisplayVersion',$preVer)
+    $preUninstallKey.SetValue('UninstallString',('"{0}" /currentuser' -f (Join-Path $preTarget $uninstaller)))
+  } finally { $preUninstallKey.Dispose() }
+  Check-Guard 'Record prerelease inventory' record $preVer $preTarget 0
+  Check-Guard 'Same prerelease version allowed' install $preVer $preTarget 0
+  Check-Guard 'Numeric prerelease upgrade (beta.10 > beta.2)' install '2.12.7-beta.10' $preTarget 0
+  Check-Guard 'Stage prerelease upgrade (rc.1 > beta.2)' install '2.12.7-rc.1' $preTarget 0
+  Check-Guard 'Upgrade prerelease to stable allowed' install '2.12.7' $preTarget 0
+  Check-Guard 'Downgrade prerelease stage refused (alpha.9 < beta.2)' install '2.12.7-alpha.9' $preTarget 42
+  Check-Guard 'Downgrade prerelease number refused (beta.1 < beta.2)' install '2.12.7-beta.1' $preTarget 42
+  Check-Guard 'Downgrade prerelease to older stable refused' install '2.12.6' $preTarget 42
+  Check-Guard 'Prerelease bounded uninstall' remove $preVer $preTarget 0
+  if ([IO.File]::Exists((Join-Path $preTarget $app))) { throw 'Prerelease guard removal failed.' }
+
   $rows | ConvertTo-Json
 } finally {
   try {

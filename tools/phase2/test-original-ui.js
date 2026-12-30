@@ -66,7 +66,7 @@ const reads = {
 
 const storage = new Map();
 let visit = 0;
-async function page(html, module, role, search = '', override) {
+async function page(html, module, role, search = '', override, desktop) {
   const requests = [];
   globalThis.document = loadDocument(new URL('../../public/' + html, import.meta.url));
   globalThis.window = new Element('window');
@@ -85,6 +85,20 @@ async function page(html, module, role, search = '', override) {
   };
   globalThis.history = { replaceState(_state, _title, url) { this.url = url; } };
   globalThis.location = { pathname: '/' + html, search, hash: '', replace(value) { this.href = value; } };
+  if (desktop) {
+    window.anjianUpdaterStatus = desktop;
+    if (html === 'about.html') window.anjianUpdater = desktop;
+    location.hash = desktop.hash;
+    const create = document.createElement;
+    document.createElement = tag => {
+      const element = create(tag);
+      if (tag === 'dialog') {
+        element.showModal = () => { element.open = true; };
+        element.close = () => { element.open = false; };
+      }
+      return element;
+    };
+  }
   globalThis.fetch = async (destination, request = {}) => {
     const url = new URL(destination, 'http://127.0.0.1:18000');
     assert.equal(url.origin, 'http://127.0.0.1:18000');
@@ -93,7 +107,7 @@ async function page(html, module, role, search = '', override) {
     const method = request.method ?? 'GET';
     requests.push({ method, route, query: url.search, body: request.body });
     let body;
-    if (route === '/auth/me') body = { user: { id: role, username: role, display_name: '合成账号', role_key: role, version: 1,
+    if (route === '/auth/me') body = { app_version: '1.1.0', user: { id: role, username: role, display_name: '合成账号', role_key: role, version: 1,
       ...(role === 'editor' ? { data_scope: 'scoped', scope_subsidiary: '甲公司', scope_department: '法务部' } : {}) } };
     else if (route === '/auth/profile') {
       const input = JSON.parse(request.body);
@@ -183,6 +197,86 @@ async function checkNickname(requests, identityId) {
     if (identityId === 'nav-identity') assert.equal(text(id('account-name')), display_name.trim());
     assert.equal(text(id('toast')), '昵称已更新');
   }
+}
+
+async function checkDesktopUpdates(role) {
+  let state = { supported: true, currentVersion: '1.1.0', status: 'idle' };
+  const listeners = new Set();
+  const calls = [];
+  function send(status, changes = {}) {
+    state = { ...state, status, error: '', ...changes };
+    for (const notify of listeners) notify(state);
+    return state;
+  }
+  const desktop = {
+    hash: '', getState: async () => state,
+    onState(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    async check() {
+      calls.push('check');
+      send('checking');
+      return send('available', { latestVersion: '1.2.0', size: 1000, publishedAt: '2026-12-30T01:00:00Z',
+        notes: '# 修复\n- **重点** <img onerror=bad()>\n1. 最后一条' });
+    },
+    async openReleasePage() { calls.push('github'); },
+    async download() { calls.push('download'); return send('downloading', { receivedBytes: 0, totalBytes: null, percent: null }); },
+    async cancel() { calls.push('cancel'); return send('available'); },
+    async install() { calls.push('install'); return send('installing'); },
+  };
+  function visit(html) {
+    listeners.clear();
+    return page(html + '.html', html, role, '', null, desktop);
+  }
+  const badge = () => document.querySelector('.nav-update-badge');
+  const dialog = () => document.querySelector('dialog.update-dialog');
+  const click = name => {
+    const button = document.querySelectorAll('button').find(item => text(item) === name);
+    assert(button && !button.disabled && !button.hidden, name);
+    return button.emit('click');
+  };
+  await visit('about');
+  assert(badge().hidden && !dialog().open);
+  assert.deepEqual(calls, []);
+  await click('检查更新');
+  assert(dialog().open);
+  assert.match(text(dialog()), /v1.1.0 → v1.2.0.*2026-12-30.*1000 B.*最后一条/);
+  assert.equal(dialog().querySelector('img'), null);
+  assert.equal(text(badge()), '有新版本 v1.2.0');
+  assert.equal(badge().getAttribute('href'), '/about.html#update');
+  assert.equal(badge().parentElement.children.indexOf(badge()) + 1,
+    badge().parentElement.children.indexOf(id('nav-identity')));
+  await click('在 GitHub 查看');
+  await click('立即更新');
+  assert(!dialog().querySelector('progress').hasAttribute('value'));
+  assert(!text(dialog()).includes('%'));
+  await click('取消下载');
+  await click('立即更新');
+  send('downloading', { receivedBytes: 620, totalBytes: 1000, percent: 62 });
+  assert.equal(dialog().querySelector('progress').getAttribute('value'), '62');
+  await click('关闭');
+  await visit('cases');
+  assert.equal(text(badge()), '更新中 62%');
+  assert(!window.anjianUpdater);
+  send('verifying');
+  assert.equal(text(badge()), '校验中');
+  send('verify_failed', { error: '校验未通过' });
+  assert.equal(text(badge()), '更新异常');
+  desktop.hash = '#update';
+  await visit('about');
+  assert(dialog().open && text(dialog()).includes('校验未通过'));
+  await click('重新下载');
+  send('ready_to_install');
+  assert.equal(text(badge()), '更新就绪');
+  await click('启动安装');
+  assert(document.querySelector('.update-confirm').open);
+  await click('暂不安装');
+  assert.deepEqual(calls, ['check', 'github', 'download', 'cancel', 'download', 'download']);
+  await click('启动安装');
+  await click('确认安装');
+  assert.equal(calls.at(-1), 'install');
+  assert.equal(text(badge()), '启动安装中');
+  send('install_failed');
+  await click('重试安装');
+  assert(document.querySelector('.update-confirm').open);
 }
 
 const scope = process.argv[2] ?? 'all';
@@ -345,6 +439,12 @@ if (scope === 'all' || scope === 'w1') {
     assert(text(about).includes('https://github.com/bluntvoice/anjuan'));
     assert.equal(about.querySelector('a').getAttribute('href'), 'https://github.com/bluntvoice/anjuan');
     assert(about.querySelectorAll('a').some(link => link.getAttribute('href') === '/deploy.html'));
+    assert.match(text(id('update-panel')), /当前服务端版本 v1\.1\.0.*软件内下载安装仅适用于 Windows 桌面端.*部署指引.*GitHub Releases/);
+    assert(!id('update-panel').querySelector('button') && !document.querySelector('.nav-update-badge'));
+    await page('about.html', 'about', role, '', entry => entry.route === '/auth/me' ?
+      { status: 200, body: { user: { role_key: role } } } : null);
+    assert.equal(text(id('update-version')), '当前运行版本未知');
+    await checkDesktopUpdates(role);
     const guide = await page('deploy.html', 'deploy', role);
     const [it, ai] = document.querySelectorAll('.deploy-workflow button');
     assert.equal(it.getAttribute('aria-pressed'), 'true');

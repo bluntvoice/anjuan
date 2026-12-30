@@ -7,7 +7,7 @@
 - 修改功能前，先阅读 `docs/PRD.md`、`docs/HANDOFF.md` 与 `docs/WINDOWS-RELEASING.md`，不得把 PRD 中“本版本不包含”或“后续可评估”内容当作当前需求实现。
 - 功能、术语、安装、迁移、开源署名或发布行为发生变化时，同步检查 `README.md`、`docs/PRD.md`、`docs/HANDOFF.md`、`docs/WINDOWS-RELEASING.md` 与 `ACKNOWLEDGEMENTS.md` 是否需要更新。
 - 当前关键文档：
-  - `docs/PRD.md`：界定产品范围与非目标，统一使用“DDL”“统计总览”“人员分工”“承办律所”，坚持默认 100% 离线零外联（仅管理员主动开启官方汇率换算开关时，允许向中国外汇交易中心与中国银行发起只读汇率查询），不内置 DSH，不接入上游自动更新。
+  - `docs/PRD.md`：界定产品范围与非目标，统一使用“DDL”“统计总览”“人员分工”“承办律所”。默认离线零外联，保留可选官方汇率、已配置的双向同步及用户手动触发的 Windows 软件更新，不内置 DSH，不接入上游自动更新。
   - `docs/HANDOFF.md`：记录当前分支进度、待验收清单与跨会话交接边界。
   - `docs/WINDOWS-RELEASING.md`：规定 Windows x64 本地多人版构建、发布门禁、AGPL-3.0 对应源码归档与人工实机验收清单。
   - `ACKNOWLEDGEMENTS.md`：案卷采用 `AGPL-3.0-only`，作者六朝声，`bluntvoice/anjuan` fork 自 `zj-ai-lab/anqi`，案件看板与溯源护栏借鉴 `MiaoQichuan/new-litigation-visualization` v3.1.0。
@@ -24,7 +24,8 @@
 ## 3. 架构、数据与前端红线
 
 - 为保持兼容，严禁擅自更改历史内部标识 `anjian`（npm 包名、`ANJIAN_*`、`anjian.db`、`localStorage` 键）。
-- 保持前端零构建、默认 100% 离线零外联（唯一允许的可选联网能力为默认关闭的官方汇率只读查询，严格限定中国外汇交易中心 `www.chinamoney.com.cn` 与中国银行 `www.boc.cn` 两个官方源并本地缓存），不引入非必要依赖，不恢复内置 DSH（`src/agent/`、`@deepseek-ai/dsh-*`）。
+- 保持前端零构建、默认 100% 离线零外联。汇率查询默认关闭，仅限中国外汇交易中心 `www.chinamoney.com.cn` 与中国银行 `www.boc.cn` 两个官方源并本地缓存。双向同步须单独配置。不引入非必要依赖，不恢复内置 DSH（`src/agent/`、`@deepseek-ai/dsh-*`）。
+- Windows 安装版允许所有登录角色在「关于」手动检查正式版，再主动下载。只读请求限 `bluntvoice/anjuan` 的 GitHub Releases 和受信资产重定向，启动、页面切换和后台不得自行发起检查或下载。更新状态留在主进程，预览和隔离测试禁用。未代码签名，SHA-256 仅校验完整性，启动安装前须二次确认、核对后端空闲并复验本地文件。
 - 禁止修改上游迁移 `src/migrations/001..032`（`user_version = 32`）及已落地的 `src/local-migrations/001..008`（SHA-256 校验）。
 - 表结构变更必须从 `src/local-migrations/009_*.sql` 起按序新增迁移，为已有数据提供无损默认值。
 - 金额一律以整数分存储和计算（`INTEGER` / `BigInt`），严禁浮点运算或 `eval`。
@@ -51,6 +52,7 @@
 ## 5. GitHub Actions 责任
 
 - `.github/workflows/phase4-windows.yml`：在 Windows 下运行 Node 与 Electron 双运行时回归测试，不发布 Release。
+- `.github/workflows/anjuan-windows-release.yml` 限默认分支手动触发，须先获得对应推送、标签和发布层级授权，确认实机验收与文案后才能设置 `confirm_real_release=true`。24 小时内再次发布须另行明确授权。
 - `.github/workflows/anjuan-windows-release-dryrun.yml`：手动触发（强制 `dry_run=true`）或推送至 `feat/phase5-*` 时演练，仅授予 `contents: read`，只上传保留 14 天的 Actions Artifact，不得创建 Tag 或 Release、触碰 `main` 或上游 `zj-ai-lab/anqi`。
 - `.github/workflows/release.yml`、`docker-release.yml`、`android.yml`、`close-external-prs.yml` 为上游工作流，保持隔离，不得混入 Windows 正式发版步骤。
 
@@ -61,6 +63,8 @@
 - 合并或打包前至少运行：
   - `node tools/phase5/check-release-readiness.js`
   - `node tools/phase2/test-original-ui.js`
+  - `node tools/phase2/test-release-notes.js`
+  - `node tools/windows/test-windows-updater.js`
   - `node tools/test-provenance.js`
   - `node tools/phase5/test-fact-chronology.js`
   - `node tools/test-pack-manifest.js`

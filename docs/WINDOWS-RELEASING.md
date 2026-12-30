@@ -97,6 +97,20 @@ gh workflow run anjuan-windows-release-dryrun.yml --ref feat/phase5-release-prep
 - 仅允许 `dry_run=true`，只上传 Actions artifact（保留 14 天）；
 - **不会**创建 GitHub Release、**不会**推送 Tag、**不会**触碰 `main` 或上游 `zj-ai-lab/anqi`。
 
+### 5.1 独立正式发布流程
+
+仅在完成下方实机验收、确认可编辑的 README、CHANGELOG 与发布说明，并分别获准推送默认分支、创建标签及公开对应层级后，才可在默认分支手动运行 [AnJuan Windows Release](../.github/workflows/anjuan-windows-release.yml)。演练仍用原只读工作流。
+
+1. 输入不带 `v` 且高于当前版本的 `version`。正式通道 `stable` 使用三段数字，`prerelease` 仅接受 `-alpha.N`、`-beta.N`、`-rc.N`。填写必需的 Markdown `release_notes`，说明未代码签名和已知限制。`confirm_real_release` 默认关闭。近 24 小时内已发布时，只有另获批准才可开启 `allow_release_within_24h`。
+2. `InstallGuard.cs` 已按严格 SemVer 语义支持三段正式版与 `-alpha.N`、`-beta.N`、`-rc.N` 预发布后缀的登记、同版/升版放行、防降级与卸载校验；正式分发前仍须在隔离环境完成实机安装与覆盖升级验收。
+3. 流水线检查标签及冷却期，调用 `node tools/phase5/prepare-release.cjs`。只读命令为 `--check-version` 和 `--validate-target <ver> --channel <stable|prerelease>`。写入命令 `--set-version <ver>` 同步包清单、锁文件根版本及本手册，`--prepend-changelog --version <ver> --notes-file <path> [--date YYYY-MM-DD]` 将亮点插至日志顶部。未指定日期使用 UTC 当日。
+4. 运行器仅允许上述四个文件变动，先生成本地提交以满足干净 HEAD 构建要求。安装锁定依赖，运行就绪、界面、双运行时、InstallGuard 等检查，构建候选并核对提交、变更清单及两个哈希。通过后原子推送分支及附注标签，再创建 Release，上传安装包、源码包及各自的 `.sha256`。正式版标记 latest，测试版标记 Pre-release。
+5. 推送和发布是两个独立操作。若推送成功但创建发布失败，先核对远端分支、标签、草稿与已上传资产，保留原始产物和哈希以供人工处理。不得移动标签或用同版本重建覆盖已有资产。
+
+### 5.2 软件内更新的联网边界
+
+Windows 保持默认离线零自动联网，禁用上游自动更新。所有登录角色仅在「关于」手动检查时只读访问 `api.github.com/repos/bluntvoice/anjuan/releases/latest`，用户点击「立即更新」才下载 SHA-256 文件和安装包。HTTPS 重定向最多五跳，仅限 `api.github.com`、`github.com`、`objects.githubusercontent.com`、`release-assets.githubusercontent.com`。校验文件和 GitHub 提供的可选 digest 必须一致。未代码签名，SHA-256 仅验证完整性，不能证明发布者身份。浏览器通过部署指引或 Releases 自行升级服务。
+
 ## 6. 人工实机验收清单（正式发布前必过）
 
 以下项目不能由 CLI / 无头测试替代，须在目标 Windows 11 x64 普通用户账户下使用**虚构案件数据**完成人工确认：
@@ -108,6 +122,7 @@ gh workflow run anjuan-windows-release-dryrun.yml --ref feat/phase5-release-prep
 - [ ] **本地迁移 011** 用含零元、未填、外币裁判额、回款及敞口的合成旧库覆盖升级，核对主表原值不变、非空项按原币回填首笔、`user_version = 32`。验证三类明细新增、删除、重启保存、备份恢复与双端同步，核对分币种台账、汇率折合和 HTML、XLSX、CSV 导出。
 - [ ] **覆盖升级与卸载保护**：用新/同版安装器覆盖安装，核对数据目录与附件完好；运行中尝试卸载被 `InstallGuard` 拒绝；正常退出后卸载，确认数据目录保留且无残留 `anjuan.exe` / 后端进程。
 - [ ] **断网验收**：断网条件下冷启动并完成登录、查改、附件读写、本地提醒与备份恢复。
+- [ ] **手动更新**：三角色分别确认启动和切页不发起更新请求，手动检查仅提示更新的正式版。在专业、纸感、深色和系统暗色下检查长日志、下载进度、取消及跨页胶囊。验证哈希错误无法安装，备份、恢复、同步和后端无响应均阻止启动。二次确认后复验，向导启动失败不退出，成功后后端停止、应用关闭，手动重启核对旧数据。
 
 ## 7. 已知限制（首版发布说明须如实披露）
 
@@ -115,5 +130,5 @@ gh workflow run anjuan-windows-release-dryrun.yml --ref feat/phase5-release-prep
 2. **仅限本机单 Windows 系统账号**：支持同一 Windows 账号下切换多个应用账号，不支持多电脑同步、局域网/公网暴露或跨 Windows 系统账号共享服务。
 3. **提醒边界**：应用完全退出或电脑关机期间无法准时提醒，仅在重新启动后补扫并标记延迟/逾期；暂未验收操作系统级 Toast 弹窗。
 4. **备份密钥限制**：环境变量注入的密钥不支持随备份打包；跨机器或证书型密钥恢复未验收。
-5. **待后续专项验收项**：中文 Windows 系统用户名路径全覆盖、真实磁盘耗尽/断电测试、正式代码签名与线上自动更新服务。
+5. **待后续专项验收项**：中文 Windows 系统用户名路径全覆盖、真实磁盘耗尽/断电测试、正式代码签名与真实 GitHub 手动更新。
 6. **正式发布关口**：未获明确批准前只保留候选产物；是否合并 `main`、打正式 Tag 或公开 GitHub Release 须单独确认。

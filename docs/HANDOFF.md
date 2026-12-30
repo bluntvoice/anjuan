@@ -4,7 +4,9 @@
 
 ---
 
-## 1. 当前基线状态（2026-12-27）
+## 1. 基线与交接
+
+2026-12-30 的 Windows 手动更新工作以 `origin/main` 的 `3481bf2`、软件版本 `1.1.0` 为基线，未升版、打标签或发布。下表保留 2026-12-27 的历史交付记录，其安装包和回归数字不代表本轮验收。
 
 | 项目 | 当前值 |
 | --- | --- |
@@ -69,6 +71,13 @@ D:\CodexData\AnJuan/
 ---
 
 ## 3. 里程碑与当前待办交接
+
+### Windows 软件内更新与发布（工作树，未提交）
+
+- `electron/windows-updater.cjs` 管理状态和文件。所有登录角色从「关于」手动查询 GitHub 正式版，另行点击下载。默认离线，后台不自动检查，Windows 上游自动更新保持禁用。仅主窗口同源主帧可读状态，仅关于页可操作。跨页胶囊返回 `/about.html#update`，浏览器显示服务端版本和升级指引。
+- `server.js` 回复备份、恢复和同步忙碌查询，超时或忙碌时保留安装包。安装包未代码签名，下载与启动前均校验 SHA-256，仅确认完整性。启动失败保留案卷运行。
+- `tools/windows/test-windows-updater.js` 与 `tools/phase2/test-release-notes.js` 已加入双运行时套件。另跑 `tools/phase2/test-original-ui.js` 覆盖三角色、跨页状态和服务器降级。动态发布入口和人工门禁见[发布手册](WINDOWS-RELEASING.md)。
+- 待实机验证 GitHub 实际资产与重定向、三套皮肤、安装向导、覆盖升级、旧数据及进程退出。`InstallGuard.cs` 已升级为严格 SemVer 解析以兼容 `-alpha.N`、`-beta.N`、`-rc.N` 预发布后缀并通过 `test-install-guard.ps1` 回归；正式工作流尚未经真实发布验证。
 
 ### 分项诉讼请求、多笔标的和统计归属时间（工作树）
 

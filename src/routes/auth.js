@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import pkg from '../../package.json' with { type: 'json' };
 import { Router } from 'express';
 import { identity } from '../lib/identity.js';
 import { createBootstrapAuthority } from '../lib/identity-bootstrap.js';
@@ -47,7 +48,7 @@ r.post('/logout', handled((req, res) => {
   destroySession(req, res);
   res.json({ ok: true });
 }));
-r.get('/auth/me', apiAuth, (req, res) => res.json({ user: req.user }));
+r.get('/auth/me', apiAuth, (req, res) => res.json({ user: req.user, app_version: pkg.version }));
 r.patch('/auth/profile', apiAuth, handled((req, res) => {
   const input = fields(req.body, ['display_name', 'version']);
   const user = identity.updateOwnDisplayName(req.user.id, input, {

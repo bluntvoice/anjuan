@@ -38,9 +38,9 @@ function navLink(href, label, path, ic) {
   }, ic ? iconEl(ic) : null, label);
 }
 
-export async function mountNav({ localOnly = false } = {}) {
+export async function mountNav({ localOnly = false, session } = {}) {
   // 部署指引由 pageAuth 检查登录态，页面本身不读取账号或轮询提醒。
-  const user = localOnly ? null : (await api('/auth/me')).user;
+  const user = localOnly ? null : (session ?? await api('/auth/me')).user;
   let path = location.pathname === '/index.html' ? '/' : location.pathname;
   if (path === '/case.html' || path === '/case-board.html') path = '/cases.html';
   if (path === '/users.html') path = '/profile.html';
@@ -87,7 +87,34 @@ export async function mountNav({ localOnly = false } = {}) {
     mountNotifications(nav);
     mountSyncIndicator(nav, user);
   }
+  mountUpdateIndicator(nav);
   return user;
+}
+
+function mountUpdateIndicator(nav) {
+  const bridge = window.anjianUpdaterStatus;
+  if (!bridge) return;
+  const label = el('span');
+  const badge = el('a', { class: 'nav-update-badge', href: '/about.html#update', hidden: '' },
+    el('span', { class: 'nav-update-dot', 'aria-hidden': 'true' }), label);
+  const identity = nav.querySelector('#nav-identity');
+  if (identity) identity.before(badge);
+  else nav.append(badge);
+  function render({ status, latestVersion, percent }) {
+    const value = {
+      available: '有新版本 v' + latestVersion,
+      downloading: percent == null ? '更新中' : '更新中 ' + percent + '%',
+      verifying: '校验中', ready_to_install: '更新就绪', installing: '启动安装中',
+      download_failed: '更新异常', verify_failed: '更新异常', install_failed: '更新异常',
+    }[status];
+    badge.hidden = !value;
+    label.textContent = value || '';
+    badge.classList.toggle('is-error', value === '更新异常');
+    badge.classList.toggle('is-ready', status === 'ready_to_install');
+  }
+  let changed = false;
+  bridge.onState(state => { changed = true; render(state); });
+  bridge.getState().then(state => { if (!changed) render(state); }).catch(() => { badge.hidden = true; });
 }
 
 function mountSyncIndicator(nav, user) {

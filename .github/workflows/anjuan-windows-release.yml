@@ -1,0 +1,144 @@
+name: AnJuan Windows Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '目标版本，不带 v'
+        required: true
+        type: string
+      channel:
+        description: 发布通道
+        required: true
+        type: choice
+        options: [prerelease, stable]
+      release_notes:
+        description: 发布亮点（Markdown，须披露未代码签名）
+        required: true
+        type: string
+      confirm_real_release:
+        description: 已完成人工验收并批准推送分支、标签及公开发布
+        type: boolean
+        default: false
+      allow_release_within_24h:
+        description: 经批准跳过 24 小时冷却期
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: anjuan-windows-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.repository == 'bluntvoice/anjuan' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.event.inputs.confirm_real_release == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      VERSION: ${{ inputs.version }}
+      CHANNEL: ${{ inputs.channel }}
+      BRANCH: ${{ github.event.repository.default_branch }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+
+      - name: Check channel, tag and cooldown
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ALLOW_RECENT: ${{ inputs.allow_release_within_24h }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node tools/phase5/prepare-release.cjs --check-version
+          node tools/phase5/prepare-release.cjs --validate-target "$env:VERSION" --channel "$env:CHANNEL"
+          if (git ls-remote --refs origin "refs/tags/v$env:VERSION") { throw 'Tag already exists' }
+          if ($env:ALLOW_RECENT -ne 'true') {
+            $dates = gh api --paginate "repos/$env:GITHUB_REPOSITORY/releases?per_page=100" --jq '.[] | select(.draft == false) | .published_at'
+            $cutoff = [DateTimeOffset]::UtcNow.AddHours(-24)
+            foreach ($date in $dates) {
+              if ([DateTimeOffset]::Parse($date) -gt $cutoff) { throw 'Release within the last 24 hours' }
+            }
+          }
+
+      - name: Prepare only the release metadata
+        env:
+          NOTES: ${{ inputs.release_notes }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $notesFile = Join-Path $env:RUNNER_TEMP 'anjuan-notes.md'
+          Set-Content -LiteralPath $notesFile -Value $env:NOTES -Encoding utf8NoBOM
+          node tools/phase5/prepare-release.cjs --set-version "$env:VERSION"
+          node tools/phase5/prepare-release.cjs --prepend-changelog --version "$env:VERSION" --notes-file $notesFile
+          $allowed = @('CHANGELOG.md', 'docs/WINDOWS-RELEASING.md', 'package.json', 'package-lock.json')
+          $changed = git diff --name-only HEAD
+          if (Compare-Object $allowed $changed) { throw 'Unexpected metadata changes' }
+          git add -- $allowed
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m "Release v$env:VERSION"
+          if (git status --porcelain) { throw 'Unexpected files in release checkout' }
+
+      - name: Install locked dependencies and Electron
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci --ignore-scripts
+          node node_modules/electron/install.js
+
+      - name: Verify readiness, UI and dual runtimes
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node tools/phase5/check-release-readiness.js
+          node tools/phase2/test-original-ui.js
+          node tools/test-pack-manifest.js
+          node tools/test-electron-backend-env.js
+          node tools/phase5/run-dual-runtime-suite.cjs --temp-root "$env:RUNNER_TEMP"
+
+      - name: Verify InstallGuard
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $dir = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'anjuan-guard')
+          $exe = Join-Path $dir.FullName 'anjuan-install-guard.exe'
+          $csc = Join-Path $env:SystemRoot 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+          & $csc /nologo /target:exe /platform:x64 "/out:$exe" 'tools\windows\InstallGuard.cs'
+          pwsh -NoProfile -File 'tools\windows\test-install-guard.ps1' -Guard $exe -Fixture (Join-Path $dir.FullName 'fixture')
+
+      - name: Build from the clean local release commit
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          node tools/phase5/build-release-candidate.cjs --out (Join-Path $env:RUNNER_TEMP 'anjuan-release')
+
+      - name: Verify artifacts, push atomically and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          if (git status --porcelain) { throw 'Dirty checkout after build' }
+          $allowed = @('CHANGELOG.md', 'docs/WINDOWS-RELEASING.md', 'package.json', 'package-lock.json')
+          $changed = git diff --name-only $env:GITHUB_SHA HEAD
+          if (Compare-Object $allowed $changed) { throw 'Unexpected release diff' }
+          $dir = Join-Path $env:RUNNER_TEMP 'anjuan-release/candidate'
+          $manifest = Get-Content -Raw -LiteralPath (Join-Path $dir 'release-candidate-manifest.json') | ConvertFrom-Json
+          if ($manifest.gitHead -ne (git rev-parse HEAD) -or $manifest.worktreeDirty -or $manifest.version -cne $env:VERSION) {
+            throw 'Candidate does not match the release commit'
+          }
+          $installer = Join-Path $dir "anjuan-$env:VERSION-x64-setup.exe"
+          $source = Join-Path $dir "anjuan-$env:VERSION-src.zip"
+          foreach ($file in @($installer, $source)) {
+            $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
+            $expected = "$hash *" + [IO.Path]::GetFileName($file)
+            if ((Get-Content -Raw -LiteralPath "$file.sha256").Trim() -cne $expected) { throw 'Checksum mismatch' }
+          }
+          $tag = "v$env:VERSION"
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com tag -a $tag -m "AnJuan $tag"
+          git push --atomic origin "HEAD:refs/heads/$env:BRANCH" "refs/tags/$tag"
+          $mode = if ($env:CHANNEL -eq 'stable') { '--latest' } else { '--prerelease' }
+          $notesFile = Join-Path $env:RUNNER_TEMP 'anjuan-notes.md'
+          gh release create $tag --verify-tag --title "案卷 $tag" --notes-file $notesFile $mode $installer "$installer.sha256" $source "$source.sha256"

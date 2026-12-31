@@ -10,6 +10,40 @@ const summary = byId('summary');
 const actions = byId('actions');
 const errorDetail = byId('error');
 const updater = window.anjianUpdater;
+const remote = byId('remote-changelog');
+const emptyRemote = '该版本暂未提供更新说明。';
+
+function renderCard(card, title, date, notes) {
+  card.querySelector('h2').textContent = title;
+  const body = card.querySelector('.panel-body');
+  body.replaceChildren();
+  if (date) body.append(el('p', { class: 'meta' }, '发布于 ' + date));
+  body.append(el('div', { class: 'update-release-notes', tabindex: '0', 'aria-label': title },
+    renderReleaseNotes(notes, el)));
+  card.hidden = false;
+  return body;
+}
+
+async function loadCurrent() {
+  const local = await api('/app/changelog').catch(() => ({}));
+  const version = local.version || session.app_version;
+  renderCard(byId('current-changelog'), '当前版本' + (version ? ' v' + version : '') + ' · 更新日志',
+    local.date, local.notes?.trim() || '当前版本暂无本地更新日志。');
+}
+
+function renderRemote({ latestVersion, publishedAt, notes, releaseUrl }) {
+  const body = renderCard(remote, '发现新版本 v' + latestVersion + ' · 更新日志',
+    publishedAt?.slice(0, 10), notes?.trim() || emptyRemote);
+  if (!updater) {
+    const links = el('div', { class: 'update-actions' });
+    if (/^\d+\.\d+\.\d+$/.test(latestVersion) &&
+        releaseUrl === 'https://github.com/bluntvoice/anjuan/releases/tag/v' + latestVersion) {
+      links.append(el('a', { href: releaseUrl, target: '_blank', rel: 'noopener noreferrer' }, '在 GitHub 查看'));
+    }
+    links.append(el('a', { href: '/deploy.html' }, '查看升级步骤'));
+    body.append(links);
+  }
+}
 
 function showError(message) {
   errorDetail.hidden = !message;
@@ -92,13 +126,18 @@ async function mountDesktop() {
     progress.hidden = !downloading && status !== 'verifying';
     if (downloading && percent != null) progress.setAttribute('value', percent);
     else progress.removeAttribute('value');
-    if (previous?.status === status && previous.latestVersion === latestVersion) return;
+    const changed = previous?.latestVersion !== latestVersion || previous?.notes !== state.notes ||
+      previous?.publishedAt !== state.publishedAt;
+    if (previous?.status === status && !changed) return;
     title.textContent = latestVersion ? 'v' + currentVersion + ' → v' + latestVersion : '软件更新';
     meta.textContent = latestVersion ? '发布于 ' + (state.publishedAt?.slice(0, 10) || '未知日期') +
       ' · 安装包 ' + bytes(state.size) + ' · 未代码签名' : '';
     notes.hidden = !latestVersion;
-    if (previous?.latestVersion !== latestVersion) {
-      notes.replaceChildren(...renderReleaseNotes(state.notes || '暂无更新日志', el));
+    remote.hidden = !latestVersion || status === 'latest';
+    if (!remote.hidden && (changed || previous?.status === 'latest')) {
+      renderRemote(state);
+      notes.replaceChildren();
+      for (const block of renderReleaseNotes(state.notes?.trim() || emptyRemote, el)) notes.append(block);
     }
     footer.replaceChildren(close);
     if (latestVersion) footer.append(github);
@@ -119,12 +158,39 @@ async function mountDesktop() {
   showFromHash();
 }
 
-if (updater) {
-  await mountDesktop().catch(error => showError(error.message));
-} else {
+function mountServer() {
   byId('version').textContent = session.app_version ? '当前服务端版本 v' + session.app_version : '当前运行版本未知';
-  hint.append('软件内下载安装仅适用于 Windows 桌面端，服务器部署版请参考',
+  if (session.user?.role_key === 'admin') {
+    hint.append('仅在你点击时以只读方式查询 GitHub 最新正式版与更新日志，不会下载安装包或自动更新服务器；如需升级服务器，请按',
+      el('a', { href: '/deploy.html' }, '部署指引'), '中的版本升级步骤操作。');
+    const check = button('检查新版本', async () => {
+      check.disabled = true;
+      remote.hidden = true;
+      showError('');
+      errorDetail.open = false;
+      summary.textContent = '正在检查更新…';
+      try {
+        const result = await api('/app/update-check', { method: 'POST' });
+        if (result.status === 'available') {
+          summary.textContent = '发现新版本 v' + result.latestVersion;
+          renderRemote(result);
+        } else {
+          summary.textContent = '已是最新正式版或更高版本';
+        }
+      } catch (error) {
+        summary.textContent = '检查更新失败';
+        showError(error.message);
+      } finally {
+        check.disabled = false;
+      }
+    }, true);
+    actions.append(check);
+    return;
+  }
+  hint.append('软件内下载安装仅适用于 Windows 桌面端，服务器部署版请联系管理员，或在',
     el('a', { href: '/deploy.html' }, '部署指引'), '或',
     el('a', { href: 'https://github.com/bluntvoice/anjuan/releases', target: '_blank', rel: 'noopener noreferrer' },
-      'GitHub Releases'), '升级。');
+      'GitHub Releases'), '查看版本信息。');
 }
+
+await Promise.all([loadCurrent(), updater ? mountDesktop().catch(error => showError(error.message)) : mountServer()]);

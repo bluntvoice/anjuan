@@ -26,6 +26,12 @@ const options = { case_field_options: { subsidiary: ['甲公司'], department: [
   case_types: ['民事'], procedures: { 一审: ['待受理', '审查'], 刑事侦查: ['侦查'], 行政复议: ['申请准备'], 非诉: ['接洽'] }, criminal_fields: [],
   contact_roles: ['其他'], stage_labels: [], event_types: [{ id: 'hearing', label: '开庭' }], law_texts: [], advisory_notes: {} };
 const reads = {
+  '/lan-share/state': { supported: true, mode: 'desktop', enabled: false, running: false, port: 3800, actual_port: 3800,
+    addresses: [
+      { address: '192.168.1.28', interfaceName: 'WLAN', url: 'http://192.168.1.28:3800', virtual: false, recommended: true },
+      { address: '172.19.2.1', interfaceName: 'vEthernet <img>', url: 'http://172.19.2.1:3800', virtual: true, recommended: false },
+    ] },
+  '/app/changelog': { version: '1.1.0', date: '2026-12-28', notes: '### 本地日志\n- **同步** <img onerror=bad()>' },
   '/notifications': [], '/notifications/status': { enabled: true, unread: 0, overdue: 0 },
   '/case-options': options,
   '/cases': [{ ...caseRow, claim_items: sampleAmounts, exposure_items: sampleAmounts }, { ...caseRow, claim_items: sampleAmounts.slice(0, 1), id: 9, name: '合成案件乙', status: 'closed' }],
@@ -233,13 +239,21 @@ async function checkDesktopUpdates(role) {
     assert(button && !button.disabled && !button.hidden, name);
     return button.emit('click');
   };
-  await visit('about');
+  const initial = await visit('about');
+  assert.deepEqual(paths(initial), ['/auth/me', '/app/changelog']);
+  assert.match(text(id('update-current-changelog')), /当前版本 v1\.1\.0 · 更新日志.*2026-12-28.*本地日志.*同步/);
+  assert(id('update-remote-changelog').hidden);
   assert(badge().hidden && !dialog().open);
   assert.deepEqual(calls, []);
   await click('检查更新');
   assert(dialog().open);
   assert.match(text(dialog()), /v1.1.0 → v1.2.0.*2026-12-30.*1000 B.*最后一条/);
   assert.equal(dialog().querySelector('img'), null);
+  const card = id('update-remote-changelog');
+  assert(!card.hidden);
+  assert.match(text(card), /发现新版本 v1\.2\.0 · 更新日志.*2026-12-30.*重点.*最后一条/);
+  assert.equal(text(card.querySelector('.update-release-notes')), text(dialog().querySelector('.update-release-notes')));
+  assert(!card.querySelector('img') && !id('update-current-changelog').hidden);
   assert.equal(text(badge()), '有新版本 v1.2.0');
   assert.equal(badge().getAttribute('href'), '/about.html#update');
   assert.equal(badge().parentElement.children.indexOf(badge()) + 1,
@@ -277,6 +291,8 @@ async function checkDesktopUpdates(role) {
   send('install_failed');
   await click('重试安装');
   assert(document.querySelector('.update-confirm').open);
+  send('latest', { latestVersion: '', notes: '' });
+  assert(id('update-remote-changelog').hidden);
 }
 
 const scope = process.argv[2] ?? 'all';
@@ -422,9 +438,63 @@ if (scope === 'all' || scope === 'w1') {
       assert.equal(location.href, '/case.html?id=10');
     } else assert(!form.listeners.has('submit'));
     assert(document.querySelector('.topnav [aria-label="退出登录"]'));
-    const profile = await page('profile.html', 'profile', role);
-    const profilePaths = role === 'admin' ? ['/auth/me', '/sync/state', '/fx-settings', '/reminder-settings', '/data-transfers'] : ['/auth/me'];
+    let lan = reads['/lan-share/state'];
+    const profile = await page('profile.html', 'profile', role, '', entry => {
+      if (entry.route === '/lan-share/state') return { status: 200, body: lan };
+      if (entry.route === '/lan-share/config') {
+        lan = { ...lan, running: true, enabled: true, actual_port: 3888, port: 3888,
+          addresses: lan.addresses.map(row => ({ ...row, url: row.url.replace('3800', '3888') })) };
+        return { status: 200, body: lan };
+      }
+    });
+    const profilePaths = role === 'admin' ? ['/auth/me', '/lan-share/state', '/sync/state', '/fx-settings', '/reminder-settings', '/data-transfers'] : ['/auth/me'];
     assert.deepEqual(paths(profile), profilePaths);
+    const panel = id('lan-share-panel');
+    if (role === 'admin') {
+      await flush();
+      assert.equal(id('profile-operations').children[0], panel);
+      assert.match(text(panel), /局域网共享（本机服务）.*未开启 · 仅本机可访问.*虚拟网卡.*HTTP 明文/);
+      assert.equal(text(panel.querySelector('.is-recommended code')), 'http://192.168.1.28:3800');
+      assert.equal(panel.querySelector('a').getAttribute('href'), '/users.html');
+      assert(!panel.querySelector('img'));
+      const copy = panel.querySelector('.is-recommended button');
+      assert.equal(text(copy), '复制地址');
+      let copied;
+      const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+      try {
+        Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async url => { copied = url; } } });
+        await copy.emit('click');
+        assert.equal(copied, 'http://192.168.1.28:3800');
+        assert.match(text(panel.querySelector('.lan-feedback')), /已复制/);
+        delete navigator.clipboard;
+        await copy.emit('click');
+        assert.match(text(panel.querySelector('.lan-feedback')), /长按复制/);
+      } finally {
+        delete navigator.clipboard;
+        if (original) Object.defineProperty(navigator, 'clipboard', original);
+      }
+      const form = panel.querySelector('form');
+      assert.equal(form.elements.port.value, '3800');
+      form.elements.enabled.checked = true;
+      form.elements.port.value = '3888';
+      await form.emit('submit');
+      profilePaths.push('/lan-share/config');
+      assert.equal(profile.at(-1).method, 'PUT');
+      assert.deepEqual(JSON.parse(profile.at(-1).body), { enabled: true, port: 3888 });
+      assert.match(text(panel), /已开启 · 局域网可访问.*192\.168\.1\.28:3888/);
+      lan = { ...lan, addresses: [] };
+      const refresh = panel.querySelectorAll('button').find(b => text(b) === '刷新本机 IP');
+      await refresh.emit('click');
+      profilePaths.push('/lan-share/state');
+      assert.match(text(panel), /未检测到可用局域网 IPv4/);
+      lan = { ...lan, supported: false, mode: 'remote-server', disabled_reason: '远程服务仅供参考' };
+      await refresh.emit('click');
+      profilePaths.push('/lan-share/state');
+      assert.match(text(panel), /只读.*远程服务仅供参考/);
+      assert(form.querySelector('.primary').hidden);
+    } else {
+      assert(!panel && !paths(profile).some(path => path.startsWith('/lan-share')));
+    }
     assert(text(id('account-role')).includes(role));
     assert.match(text(id('account-name')), /合成账号/);
     await checkNickname(profile, 'nav-identity');
@@ -433,17 +503,51 @@ if (scope === 'all' || scope === 'w1') {
     await document.querySelector('.topnav [aria-label="退出登录"]').emit('click');
     assert.equal(location.href, '/login.html');
     assert.deepEqual(paths(profile), [...profilePaths, '/auth/profile', '/auth/profile', '/logout']);
-    await page('about.html', 'about', role);
+    const available = { status: 'available', latestVersion: '1.2.0', publishedAt: '2026-12-31T01:00:00Z',
+      notes: '### 新功能\n- **安全** <script>bad()</script>', releaseUrl: 'https://github.com/bluntvoice/anjuan/releases/tag/v1.2.0' };
+    let result = { status: 200, body: available };
+    const aboutRequests = await page('about.html', 'about', role, '', entry =>
+      entry.route === '/app/update-check' ? result : null);
+    assert.deepEqual(paths(aboutRequests), ['/auth/me', '/app/changelog']);
     const about = document.querySelector('main');
     assert.match(text(about), /六朝声/);
     assert(text(about).includes('https://github.com/bluntvoice/anjuan'));
     assert.equal(about.querySelector('a').getAttribute('href'), 'https://github.com/bluntvoice/anjuan');
     assert(about.querySelectorAll('a').some(link => link.getAttribute('href') === '/deploy.html'));
-    assert.match(text(id('update-panel')), /当前服务端版本 v1\.1\.0.*软件内下载安装仅适用于 Windows 桌面端.*部署指引.*GitHub Releases/);
-    assert(!id('update-panel').querySelector('button') && !document.querySelector('.nav-update-badge'));
+    const local = id('update-current-changelog');
+    const remote = id('update-remote-changelog');
+    assert(!local.hidden && remote.hidden && !local.querySelector('img'));
+    assert.match(text(local), /当前版本 v1\.1\.0 · 更新日志.*2026-12-28.*本地日志.*同步/);
+    assert(!document.querySelector('.nav-update-badge'));
+    const check = id('update-panel').querySelector('button');
+    if (role === 'admin') {
+      assert.match(text(id('update-panel')), /当前服务端版本 v1\.1\.0.*仅在你点击时以只读方式查询 GitHub.*不会下载安装包或自动更新服务器/);
+      assert.equal(text(check), '检查新版本');
+      await check.emit('click');
+      assert.deepEqual(paths(aboutRequests), ['/auth/me', '/app/changelog', '/app/update-check']);
+      assert.equal(aboutRequests.at(-1).method, 'POST');
+      assert(!remote.hidden && !remote.querySelector('script'));
+      assert.match(text(remote), /发现新版本 v1\.2\.0 · 更新日志.*2026-12-31.*新功能.*安全.*在 GitHub 查看.*查看升级步骤/);
+      assert.deepEqual(remote.querySelectorAll('a').map(a => a.getAttribute('href')), [available.releaseUrl, '/deploy.html']);
+      result.body = { ...available, notes: '  ' };
+      await check.emit('click');
+      assert(text(remote).includes('该版本暂未提供更新说明。'));
+      result.body = { status: 'latest' };
+      await check.emit('click');
+      assert(remote.hidden && text(id('update-summary')) === '已是最新正式版或更高版本');
+      result = { status: 502, body: { error: '无法查询 GitHub' } };
+      await check.emit('click');
+      assert(!check.disabled && !id('update-error').hidden && !id('update-error').open);
+      assert(text(id('update-error')).includes('无法查询 GitHub') && text(local).includes('本地日志'));
+    } else {
+      assert.match(text(id('update-panel')), /当前服务端版本 v1\.1\.0.*软件内下载安装仅适用于 Windows 桌面端.*联系管理员.*部署指引.*GitHub Releases/);
+      assert(!check);
+    }
     await page('about.html', 'about', role, '', entry => entry.route === '/auth/me' ?
-      { status: 200, body: { user: { role_key: role } } } : null);
+      { status: 200, body: { user: { role_key: role } } } : entry.route === '/app/changelog' ?
+        { status: 200, body: { version: '1.1.0', notes: '' } } : null);
     assert.equal(text(id('update-version')), '当前运行版本未知');
+    assert(text(id('update-current-changelog')).includes('当前版本暂无本地更新日志。'));
     await checkDesktopUpdates(role);
     const guide = await page('deploy.html', 'deploy', role);
     const [it, ai] = document.querySelectorAll('.deploy-workflow button');
@@ -451,7 +555,8 @@ if (scope === 'all' || scope === 'w1') {
     assert.equal(ai.getAttribute('aria-pressed'), 'false');
     assert.equal(text(id('deploy-download')), '一键下载 IT 交付清单 (.md)');
     assert.equal(id('deploy-audit').children.length, 6);
-    assert.equal(id('deploy-steps').children.length, 4);
+    assert.equal(id('deploy-steps').children.length, 5);
+    assert.match(text(id('deploy-steps')), /版本升级与回滚（常规变更）.*docker compose stop.*sha256sum -c.*docker compose build/);
     assert.match(text(id('deploy-steps')), /docker-compose\.yml/);
     assert.equal(document.querySelectorAll('.deploy-block button').length, document.querySelectorAll('.deploy-block pre').length);
     id('deploy-proxy').value = 'Caddy';
@@ -460,6 +565,7 @@ if (scope === 'all' || scope === 'w1') {
     id('deploy-mode').value = 'systemd';
     await id('deploy-mode').emit('change');
     assert.match(text(id('deploy-steps')), /User=anjuan/);
+    assert.match(text(id('deploy-steps')), /版本升级与回滚（常规变更）.*systemctl stop.*sha256sum -c.*npm ci --omit=dev --ignore-scripts/);
     id('deploy-dir').value = '/srv/legal/team';
     await id('deploy-dir').emit('input');
     await ai.emit('click');

@@ -2,6 +2,20 @@
 
 选择 Ubuntu 直装或 Docker 其中一种。手机与电脑浏览器直接共用服务端的数据库和案件夹；Windows 桌面端默认固定监听回环地址保持 100% 离线，如需把本机桌面端已有数据推送至服务器并持续双向同步，可在桌面端「用户中心 → 双向数据同步」中手动配对启用。以下域名和 IP 均为文档示例，部署时替换为自己的访问地址。
 
+## 局域网共享（本机服务）
+
+适用于允许 HTTP 明文访问的可信公司内网。所有人直接使用同一个服务和数据库，无需开启双向同步。共享默认关闭，不修改 Windows 防火墙。请勿在公共 WiFi 使用、映射到公网或把密码和访问地址一起发送。
+
+1. 管理员在「用户中心 → 局域网共享（本机服务）」打开「管理同事账号」，为每位同事创建独立账号，按需设置角色和数据范围。
+2. 返回面板，勾选允许访问，选择 1024–65535 的空闲端口（默认 3800），点击「保存并应用」。确认显示「已开启」，再复制 WiFi 或以太网的推荐地址，如 `http://192.168.1.28:3800`。虚拟网卡地址通常不适合普通同事。关闭时显示的地址仅供预览。
+3. 同事在同一内网的浏览器中打开完整地址后登录。浏览器不提供本机文件夹选择器或 Windows 更新器。可先用虚构案件验证编辑和只读权限。更换网络或 IP 变化后点击「刷新本机 IP」重新复制。
+4. 若无法访问，确认本机未休眠、合盖或退出，检查当前端口、网段、公司 WiFi 客户端隔离与防火墙入站策略。需要放行时由 IT 按公司要求限定可信网络与来源。端口占用会显示「启动异常」。若端口被占用或浏览器提示端口不安全，请更换空闲端口再保存。开关保存为开启时，下次启动仍会尝试监听。
+5. 取消勾选并保存即可释放共享端口，桌面主窗口继续工作。若从共享地址关闭或换端口，原地址会断开。停机维护或整目录恢复后，先核实本机授权再启动。整目录副本可能包含 `lan-share-config.json`，应用业务备份和双向同步均不携带这份配置。
+
+**访问边界**　主服务保持原监听地址。第二个监听器绑定所有 IPv4 接口，按套接字来源仅接受 `10/8`、`172.16/12`、`192.168/16` 与回环地址。所有有效私有 IPv4 均可作为 Host，虚拟网卡排序不限制访问。Host 必须包含实际端口，Origin 存在时须与 HTTP 地址完全一致。拒绝跨站、`/internal/*` 与 `/api/bootstrap/*`。不得在共享端口前设置转发公网流量的代理。
+
+预览模式禁止开启。已设置 `ANJIAN_PUBLIC_ORIGIN` 的远程服务不再启动第二个监听器，面板上的网卡与端口仅供核对，可能属于容器或回环监听。请使用已配置的正式域名访问。
+
 ## 在案卷中准备交付材料
 
 登录后从「用户中心」或「关于」打开「部署至服务器」。两种方式共用部署参数和六项安全与合规清单，切换时保留本页填写的值。页面仅在本地生成 Markdown，不连接目标主机或 AI 服务。
@@ -93,6 +107,45 @@ curl -fsS http://127.0.0.1:3000/healthz
 ```
 
 健康检查每 30 秒查询容器内的 `http://127.0.0.1:3000/healthz`。首次状态可能为 `starting`。同一数据卷只运行一个服务实例。升级前停服并备份整个数据目录或卷，保留旧代码、配置与密钥。回退时使用匹配的旧版本和备份副本。
+
+## 版本升级与回滚（常规变更）
+
+「关于」从本地 `CHANGELOG.md` 展示当前版本日志。仅管理员点击「检查新版本」才会触发 `POST /api/app/update-check`。服务端只读访问 `https://api.github.com/repos/bluntvoice/anjuan/releases/latest`，重定向仍限同一 HTTPS 主机，最多五跳，超时 15 秒，响应上限 2 MiB。查询失败不影响本地日志。服务器严禁应用内自更新，不下载程序、不改文件、不触发同步或重启。
+
+从「部署至服务器 → 交由公司 IT 部署」选取实际的 Compose 或 systemd 方案，填入现有数据目录和端口，下载含升级、回滚两组 Bash 命令的清单。生成页面不执行命令。模板假定源码在 `/opt/anjuan`，数据为独立宿主机目录，配置使用 `.env`。上文直接写入 systemd 单元或使用 `docker run` 命名卷的部署须按实际配置调整，不能直接套用目录替换命令。
+
+1. **准备维护窗口。** 暂停写入和双向同步，记录版本、部署参数、磁盘余量、镜像 ID 与备份位置。经可信渠道取得同一正式版的 `anjuan-<版本>-src.zip` 和 `.sha256`，放入 `/opt/releases`。核对来源，摘要只验证完整性。备份留在限制访问的目录。
+2. **停服并备份。** 执行 `docker compose stop anjuan` 或 `sudo systemctl stop anjuan`。保留旧源码及依赖、镜像、`.env`、Compose 文件或 systemd 单元。用 `sudo cp -a` 完整复制数据目录，包含数据库、SQLite 辅助文件、密钥和全部附件。若案件夹另设路径，一并备份。核实副本完整后才继续。
+3. **校验并切换。** 在归档目录执行 `sha256sum -c "anjuan-$version-src.zip.sha256"`，其中 `version` 为目标版号，不含 v。校验通过后解压到新目录，核对包版本，沿用原配置。Compose 切换源码后执行 `docker compose build anjuan` 和 `docker compose up -d --no-build --pull never anjuan`。直装由源码所有者在新目录运行 `npm ci --omit=dev --ignore-scripts`，切换后执行 `sudo systemctl start anjuan`。已有数据库禁止重复建号。
+4. **验收。** 将端口替换为实际值，运行 `curl -fsS http://127.0.0.1:3000/healthz`，确认返回 `{"ok":true}`。登录「关于」核对目标版本号和本地日志，检查账号权限、案件与附件。验收完成后再恢复写入与同步。
+5. **失败回滚。** 尚未切换程序或数据时，修复问题后启动原服务。切换后失败则再次停服，另存故障现场，恢复同一批次的数据副本、旧源码、依赖与配置。Compose 恢复旧镜像标签并禁止重新构建，systemd 若恢复了单元文件先执行 `sudo systemctl daemon-reload`。启动旧版本，重复健康、版本和业务验收。禁止旧程序直接使用已升级的数据。记录各步结果和残留风险。
+
+上文独立 `docker run` 的命名卷示例可在停服后按以下方式备份和回滚。确认使用本机已有的旧镜像及正确卷名，备份目录和回滚卷均须全新。升级测试使用单独容器名，保留原容器的运行参数，禁止两个实例同时访问同一卷。
+
+```bash
+# 停服备份，记录 old、backup 和受控保存的容器配置
+set -eu
+old=$(docker inspect -f '{{.Image}}' anjuan)
+backup=$(mktemp -d)
+echo "$old $backup"
+docker inspect anjuan > "$backup/container.json"
+docker stop anjuan
+docker run --rm --pull never --network none --user 0 -v anjuan-data:/data:ro \
+  "$old" tar -C /data -cpf - . > "$backup/data.tar"
+tar -tf "$backup/data.tar" > "$backup/manifest"
+```
+
+```bash
+# 仅切换后失败时执行，沿用上面记录的变量，按实际名称替换 anjuan-new
+set -eu
+docker stop anjuan-new
+volume=$(docker volume create)
+docker run --rm -i --pull never --network none --user 0 -v "$volume:/data" \
+  "$old" tar -C /data -xpf - < "$backup/data.tar"
+echo "回滚卷 $volume，旧镜像 $old"
+# 按原 docker run 的端口、代理和环境参数启动单实例，改用新容器名、
+# -v "$volume:/app/data" 和镜像 "$old"，随后按第 4 步重新验收。
+```
 
 ## HTTPS 反向代理
 

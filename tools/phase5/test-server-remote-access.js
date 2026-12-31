@@ -84,7 +84,7 @@ function verifyGuide() {
       const input = { ...defaults, mode, proxy, origin };
       const plan = deployment(input);
       verifyAiGuide(input, plan);
-      assert.equal(plan.steps.length, 4);
+      assert.equal(plan.steps.length, mode === 'trial' ? 4 : 5);
       const md = markdown(plan);
       const env = Object.fromEntries(plan.steps[0].blocks[0][2].split('\n').map(row => row.split('=')));
       assert.deepEqual(resolveStartupConfig(env, { identityMode: true }).publicOrigins, [origin]);
@@ -105,9 +105,29 @@ function verifyGuide() {
         if (mode === 'systemd') assert.match(md, /User=anjuan\nGroup=anjuan/);
       }
       if (mode === 'trial') {
+        assert.doesNotMatch(md, /版本升级与回滚/);
         assert.doesNotMatch(md, /proxy_pass|reverse_proxy|Caddyfile|nginx\.conf/);
         assert.match(md, /明文/);
       } else {
+        const upgrade = plan.steps.at(-1);
+        assert.equal(upgrade.title, '版本升级与回滚（常规变更）');
+        const [change, rollback] = upgrade.blocks.map(block => block[2]);
+        const stop = mode === 'compose' ? 'docker compose stop anjuan' : 'systemctl stop anjuan';
+        const build = mode === 'compose' ? 'docker compose build anjuan' : 'npm ci --omit=dev --ignore-scripts';
+        for (const [script, tokens] of [
+          [change, [stop, 'cp -a ' + defaults.dir, 'cp -a .env', 'sha256sum -c', 'unzip', build, '127.0.0.1:3100/healthz']],
+          [rollback, [stop, 'failed-data', 'cp -a "$backup/data" ' + defaults.dir, 'cp -a "$backup/app"',
+            mode === 'compose' ? 'docker tag' : 'systemctl start anjuan', '127.0.0.1:3100/healthz']],
+        ]) {
+          let offset = 0;
+          for (const token of tokens) {
+            const position = script.indexOf(token, offset);
+            assert(position >= 0, '升级或回滚步骤缺失或顺序错误：' + token);
+            offset = position + token.length;
+          }
+        }
+        assert.match(md, /服务器禁止应用内自更新/);
+        assert.match(md, /「关于」确认对应版本号及本地更新日志/);
         assert(md.includes(proxy === 'Caddy' ? 'header_up Host {hostport}' : 'proxy_set_header Host $http_host'));
         assert(md.includes('X-Forwarded-For') && md.includes('X-Forwarded-Proto'));
       }
@@ -180,6 +200,8 @@ async function exercise(origins, secure) {
     assert.equal((await request(port, '/healthz', { Host: host, Origin: 'http://' + host })).json.ok, true);
   }
   assert.equal((await request(port, '/api/cases', { Host })).status, 401);
+  assert.equal((await request(port, '/api/app/changelog', { Host })).status, 401);
+  assert.equal((await request(port, '/api/app/update-check', headers, {})).status, 401);
   const login = await request(port, '/api/login', headers, { username: 'admin', password });
   assert.equal(login.status, 200);
   assert.equal(login.json.user.role_key, 'admin');
@@ -188,6 +210,9 @@ async function exercise(origins, secure) {
   assert.ok(flags.includes('HttpOnly') && flags.includes('SameSite=Lax'));
   assert.equal(flags.includes('Secure'), secure);
   headers.Cookie = token;
+  const local = await request(port, '/api/app/changelog', headers);
+  assert.equal(local.status, 200);
+  assert(local.json.notes && local.json.version);
   const anonymous = await request(port, '/deploy.html', { Host });
   assert.equal(anonymous.status, 302);
   assert.equal(anonymous.location, '/login.html');
@@ -210,6 +235,11 @@ async function exercise(origins, secure) {
       const page = await request(port, '/deploy.html', { Host, Cookie: session.cookie.split(';')[0] });
       assert.equal(page.status, 200);
       assert.equal(page.data, guide.data);
+      const userHeaders = { ...headers, Cookie: session.cookie.split(';')[0] };
+      assert.deepEqual((await request(port, '/api/app/changelog', userHeaders)).json, local.json);
+      const denied = await request(port, '/api/app/update-check', userHeaders, {});
+      assert.equal(denied.status, 403);
+      assert.equal(denied.json.code, 'update_check_admin_required');
     }
   }
   assert.equal((await request(port, '/api/cases', headers)).status, 200);

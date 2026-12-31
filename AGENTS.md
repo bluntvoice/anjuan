@@ -7,7 +7,7 @@
 - 修改功能前，先阅读 `docs/PRD.md`、`docs/HANDOFF.md` 与 `docs/WINDOWS-RELEASING.md`，不得把 PRD 中“本版本不包含”或“后续可评估”内容当作当前需求实现。
 - 功能、术语、安装、迁移、开源署名或发布行为发生变化时，同步检查 `README.md`、`docs/PRD.md`、`docs/HANDOFF.md`、`docs/WINDOWS-RELEASING.md` 与 `ACKNOWLEDGEMENTS.md` 是否需要更新。
 - 当前关键文档：
-  - `docs/PRD.md`：界定产品范围与非目标，统一使用“DDL”“统计总览”“人员分工”“承办律所”。默认离线零外联，保留可选官方汇率、已配置的双向同步及用户手动触发的 Windows 软件更新，不内置 DSH，不接入上游自动更新。
+  - `docs/PRD.md`：界定产品范围与非目标，统一使用“DDL”“统计总览”“人员分工”“承办律所”。默认离线零外联，保留可选官方汇率、已配置的双向同步、手动触发的 Windows 软件更新及服务器管理员手动只读版本检查，不内置 DSH，不接入上游自动更新。
   - `docs/HANDOFF.md`：记录当前分支进度、待验收清单与跨会话交接边界。
   - `docs/WINDOWS-RELEASING.md`：规定 Windows x64 本地多人版构建、发布门禁、AGPL-3.0 对应源码归档与人工实机验收清单。
   - `ACKNOWLEDGEMENTS.md`：案卷采用 `AGPL-3.0-only`，作者六朝声，`bluntvoice/anjuan` fork 自 `zj-ai-lab/anqi`，案件看板与溯源护栏借鉴 `MiaoQichuan/new-litigation-visualization` v3.1.0。
@@ -26,6 +26,8 @@
 - 为保持兼容，严禁擅自更改历史内部标识 `anjian`（npm 包名、`ANJIAN_*`、`anjian.db`、`localStorage` 键）。
 - 保持前端零构建、默认 100% 离线零外联。汇率查询默认关闭，仅限中国外汇交易中心 `www.chinamoney.com.cn` 与中国银行 `www.boc.cn` 两个官方源并本地缓存。双向同步须单独配置。不引入非必要依赖，不恢复内置 DSH（`src/agent/`、`@deepseek-ai/dsh-*`）。
 - Windows 安装版允许所有登录角色在「关于」手动检查正式版，再主动下载。只读请求限 `bluntvoice/anjuan` 的 GitHub Releases 和受信资产重定向，启动、页面切换和后台不得自行发起检查或下载。更新状态留在主进程，预览和隔离测试禁用。未代码签名，SHA-256 仅校验完整性，启动安装前须二次确认、核对后端空闲并复验本地文件。
+- 「关于」当前版本日志仅从随附的 `CHANGELOG.md` 读取。服务器仅允许管理员主动检查最新正式版，HTTPS GET 限 `api.github.com/repos/bluntvoice/anjuan/releases/latest`，重定向仍限 `api.github.com`。禁止后台检查、下载安装包、修改文件、触发同步或重启服务。部署指引保持 `connect-src 'none'`。
+- 局域网共享默认关闭。桌面主服务固定回环随机端口，管理员在用户中心手动授权后才允许独立 IPv4 监听，关闭时立即释放端口。仅信任真实套接字的私有 IPv4 或回环来源，逐次核对本机 Host、端口及同源 Origin，封禁跨站请求、内部和初始化入口。HTTP 明文仅限可信内网，禁止自动改防火墙。预览、免鉴权和已配置远程源的实例禁止新开监听。独立配置 `lan-share-config.json` 不进入数据库、业务备份或同步快照，开关须审计且不得标记业务脏数据。
 - 禁止修改上游迁移 `src/migrations/001..032`（`user_version = 32`）及已落地的 `src/local-migrations/001..008`（SHA-256 校验）。
 - 表结构变更必须从 `src/local-migrations/009_*.sql` 起按序新增迁移，为已有数据提供无损默认值。
 - 金额一律以整数分存储和计算（`INTEGER` / `BigInt`），严禁浮点运算或 `eval`。
@@ -64,6 +66,10 @@
   - `node tools/phase5/check-release-readiness.js`
   - `node tools/phase2/test-original-ui.js`
   - `node tools/phase2/test-release-notes.js`
+  - `node tools/phase5/test-app-changelog-and-server-update.js`
+  - `node tools/phase5/test-server-remote-access.js`
+  - `node tools/phase5/test-lan-share.js`
+  - `node tools/test-bidirectional-sync.js`
   - `node tools/windows/test-windows-updater.js`
   - `node tools/test-provenance.js`
   - `node tools/phase5/test-fact-chronology.js`

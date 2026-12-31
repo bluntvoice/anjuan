@@ -188,6 +188,7 @@ const IGNORED_PREFIXES = [
   '/logout',
   '/bootstrap/',
   '/sync/',
+  '/lan-share',
   '/data-transfers',
   '/notifications',
   '/fx-rates/refresh',
@@ -201,7 +202,10 @@ export function createSyncWriteTracker(syncService) {
   return (req, res, next) => {
     if (!WRITE_METHODS.has(req.method)) return next();
     const reqPath = req.path || '';
-    if (IGNORED_PREFIXES.some(prefix => reqPath === prefix || reqPath.startsWith(prefix))) {
+    // Express routes are case-insensitive and allow a trailing slash. This POST only reads release metadata.
+    if (req.method === 'POST' && /^\/app\/update-check\/?$/i.test(reqPath)) return next();
+    const normalized = reqPath.toLowerCase();
+    if (IGNORED_PREFIXES.some(prefix => normalized.startsWith(prefix))) {
       return next();
     }
     res.on('finish', () => {

@@ -57,7 +57,9 @@ assert.equal(winBuild.nsis?.perMachine, false);
 assert.equal(winBuild.nsis?.allowElevation, false);
 assert.equal(winBuild.nsis?.deleteAppDataOnUninstall, false);
 assert.equal(winBuild.nsis?.runAfterFinish, false);
-for (const requiredFile of ['LICENSE', 'LICENSES/**', 'ACKNOWLEDGEMENTS.md', 'package.json', 'package-lock.json']) {
+assert(fs.statSync(path.join(root, 'CHANGELOG.md')).isFile(), 'missing CHANGELOG.md');
+assert(pkg.build.files.includes('CHANGELOG.md'), 'package.json build.files missing CHANGELOG.md');
+for (const requiredFile of ['LICENSE', 'LICENSES/**', 'ACKNOWLEDGEMENTS.md', 'CHANGELOG.md', 'package.json', 'package-lock.json']) {
   assert(winBuild.files.includes(requiredFile), 'build/windows.json missing required file entry: ' + requiredFile);
 }
 for (const requiredExclusion of [

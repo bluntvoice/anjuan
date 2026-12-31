@@ -1972,6 +1972,31 @@ main.identity {
 
 /* ═══ 双向数据同步面板与顶栏状态指示 ═══ */
 .sync-side-card, .sync-status-bar, .sync-conflict-box { min-width: 0; }
+#lan-share-panel [hidden], .lan-feedback:empty { display: none; }
+#lan-share-panel .sync-status-bar { margin-top: 0; }
+.lan-addresses { display: grid; gap: 8px; }
+.lan-address {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.lan-address > div { min-width: 0; flex: 1 1 200px; }
+.lan-address code { display: block; margin-top: 4px; font: 13px/1.6 var(--mono); color: var(--ink); white-space: normal; user-select: all; }
+.lan-address.is-recommended {
+  border-color: color-mix(in srgb, var(--green) 40%, var(--border));
+  background: color-mix(in srgb, var(--green) 6%, var(--surface-solid));
+}
+.lan-address.is-recommended code { color: var(--green); font-weight: 600; }
+.lan-tips { margin: 14px 0 0; padding-left: 18px; list-style: disc; }
+.lan-tips li + li { margin-top: 4px; }
+@media (max-width: 480px) {
+  #lan-share-panel .settings-actions .btn, .lan-address .btn { flex: 1 1 100%; justify-content: center; }
+}
 .sync-status-bar {
   display: flex;
   flex-wrap: wrap;
@@ -2149,6 +2174,17 @@ main.identity {
 .update-panel #update-hint, .update-dialog > p { color: var(--ink-2); font-size: 13px; }
 .update-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .update-panel .update-actions:not(:empty) { margin-top: 12px; }
+.update-changelog[hidden] { display: none; }
+.update-changelog { min-width: 0; }
+.update-changelog .p-head { height: auto; padding-block: 12px; }
+.update-changelog .p-title { white-space: normal; overflow-wrap: anywhere; line-height: 1.5; }
+.update-changelog .meta { color: var(--muted); font-size: 13px; }
+.update-changelog .update-release-notes { margin: 0; }
+.update-changelog .meta + .update-release-notes, .update-changelog .update-actions { margin-top: 10px; }
+.update-changelog .update-release-notes li { list-style: inherit; padding: 2px 0; border: 0; }
+@media (max-width: 480px) {
+  .update-changelog .panel-body, .update-changelog .update-release-notes { padding: 10px 12px; }
+}
 .update-dialog {
   margin: auto;
   width: min(570px, calc(100vw - 24px));

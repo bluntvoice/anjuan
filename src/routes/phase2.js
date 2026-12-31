@@ -1,4 +1,8 @@
 import { Router } from 'express';
+import path from 'node:path';
+import pkg from '../../package.json' with { type: 'json' };
+import { readCurrentChangelog } from '../lib/app-changelog.js';
+import { checkServerUpdate } from '../lib/server-update-check.js';
 import { db } from '../db.js';
 import { todayCN } from '../lib/dates.js';
 import { readCaseCalendar, readCaseToday } from '../lib/case-dashboard.js';
@@ -20,6 +24,28 @@ import records from './phase2-records.js';
 
 const r = Router();
 r.use(records);
+
+r.get('/app/changelog', caseRead, (_req, res) => {
+  res.json(readCurrentChangelog({ root: path.resolve(import.meta.dirname, '../..'), version: pkg.version }));
+});
+
+r.post('/app/update-check', caseRead, handled(async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  if (req.user?.role_key !== 'admin') {
+    throw identityError(403, 'update_check_admin_required', '仅管理员可检查服务器新版本');
+  }
+  const requestImpl = req.app.locals.updateCheckRequest;
+  if (!requestImpl && (process.versions.electron || process.env.ANJIAN_PREVIEW_NONCE || process.env.NODE_ENV === 'test')) {
+    throw identityError(403, 'update_check_disabled', '桌面端或隔离测试环境不启用服务器版本检查');
+  }
+  try {
+    res.json(await checkServerUpdate({ currentVersion: pkg.version, requestImpl }));
+  } catch (error) {
+    const timeout = error.name === 'AbortError' || error.name === 'TimeoutError';
+    res.status(502).json({ code: 'update_check_failed', error: timeout
+      ? '查询 GitHub 超时，请稍后重试。' : '无法获取或验证 GitHub 最新正式版，请检查网络或稍后重试。' });
+  }
+}));
 
 const requireAdmin = (req) => {
   if (req.user?.role_key !== 'admin') throw identityError(403, 'fx_admin_required', '仅管理员可配置汇率设置');

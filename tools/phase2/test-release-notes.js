@@ -1,7 +1,25 @@
 import assert from 'node:assert/strict';
+import path from 'node:path';
+import pkg from '../../package.json' with { type: 'json' };
+import { parseVersionChangelog, readCurrentChangelog } from '../../src/lib/app-changelog.js';
 import { parseReleaseNoteInline, parseReleaseNotes, renderReleaseNotes } from '../../public/js/release-notes.js';
 import { el } from '../../public/js/api.js';
 import { Element } from './renderer-dom.js';
+
+const markdown = ['# 更新', '## v1.2.30', '不要串入', '## v1.2.3（2026-12-30）', '',
+  '### 修复', '- **正文**', '', '## v1.2.2 (2026-12-29)', '次版', '## v1.2.1', '(正文)',
+  '## 说明', '其他内容'].join('\r\n');
+assert.deepEqual(parseVersionChangelog(markdown, '1.2.3'),
+  { version: '1.2.3', date: '2026-12-30', notes: '### 修复\n- **正文**' });
+assert.deepEqual(parseVersionChangelog(markdown, '1.2.2'),
+  { version: '1.2.2', date: '2026-12-29', notes: '次版' });
+assert.deepEqual(parseVersionChangelog(markdown, '1.2.1'), { version: '1.2.1', date: '', notes: '(正文)' });
+const missing = { version: '2.0.0', date: '', notes: '' };
+assert.deepEqual(parseVersionChangelog('## v2x0x0\n无效\n## v2.0.0-beta.1\n预览', missing.version), missing);
+assert.deepEqual(readCurrentChangelog({ root: import.meta.dirname, version: missing.version }), missing);
+const local = readCurrentChangelog({ root: path.resolve(import.meta.dirname, '../..'), version: pkg.version });
+assert.equal(local.version, pkg.version);
+assert(local.notes && !/^##\s/m.test(local.notes));
 
 globalThis.document = {
   createElement: tag => new Element(tag),

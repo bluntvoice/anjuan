@@ -6,6 +6,8 @@
 
 ## 1. 基线与交接
 
+2026-12-31 更新能力补齐基于 `0004ba3`，版本仍为 `1.1.0`，变更留在隔离工作树。未提交、推送、打包或发布。
+
 2026-12-30 的 Windows 手动更新工作以 `origin/main` 的 `3481bf2`、软件版本 `1.1.0` 为基线，未升版、打标签或发布。下表保留 2026-12-27 的历史交付记录，其安装包和回归数字不代表本轮验收。
 
 | 项目 | 当前值 |
@@ -72,7 +74,15 @@ D:\CodexData\AnJuan/
 
 ## 3. 里程碑与当前待办交接
 
-### Windows 软件内更新与发布（工作树，未提交）
+### 关于页双日志与服务器版本检查（2026-12-31）
+
+- `src/lib/app-changelog.js` 从程序根目录读取当前版本日志。两份桌面打包清单与 Dockerfile 均须包含 `CHANGELOG.md`。桌面新版卡片和弹窗共用更新器状态。
+- `src/lib/server-update-check.js` 仅由服务器管理员手动发起，只读查询正式版元数据。同步追踪器排除该 POST，避免触发同步或推进修订。测试通过 `app.locals.updateCheckRequest` 注入离线响应，严禁把请求地址交给浏览器配置。
+- 回归入口为 `tools/phase2/test-release-notes.js`、`tools/phase2/test-original-ui.js`、`tools/phase5/test-server-remote-access.js` 及已加入双运行时套件的 `tools/phase5/test-app-changelog-and-server-update.js`。部署页 CSP 的皮肤脚本摘要须与内联内容同步，保留零连接约束。
+- 服务器常规变更由 IT 在部署页生成 Compose 或 systemd 升级及回滚命令。真实 GitHub 访问、Linux 变更演练与 Windows 安装升级须另行验收。
+- 本轮 Node 24.19.0 与 Electron 43.10.1 双运行时合成回归通过 66/66，套件未检测到外联。独立服务器访问测试首次发现基线部署页 CSP 摘要失配，按实际皮肤脚本重算后原断言通过。390px 隔离渲染使用合成响应，三套皮肤均无横向溢出；初次测量将滚动条计入正文宽度，复测按实际可用宽度核对。以上均为自动验证。
+
+### Windows 软件内更新与发布（2026-12-30 基线）
 
 - `electron/windows-updater.cjs` 管理状态和文件。所有登录角色从「关于」手动查询 GitHub 正式版，另行点击下载。默认离线，后台不自动检查，Windows 上游自动更新保持禁用。仅主窗口同源主帧可读状态，仅关于页可操作。跨页胶囊返回 `/about.html#update`，浏览器显示服务端版本和升级指引。
 - `server.js` 回复备份、恢复和同步忙碌查询，超时或忙碌时保留安装包。安装包未代码签名，下载与启动前均校验 SHA-256，仅确认完整性。启动失败保留案卷运行。
@@ -95,10 +105,18 @@ D:\CodexData\AnJuan/
 - 顶栏使用内联铃铛图标。今日页统一「近期待办」「DDL 覆盖」，统计总览与离线报告共用窄屏筛选布局，高危分项合并至风险敞口卡底部。
 - 回归入口为 `tools/phase1/test-identity-http.js`、`tools/phase2/test-original-ui.js`、`tools/phase5/test-multi-currency.js`。实机验收时核对改名后继续操作、手机筛选展开及多币种折算展示。
 
+### 局域网共享（2026-12-31，ad44 未提交）
+
+- 基于同一 `0004ba3` 工作树继续开发，保留上一轮双日志、管理员只读版本检查与部署升级指引。版本仍为 `1.1.0`，未新增依赖或迁移。
+- `server.js` 保留原监听器。`src/lib/lan-share.js` 负责独立监听、网卡识别、来源校验、持久化与停机。`src/routes/lan-share.js` 执行管理员校验和审计。用户中心仅在管理员登录后加载操作面板，保存时通过 If-Match 校验已读配置。同步追踪忽略共享配置请求。
+- 运行 `node tools/phase5/test-lan-share.js` 和双运行时套件，另跑原界面、远程访问、双向同步与桌面回归。专项测试使用一次性合成数据库，短时绑定测试端口，仅从本机回环发请求。Windows 可同时绑定回环和通配地址的相同端口，首次以回环占位未产生预期冲突，现明确拒绝主端口，并使用通配监听器验证 EADDRINUSE。
+- 本轮 11 项指定门禁通过，Node 24.19.0 与 Electron 43.10.1 共 68/68，未检测到外联。独立双向同步 9 个场景通过。无头 Edge 在 390px 和 1440px 验证三套皮肤，模拟剪贴板验证复制内容，另用真实临时服务验证点击启停、刷新和端口释放。
+- 启动补测首次遇到 Node fetch 拒绝系统随机端口（bad port）。重新分配后，预览、远程、测试、正常桌面和配置损坏五种启动场景均通过。实机待验收项包括同事设备经真实 WiFi 登录、Windows 防火墙策略、休眠唤醒与安装版重启。不得为测试自动放行防火墙或操作真实案件库。
+
 ### 可选服务器部署与手机访问（工作树，未提交）
 - 所有登录角色可从用户中心或关于进入 `/deploy.html`。`public/js/deploy-config.js` 的 `deployment(input)` 默认生成 IT 交付清单，传入 `workflow: 'ai'` 生成临时权限申请单、代部署指令与共同验收项。`markdown(plan)` 按所选方式打包。两种方式共用参数校验与六项审核，页面保持 `connect-src 'none'`，不调用 AI 或业务 API。
 - 调整部署指引时运行 `tools/phase2/test-original-ui.js` 与 `tools/phase5/test-server-remote-access.js`。检查两种方式间的参数保留、无效输入禁用下载、两份独立文档与整包的一致性。个人试用不配置反代，不按生产 HTTPS 验收。
-- [Ubuntu / Docker 部署指南](SERVER-DEPLOYMENT.md)涵盖 `tools/init-admin.js` 首次建号、`ANJIAN_PUBLIC_ORIGIN` 来源校验、HTTPS 反代与受限 HTTP 试用。Windows 桌面端隔离服务端变量，继续仅监听本机。未新增数据库迁移。
+- [Ubuntu / Docker 部署指南](SERVER-DEPLOYMENT.md)涵盖 `tools/init-admin.js` 首次建号、`ANJIAN_PUBLIC_ORIGIN` 来源校验、HTTPS 反代与受限 HTTP 试用。Windows 桌面端隔离服务端变量，主服务仅监听本机，另可按管理员配置开启局域网共享。未新增数据库迁移。
 - 新增独立检查 `node tools/phase5/test-server-remote-access.js`，在回环连接上模拟外部 Host、Origin 与代理头。原 56 项双运行时套件单独运行。真实 Linux 容器、域名证书和手机触控仍须部署后验收。
 
 ### 已完成并提交至 `a51ca74`

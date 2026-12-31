@@ -1,7 +1,9 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import './src/db.js';
+import { getDbPath } from './src/db.js';
+import { createLanShare } from './src/lib/lan-share.js';
+import { createLanShareRouter } from './src/routes/lan-share.js';
 import { apiAuth, pageAuth, internalAuth, phase1BusinessGate, requestBoundary } from './src/middleware/auth.js';
 import { errorHandler } from './src/middleware/errors.js';
 import authRouter, { bootstrapAuthority } from './src/routes/auth.js';
@@ -75,7 +77,13 @@ const app = express();
 app.disable('x-powered-by');
 app.set('trust proxy', resolveTrustProxy(process.env.ANJIAN_TRUST_PROXY));
 const remote = startupConfig.publicOrigins.length > 0;
-const boundary = (req, res, next) => requestBoundary(req, res, next, startupConfig);
+const lanShare = startupConfig.unsafeNoAuth ? null : createLanShare({
+  app, file: path.join(path.dirname(getDbPath()), 'lan-share-config.json'),
+  mode: remote ? 'remote-server' : desktopPortReport || process.versions.electron ? 'desktop' : 'standalone-lan',
+  preview: Boolean(process.env.ANJIAN_PREVIEW_NONCE), test: startupConfig.nodeEnv === 'test',
+});
+// Only the second listener has already checked the socket, Host, Origin and private routes.
+const boundary = (req, res, next) => lanShare?.owns(req) ? next() : requestBoundary(req, res, next, startupConfig);
 if (remote) app.use(boundary);
 app.use(express.json({ limit: '1mb', inflate: false }));
 
@@ -96,6 +104,7 @@ const remindersRouter = startupConfig.unsafeNoAuth ? createRemindersRouter(remin
 
 if (!remote) app.use(['/api', '/internal'], boundary);
 if (syncService) app.use('/api', createSyncWriteTracker(syncService), createSyncProtocolRouter(syncService));
+if (lanShare) app.use('/api/lan-share', createLanShareRouter(lanShare));
 app.use('/api', authRouter, usersRouter);
 if (startupConfig.unsafeNoAuth) {
   app.use('/api', apiAuth,
@@ -122,6 +131,7 @@ if (startupConfig.unsafeNoAuth) {
 
 const httpServer = app.listen(port, host, () => {
   const { address, port: actualPort } = httpServer.address();
+  void lanShare?.start(actualPort);
   const endpoint = (address.includes(':') ? '[' + address + ']' : address) + ':' + actualPort;
   console.log('anjian listening on :' + actualPort + ' (' + endpoint + ')' +
     (remote ? ' remote origins=' + startupConfig.publicOrigins.length : ''));
@@ -139,6 +149,7 @@ let shuttingDown = false;
 async function gracefulShutdown(signal) {
   if (shuttingDown) return;
   shuttingDown = true;
+  await lanShare?.shutdown();
   console.log(`anjian received ${signal}, shutting down...`);
   try {
     await reminderWorker.stop();

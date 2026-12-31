@@ -45,6 +45,7 @@
       "LICENSE",
       "LICENSES/**",
       "ACKNOWLEDGEMENTS.md",
+      "CHANGELOG.md",
       "package.json",
       "package-lock.json"
     ],

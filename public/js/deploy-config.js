@@ -5,7 +5,7 @@ export const modes = {
 };
 
 export const audit = [
-  ['网络边界', '应用默认 100% 离线零外联。官方汇率开关默认关闭，仅管理员开启后查询中国外汇交易中心与中国银行。构建依赖和证书由 IT 单独准备。'],
+  ['网络边界', '应用默认 100% 离线零外联。官方汇率开关默认关闭，仅管理员开启后查询中国外汇交易中心与中国银行。管理员可手动只读查询 GitHub 正式版，服务器禁止应用内自更新。构建依赖和证书由 IT 单独准备。'],
   ['源码与许可', 'AGPL-3.0-only 开源，可全量审计。核对交付源码、LICENSE、依赖锁文件及 Dockerfile，按许可向远程用户提供对应源码。'],
   ['运行架构', '单进程 Node.js + SQLite，无外部数据库或消息中间件。每份数据只运行一个服务实例。'],
   ['最小权限', '服务以非 root 用户运行。生产方案只在宿主机回环地址向同机反代提供端口，容器内监听所有接口。个人 HTTP 试用例外。'],
@@ -160,6 +160,83 @@ ${parameters}
   ];
 }
 
+function upgradeStep({ mode, dir, port }) {
+  const docker = mode === 'compose';
+  const stop = docker ? 'docker compose stop anjuan' : 'sudo systemctl stop anjuan';
+  const start = docker ? 'docker compose up -d --no-build --pull never anjuan' : 'sudo systemctl start anjuan';
+  const health = `curl -fsS --retry 10 --retry-connrefused --retry-delay 2 http://127.0.0.1:${port}/healthz`;
+  const config = docker ? '.env docker-compose.yml' : '.env';
+  const saveImage = `image=$(docker inspect -f '{{.Image}}' "$(docker compose ps -q anjuan)")
+  docker tag "$image" "anjuan:rollback-\${backup##*.}"`;
+  const prepareSource = docker ? `sudo cp -a /opt/anjuan/docker-compose.yml .
+  docker compose config --quiet` : `test "$(node -p 'require("./package.json").version')" = "$version"
+  npm ci --omit=dev --ignore-scripts`;
+  const buildImage = `docker compose build anjuan
+  test "$(docker run --rm --pull never --network none anjuan:local node -p 'require("./package.json").version')" = "$version"`;
+  const upgrade = `(
+  set -eu
+  cd /opt/anjuan
+  read -rp '目标正式版号（不带 v）> ' version
+  [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+  test -f .env
+  [[ "${dir}/" != /opt/anjuan/* ]]
+  test ! -L ${dir}
+  sudo test -f ${dir}/anjian.db
+  backup=$(sudo mktemp -d /opt/anjuan-backup.XXXXXXXX)
+  echo "记录回滚目录 $backup"
+  ${docker ? saveImage + '\n  ' : ''}${stop}
+  sudo cp -a ${dir} "$backup/data"
+  sudo cp -a ${config} "$backup/"
+  cd /opt/releases
+  archive="anjuan-$version-src"
+  test "$(awk 'NR == 1 { print $2 }' "$archive.zip.sha256")" = "*$archive.zip"
+  sha256sum -c "$archive.zip.sha256"
+  stage=$(sudo mktemp -d /opt/anjuan-stage.XXXXXXXX)
+  sudo chown "$(id -u):$(id -g)" "$stage"
+  unzip -q "$archive.zip" -d "$stage"
+  cd "$stage/$archive"
+  sudo cp -a /opt/anjuan/.env .
+  ${prepareSource}
+  cd /opt
+  sudo mv -T anjuan "$backup/app"
+  if ! sudo mv -T "$stage/$archive" anjuan; then
+    sudo mv -T "$backup/app" anjuan
+    exit 1
+  fi
+  cd anjuan
+  ${docker ? buildImage + '\n  ' : ''}${start}
+  ${health}
+)`;
+  const rollback = `(
+  set -eu
+  read -rp '本次回滚目录 > ' backup
+  [[ "$backup" =~ ^/opt/anjuan-backup\\.[a-zA-Z0-9]{8}$ ]]
+  sudo test -f "$backup/app/server.js"
+  sudo test -f "$backup/data/anjian.db"
+  sudo test ! -e "$backup/failed-app"
+  cd /opt/anjuan
+  ${stop}
+  cd /opt
+  sudo mv -T anjuan "$backup/failed-app"
+  sudo mv -T ${dir} "$backup/failed-data"
+  sudo cp -a "$backup/data" ${dir}
+  sudo cp -a "$backup/app" anjuan
+  cd anjuan
+  ${docker ? 'docker tag "anjuan:rollback-${backup##*.}" anjuan:local\n  ' : ''}${start}
+  ${health}
+)`;
+  return {
+    title: '版本升级与回滚（常规变更）',
+    note: '服务器禁止应用内自更新。管理员手动检查仅查询版本与日志。由 IT 在维护窗口暂停写入和同步，确认备份空间、独立数据目录（非挂载点）及 .env 权限。将经审核的官方源码 ZIP 和可信 SHA-256 校验文件放在 /opt/releases。以下命令仅适用于本清单配置，遇错即停。',
+    blocks: [['停服、备份、校验并升级', 'bash', upgrade], ['切换后验收失败才执行回滚', 'bash', rollback]],
+    checks: [
+      '记录旧版、新版、摘要及回滚目录。完整备份包括数据库、密钥、辅助文件、附件及 .env。禁止重新初始化管理员。',
+      '若尚未切换源码，排除故障后直接启动旧服务。切换后失败则保留故障现场，恢复同一批旧程序、配置和数据副本，禁止旧版直连升级后的库。',
+      '升级或回滚后核对 /healthz 返回 {"ok":true}，在「关于」确认对应版本号及本地更新日志。抽查登录、权限与附件，通过后再恢复写入和同步。',
+    ],
+  };
+}
+
 export function deployment(input) {
   const url = validate(input);
   const { mode, proxy, port, dir, workflow = 'it' } = input;
@@ -283,7 +360,9 @@ sudo systemctl enable --now anjuan`;
     ],
   };
   if (!trial) step3.blocks.push(['重载代理', 'bash', 'sudo systemctl reload ' + proxy.toLowerCase()]);
-  return { ...plan, steps: [step1, step2, step3, acceptance] };
+  const steps = [step1, step2, step3, acceptance];
+  if (!trial) steps.push(upgradeStep(input));
+  return { ...plan, steps };
 }
 
 export function markdown(plan) {

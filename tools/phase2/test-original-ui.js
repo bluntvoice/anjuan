@@ -35,7 +35,7 @@ const reads = {
   '/notifications': [], '/notifications/status': { enabled: true, unread: 0, overdue: 0 },
   '/case-options': options,
   '/cases': [{ ...caseRow, claim_items: sampleAmounts, exposure_items: sampleAmounts }, { ...caseRow, claim_items: sampleAmounts.slice(0, 1), id: 9, name: '合成案件乙', status: 'closed' }],
-  '/cases/8': { case: { ...caseRow, claim_items: sampleAmounts, award_items: sampleAmounts, settled_items: sampleAmounts.slice(0, 1), exposure_items: sampleAmounts }, stages: options.procedures.一审, condition_warnings: [],
+  '/cases/8': { case: { ...caseRow, claim_items: sampleAmounts, award_items: sampleAmounts, settled_items: sampleAmounts.slice(0, 1), exposure_items: sampleAmounts }, stages: [...options.procedures.一审, '开庭', '归档'], condition_warnings: [],
     events: [{ id: 27, type: 'hearing', occurred_on: now, note: '合成开庭' }],
     deadlines: [deadline], tasks: [task], worklog: [{ id: 31, worked_on: now, content: '合成日志' }],
     attachments: [{ id: 18, entity: 'event', entity_id: 27, rel_path: '证据整理/材料.txt' }],
@@ -159,33 +159,58 @@ function assertAttribution(form, role) {
     if (locked || form === id('edit-form')) assert.equal(input.value, caseRow[key]);
   }
 }
-async function assertIntakeFolds(form, prefix) {
+async function assertIntakeTabs(form, prefix) {
   assert.deepEqual(form.querySelectorAll('.intake-core-grid [name]').map(node => node.getAttribute('name')),
-    ['case_type', 'procedure', 'subsidiary', 'attributed_at', 'risk_level', 'inhouse_lead']);
+    ['case_type', 'procedure', 'stage', 'risk_level']);
   assert.equal(form.elements.attributed_at.getAttribute('type'), 'date');
   assert(form.querySelector('[data-add-claim] svg.ic') && form.querySelector('[data-add-amount] svg.ic'));
   assert.equal(form.querySelector('.claim-amount-row select').options.length, 12);
   assert.equal(form.querySelector('.claim-money').getAttribute('inputmode'), 'decimal');
-  const chips = form.querySelectorAll('.intake-fold-chip');
-  assert.equal(chips.length, 3);
-  for (const [i, key] of ['litigation', 'team', 'finance'].entries()) {
-    const chip = chips[i];
-    const panel = id(prefix + '-fold-' + key);
-    assert.equal(chip.getAttribute('aria-controls'), panel.getAttribute('id'));
-    assert.equal(chip.getAttribute('type'), 'button');
-    assert(panel.hidden && form.contains(panel));
-    assert.equal(chip.getAttribute('aria-expanded'), 'false');
-    await chip.emit('click');
-    assert.equal(panel.hidden, false);
-    assert.equal(chip.getAttribute('aria-expanded'), 'true');
-    assert(text(chip).startsWith('▾ '));
+  assert.equal(form.querySelector('.case-hero-input'), form.elements.name);
+  assert(form.elements.name.hasAttribute('required'));
+  assert.match(text(form.elements.name.parentElement), /案件名称/);
+  const tabs = form.querySelectorAll('[data-intake-tab]');
+  const groups = ['basic', 'litigation', 'team', 'claims', 'outcome'];
+  assert.deepEqual(tabs.map(tab => tab.dataset.intakeTab), groups);
+  assert.deepEqual(form.querySelectorAll('[data-disposition-kind]').map(b => b.dataset.dispositionKind),
+    ['judgment', 'mediation', 'ruling']);
+  assert(form.elements.close_method.options.some(o => o.value === '裁定'));
+  const draft = form.elements.case_no.value;
+  for (const [i, button] of tabs.entries()) {
+    const panel = id(prefix + '-' + groups[i]);
+    assert.equal(button.getAttribute('aria-controls'), panel.id);
+    assert.equal(button.getAttribute('type'), 'button');
+    assert(form.contains(panel));
+    await button.emit('click');
+    assert.equal(button.getAttribute('aria-pressed'), 'true');
+    assert.deepEqual(form.querySelectorAll('[data-intake-group]').filter(n => !n.hidden), [panel]);
+    assert.match(text(button.querySelector('.intake-count')), /^\d+\/\d+$/);
+    if (i === 1) {
+      form.elements.case_no.value = '跨组草稿';
+      await form.emit('input');
+      assert.match(text(button.querySelector('.intake-count')), /^[1-6]\/6$/);
+    }
   }
-  for (const chip of chips) {
-    await chip.emit('click');
-    assert(id(chip.getAttribute('aria-controls')).hidden);
-    assert.equal(chip.getAttribute('aria-expanded'), 'false');
-    assert(text(chip).startsWith('+ '));
+  await form.emit('invalid', { target: form.elements.parent_case_id });
+  assert.equal(document.activeElement, form.elements.parent_case_id);
+  assert(!id(prefix + '-team').hidden);
+  await tabs[1].emit('click');
+  assert.equal(form.elements.case_no.value, '跨组草稿');
+  form.elements.case_no.value = draft;
+  await tabs[0].emit('click');
+}
+async function fillResults(form) {
+  const values = {};
+  for (const block of form.querySelectorAll('[data-disposition-kind]')) {
+    const kind = block.dataset.dispositionKind;
+    const add = block.querySelector('[data-add-disposition]');
+    await add.emit('click');
+    await add.emit('click');
+    await block.querySelector('.claim-remove').emit('click');
+    assert.deepEqual(block.querySelectorAll('.claim-row .meta').map(text), ['1.', '2.']);
+    values[kind + '_items'] = block.querySelectorAll('textarea').map((field, i) => field.value = kind + (i + 1));
   }
+  return values;
 }
 async function checkNickname(requests, identityId) {
   const form = id('change-display-name');
@@ -353,7 +378,7 @@ if (scope === 'all' || scope === 'w1') {
         assert(!dialog.open);
         await id('new-case').emit('click');
       }
-      await assertIntakeFolds(form, 'nc');
+      await assertIntakeTabs(form, 'nc');
       assert.deepEqual(form.elements.case_type.options.map(o => o.value), CASE_TYPE_FORM_ORDER);
       assert.deepEqual(id('f-type').options.map(o => o.value), ['', ...CASE_TYPE_FORM_ORDER]);
       assert.equal(form.elements.case_type.value, '民事');
@@ -389,7 +414,11 @@ if (scope === 'all' || scope === 'w1') {
       firstCurrency.value = 'USD';
       await firstCurrency.emit('change');
       assert.equal(form.querySelectorAll('[data-case-currency-tag]').length, 0);
-      const blocks = form.querySelectorAll('.intake-fold-panel .claim-block');
+      await form.querySelector('[data-add-claim]').emit('click');
+      form.querySelectorAll('[data-claim-rows] textarea')[1].value = '合成请求二';
+      await form.querySelector('[data-intake-tab="outcome"]').emit('click');
+      const results = await fillResults(form);
+      const blocks = form.querySelectorAll('[data-intake-group="outcome"] [data-amount-kind]');
       assert.deepEqual(blocks.map(b => b.getAttribute('data-amount-kind')), ['award', 'settled', 'exposure']);
       for (const block of blocks) {
         assert.equal(block.querySelector('select').options.length, 12);
@@ -420,7 +449,8 @@ if (scope === 'all' || scope === 'w1') {
       await form.emit('submit', { submitter: form.querySelector('button[type="submit"]') });
       assert(id('nc-error').hidden);
       const body = JSON.parse(requests.at(-1).body);
-      assert.deepEqual(body.claims, ['合成请求']);
+      assert.deepEqual(body.claims, ['合成请求', '合成请求二']);
+      for (const [key, values] of Object.entries(results)) assert.deepEqual(body[key], values);
       assert.equal(body.attributed_at, '2025-02-01');
       assert.equal(body.currency, 'USD');
       for (const kind of ['award', 'settled', 'exposure']) {
@@ -503,6 +533,67 @@ if (scope === 'all' || scope === 'w1') {
     await document.querySelector('.topnav [aria-label="退出登录"]').emit('click');
     assert.equal(location.href, '/login.html');
     assert.deepEqual(paths(profile), [...profilePaths, '/auth/profile', '/auth/profile', '/logout']);
+    if (role === 'admin') {
+      // 验证同步冲突三段式差异对照、账号覆盖提醒与中文操作流水（防 XSS）
+      const conflictState = {
+        ...reads['/sync/state'],
+        desktop: {
+          ...reads['/sync/state'].desktop,
+          enabled: true,
+          server_url: 'https://legal.example.com',
+          has_token: true,
+          token_preview: '****abcd',
+          conflict: {
+            detected_at: '2027-01-01T13:00:00Z',
+            local: {
+              cases_count: 3, active_cases: 2, files_count: 2, users_count: 2,
+              updated_at: '2027-01-01T12:50:00Z', updated_by: '张法务',
+              recent_audits: [{ at: '2027-01-01T12:50:00Z', actor: '张法务', action: 'update', entity: 'case', case_name: '设备买卖纠纷' }],
+            },
+            remote: {
+              revision: 4, cases_count: 2, active_cases: 2, files_count: 1, users_count: 1,
+              updated_at: '2027-01-01T12:30:00Z', updated_by: '李律师',
+              recent_audits: [{ at: '2027-01-01T12:30:00Z', actor: '李律师', action: 'create', entity: 'deadline', case_name: '' }],
+            },
+            diff: {
+              cases: {
+                only_local: [{ id: 12, name: '仅桌面新增案<img onerror=bad()>', case_no: '', status: 'active', procedure: '一审', stage: '已立案' }],
+                only_remote: [],
+                changed: [{ id: 8, name: '设备买卖纠纷', reasons: ['程序阶段：一审·举证 vs 一审·开庭'], local_updated_at: '2027-01-01T12:50:00Z', remote_updated_at: '2027-01-01T12:30:00Z' }],
+                same_count: 1,
+              },
+              files: {
+                only_local: [{ path: '设备买卖纠纷/补充证据.pdf', size: 2048 }],
+                only_remote: [],
+                changed: [],
+                same_count: 1,
+              },
+              users: {
+                has_diff: true,
+                only_local: [{ username: 'editor1', display_name: '王编辑', role_key: 'editor', active: true }],
+                only_remote: [],
+                changed: [{ username: 'admin', reasons: ['同名账号但底层身份不同（覆盖后该账号密码将以所选端为准，另一端原会话需重新登录）'] }],
+                local_count: 2, remote_count: 1,
+              },
+            },
+          },
+        },
+      };
+      const syncConflictPage = await page('profile.html', 'profile', role, '', entry =>
+        entry.route === '/sync/state' ? { status: 200, body: conflictState } : null);
+      assert(syncConflictPage.some(r => r.route === '/sync/state'));
+      await flush();
+      const conflictBox = document.querySelector('.sync-conflict-box');
+      assert(conflictBox && !conflictBox.hidden);
+      assert.equal(conflictBox.querySelector('img'), null);
+      const conflictText = text(conflictBox);
+      assert.match(conflictText, /仅桌面端案件 \+1.*双端不同案件 1.*附件差异 1 份.*账号差异 2 项/);
+      assert.match(conflictText, /两端登录账号不一致.*统一以所选端为准.*editor1.*管理员|admin/);
+      assert.match(conflictText, /另有 1 宗案件双端完全一致.*设备买卖纠纷.*一审·举证 vs 一审·开庭/);
+      assert.match(conflictText, /设备买卖纠纷\/补充证据\.pdf.*2\.0 KB/);
+      assert.match(conflictText, /修改案件《设备买卖纠纷》.*新建期限/);
+      localStorage.removeItem('anjuan-sync-active');
+    }
     const available = { status: 'available', latestVersion: '1.2.0', publishedAt: '2026-12-31T01:00:00Z',
       notes: '### 新功能\n- **安全** <script>bad()</script>', releaseUrl: 'https://github.com/bluntvoice/anjuan/releases/tag/v1.2.0' };
     let result = { status: 200, body: available };
@@ -665,13 +756,42 @@ if (scope === 'all' || scope === 'w2') {
     notificationRequests = [];
     for (const element of document.querySelectorAll('[data-case-write]')) assert.equal(element.hidden, role === 'viewer');
     assert.equal(id('case-source-info').hidden, role === 'viewer');
-    assert.deepEqual(id('case-attribution').querySelectorAll('.claim-summary').map(n => n.textContent),
-      [numbered, numbered, 'CNY ¥10,000.00 · 本金', numbered]);
+    assert.equal(text(id('subtitle')), '诉讼识别信息待补');
+    assert.match(text(id('case-badges')), /民事一审 · 待受理.*一般风险/);
+    assert(!id('case-finance-strip').hidden);
+    assert.deepEqual(id('case-finance-strip').querySelectorAll('.claim-summary').map(n => n.textContent),
+      [numbered, numbered, numbered, 'CNY ¥10,000.00 · 本金']);
+    assert.equal(id('case-dispositions').hidden, role === 'viewer');
+    assert(!id('case-overview').querySelector('form'));
+    assert(id('case-profile-panel').contains(id('case-attribution')));
+    assert.equal(id('stepper-box').querySelectorAll('li').length, 4);
+    assert.match(text(id('stepper-box')), /◷开庭已排期.*今日/);
+    await document.querySelector('[data-stage-mode="dated"]').emit('click');
+    assert.deepEqual(id('stepper-box').querySelectorAll('strong').map(text), ['待受理', '开庭']);
+    await document.querySelector('[data-stage-mode="all"]').emit('click');
+    assert.equal(id('stepper-box').querySelectorAll('li').length, 4);
     assert.equal(id('case-claims-edit').hidden, role === 'viewer');
     assert.equal(Boolean(id('adjust-attribution')), role !== 'viewer');
     assert.match(text(id('case-attribution')), /默认按建档日/);
     assert.equal(id('case-note-edit').hidden, role === 'viewer');
     if (role !== 'viewer') {
+      const next = id('stepper-box').querySelectorAll('button')[1];
+      const prior = requests.length;
+      globalThis.confirm = () => false;
+      await next.emit('click');
+      assert.equal(requests.length, prior);
+      globalThis.confirm = () => true;
+      await next.emit('click');
+      delete globalThis.confirm;
+      assert.deepEqual(JSON.parse(requests.at(-1).body), { stage: '审查', version: 7 });
+      await id('case-dispositions-edit').emit('click');
+      const inline = id('case-dispositions-body').querySelector('form');
+      const results = await fillResults(inline);
+      await inline.emit('submit');
+      assert.deepEqual(JSON.parse(requests.at(-1).body), { ...results, version: 7 });
+      assert.equal(inline.querySelector('textarea').value, 'judgment1');
+      await inline.querySelector('.claim-editor-actions button').emit('click');
+      assert.equal(id('case-dispositions-edit').hidden, false);
       await id('case-claims-edit').emit('click');
       const panel = id('case-claims-body');
       panel.querySelector('textarea').value = '请求冲突草稿';
@@ -730,7 +850,24 @@ if (scope === 'all' || scope === 'w2') {
     assertAttribution(edit, role);
     assert.match(text(id('case-attribution')), /甲公司.*法务部.*张法务.*李律师/);
     if (role !== 'viewer') {
-      await assertIntakeFolds(edit, 'edit');
+      const modal = id('edit-case-dialog');
+      await id('case-edit-open').emit('click');
+      assert(modal.open && !id('edit-basic').hidden);
+      assert.equal(document.activeElement, edit.elements.name);
+      await assertIntakeTabs(edit, 'edit');
+      const results = await fillResults(edit);
+      await edit.emit('submit');
+      assert.deepEqual(JSON.parse(requests.at(-1).body), { ...results, version: 7 });
+      assert(modal.open && !id('edit-error').hidden);
+      assert.match(text(id('edit-error')), /记录已更新/);
+      await id('edit-case-cancel').emit('click');
+      assert(!modal.open);
+      for (const key of ['team', 'outcome']) {
+        await document.querySelector('[data-edit-group="' + key + '"]').emit('click');
+        assert(modal.open && !id('edit-' + key).hidden);
+        assert.equal(edit.querySelector('[data-disposition-kind] textarea').value, '');
+        if (key === 'team') await id('edit-case-close').emit('click');
+      }
       const settlement = edit.querySelector('[data-amount-kind="settled"]');
       await settlement.querySelector('.claim-remove').emit('click');
       await edit.emit('submit', { submitter: edit.querySelector('button[type="submit"]') });
@@ -754,6 +891,7 @@ if (scope === 'all' || scope === 'w2') {
       await edit.emit('submit', { submitter: edit.querySelector('button[type="submit"]') });
       assert.deepEqual(JSON.parse(requests.at(-1).body), { name: '合成冲突草稿', version: 7 });
       assert.equal(edit.elements.name.value, '合成冲突草稿');
+      await id('edit-case-cancel').emit('click');
       const contact = id('contact-form');
       contact.elements.name.value = '新增合成联系人';
       await contact.emit('submit', { submitter: contact.querySelector('button[type="submit"]') });
@@ -827,7 +965,8 @@ if (scope === 'all' || scope === 'w2') {
       assert.deepEqual(JSON.parse(attached.body), { rel_path: '证据整理/材料.txt' });
     } else {
       assert(!edit.listeners.has('submit') && !id('fact-add').listeners.has('click') && !id('up-btn').listeners.has('click'));
-      assert(!document.querySelector('.stepper button'));
+      assert(!document.querySelector('.case-stages button'));
+      assert(!id('case-dispositions-edit').listeners.has('click'));
       assert(!id('expense-add').listeners.has('click'));
     }
     if (role === 'admin') {
@@ -844,7 +983,9 @@ if (scope === 'all' || scope === 'w2') {
     }
   }
   for (const role of ['admin', 'editor', 'viewer']) {
-    let row = { ...caseRow, note: '原备注\n<合成来源>' };
+    let row = { ...caseRow, law_firm: '', case_no: '合成案号', cause: '合同', court: '合成法院',
+      client: '甲', client_role: '原告', opponent: '乙', judgment_items: [{ content: '<合成判决>' }, { content: '第二项' }],
+      mediation_items: [{ content: '合成调解' }], ruling_items: [{ content: '合成裁定' }], note: '原备注\n<合成来源>' };
     const requests = await page('case.html', 'case', role, '?id=8', entry => {
       if (entry.route !== '/cases/8') return;
       if (entry.method === 'PATCH') {
@@ -853,6 +994,11 @@ if (scope === 'all' || scope === 'w2') {
       }
       return { status: 200, body: { ...reads['/cases/8'], case: row } };
     });
+    assert(id('case-finance-strip').hidden);
+    assert.deepEqual(id('subtitle').querySelectorAll('dd').map(text), ['合成案号', '合同', '合成法院', '甲（原告）', '乙']);
+    assert.match(text(id('case-team').querySelector('.prop-more summary')), /展开 1 项待补字段（承办律所）/);
+    assert(!id('case-dispositions').hidden);
+    assert.deepEqual(id('case-dispositions').querySelectorAll('ol li').map(text), ['<合成判决>', '第二项', '合成调解', '合成裁定']);
     const button = id('case-note-edit');
     assert.equal(id('case-source-info').hidden, false);
     assert.equal(id('case-source-text').textContent, row.note);

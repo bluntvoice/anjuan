@@ -58,7 +58,7 @@ try {
   const { createFactRecord } = await import('../../src/routes/legalrag.js');
   const { saveCaseFee } = await import('../../src/lib/phase2-fees.js');
   const { saveCaseExpense } = await import('../../src/lib/case-expenses.js');
-  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql', '006_case_scope_and_attribution.sql', '007_enterprise_p0_p1.sql', '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql']);
+  assert.deepEqual(db.prepare('SELECT id FROM local_schema_migrations ORDER BY id').pluck().all(), ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql', '006_case_scope_and_attribution.sql', '007_enterprise_p0_p1.sql', '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql', '012_case_disposition_items.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   for (const [table, prior] of Object.entries(original)) {
     const current = db.prepare('SELECT * FROM ' + table + ' ORDER BY rowid').all();
@@ -80,6 +80,7 @@ try {
   assert.throws(() => saveCaseFee(caseId, null, {}, admin.id), { code: 'case_forbidden' });
   assert.throws(() => createFactRecord({ caseId, payload: {}, actor: admin.id, phase2: true }), { code: 'case_forbidden' });
   installCaseWriteGuards();
+  assert.throws(() => db.prepare("INSERT INTO case_disposition_items(case_id,kind,content) VALUES(?,'ruling','越权')").run(caseId), /case_write_forbidden/);
   assert.throws(() => db.prepare("INSERT INTO case_claims(case_id,content) VALUES(?,'越权')").run(caseId), /case_write_forbidden/);
   assert.throws(() => db.prepare('INSERT INTO case_claim_amounts(case_id,amount_fen) VALUES(?,1)').run(caseId), /case_write_forbidden/);
   assert.throws(() => db.prepare("INSERT INTO case_amount_items(case_id,kind,amount_fen) VALUES(?,'award',1)").run(caseId), /case_write_forbidden/);

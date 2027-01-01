@@ -7,24 +7,31 @@ function removeButton(label, remove) {
     onclick: remove }, iconEl('trash'));
 }
 
-export function claimEditor(container, add, claims = []) {
+export const dispositionLabels = { judgment: '判决', mediation: '调解', ruling: '裁定' };
+
+export function itemEditor(container, add, title, items = []) {
   function renumber() {
     [...container.children].forEach((row, i) => {
       row.firstChild.textContent = (i + 1) + '.';
-      row.querySelector('textarea').setAttribute('aria-label', '诉讼请求 ' + (i + 1));
+      row.querySelector('textarea').setAttribute('aria-label', title + ' ' + (i + 1));
     });
     add.disabled = container.children.length >= 100;
   }
   function append(content = '') {
     const input = el('textarea', { rows: 2, placeholder: '逐项填写，每项最多 1000 字' });
     input.value = content;
+    input.addEventListener('input', () => {
+      const invalid = [...input.value.trim()].length > 1000 || /\p{Cc}/u.test(input.value.replaceAll('\n', ''));
+      input.setCustomValidity(invalid ? title + '每项最多 1000 字，不能包含控制字符' : '');
+    });
     const row = el('div', { class: 'claim-row' }, el('span', { class: 'meta' }), input,
-      removeButton('删除诉讼请求', () => { row.remove(); renumber(); }));
+      removeButton('删除' + title, () => { row.remove(); renumber(); }));
     container.append(row);
     return input;
   }
   add.prepend(iconEl('circlePlus'));
   add.addEventListener('click', () => {
+    if (container.children.length >= 100) return;
     const input = append();
     renumber();
     input.focus();
@@ -35,7 +42,7 @@ export function claimEditor(container, add, claims = []) {
     for (const item of items) append(item.content);
     renumber();
   }
-  fill(claims);
+  fill(items);
   const read = () => [...container.querySelectorAll('textarea')].map(input => input.value.trim()).filter(Boolean);
   return { fill, read };
 }
@@ -119,13 +126,18 @@ function amountEditor(block, getPrimary, setPrimary) {
 }
 
 export function bindCaseClaims(form) {
-  const claims = claimEditor(form.querySelector('[data-claim-rows]'), form.querySelector('[data-add-claim]'));
+  const lists = { claims: itemEditor(form.querySelector('[data-claim-rows]'), form.querySelector('[data-add-claim]'), '诉讼请求') };
+  for (const block of form.querySelectorAll('[data-disposition-kind]')) {
+    const kind = block.dataset.dispositionKind;
+    lists[kind + '_items'] = itemEditor(block.querySelector('[data-disposition-rows]'),
+      block.querySelector('[data-add-disposition]'), dispositionLabels[kind]);
+  }
   const editors = {};
   let primary, initial;
   // 只换主币种时，服务端会同步原本全为旧主币种的资金明细。按该结果预览和比较，避免误提交其他数组。
   function expected(key, currency) {
     const value = initial[key];
-    if (key === 'claim_items' || !key.endsWith('_items') || !value.every(item => item.currency === initial.currency)) return value;
+    if (key === 'claim_items' || key === 'currency' || Object.hasOwn(lists, key) || !value.every(item => item.currency === initial.currency)) return value;
     return value.map(item => ({ ...item, currency }));
   }
   function changePrimary(currency) {
@@ -143,7 +155,8 @@ export function bindCaseClaims(form) {
     editors[kind] = amountEditor(block, () => primary, kind === 'claim' ? changePrimary : null);
   }
   function read() {
-    const values = { claims: claims.read(), currency: primary };
+    const values = { currency: primary };
+    for (const [key, editor] of Object.entries(lists)) values[key] = editor.read();
     for (const [kind, editor] of Object.entries(editors)) values[kind + '_items'] = editor.read();
     const items = values.claim_items;
     if (items.length && !items.some(item => item.currency === primary)) values.currency = items[0].currency;
@@ -151,7 +164,7 @@ export function bindCaseClaims(form) {
   }
   function fill(c = {}) {
     primary = c.currency || DEFAULT_CURRENCY;
-    claims.fill(c.claims || []);
+    for (const [key, editor] of Object.entries(lists)) editor.fill(c[key] || []);
     for (const [kind, editor] of Object.entries(editors)) editor.fill(c[kind + '_items'], c[kind + '_amount']);
     initial = read();
   }

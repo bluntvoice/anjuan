@@ -5,7 +5,7 @@ import { parseMoneyToFen, fenToYuanString } from './settlement.js';
 import { DEFAULT_CURRENCY, isValidCurrency } from '../../public/js/currency.js';
 
 export const riskLevels = ['major', 'important', 'normal'];
-export const closeMethods = ['', '判决', '调解', '撤诉', '驳回', '执行终结', '其他'];
+export const closeMethods = ['', '判决', '调解', '裁定', '撤诉', '驳回', '执行终结', '其他'];
 const money = ['claim_amount', 'award_amount', 'settled_amount', 'exposure_amount'];
 export const nullableMetrics = [...money, 'parent_case_id'];
 export const metrics = [...nullableMetrics, 'currency', 'attributed_at', 'risk_level', 'closed_on', 'close_method', 'approval_no', 'outcome_summary'];

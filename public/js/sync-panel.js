@@ -26,13 +26,71 @@ const ARCHIVE_REASON_LABEL = {
   'conflict-server-wins': '冲突裁决（服务器端覆盖前归档）',
 };
 
+const ROLE_LABEL = { admin: '管理员', editor: '编辑人员', viewer: '只读人员' };
+const STATUS_LABEL = { active: '在办', shelved: '搁置', closed: '已结' };
+
+const AUDIT_ACTION_LABEL = {
+  create: '新建',
+  update: '修改',
+  delete: '删除',
+  complete: '完成',
+  reopen: '重开',
+  cancel: '取消',
+  waive: '豁免',
+  'derive-deadline': '派生期限',
+  'derive-task': '派生待办',
+  'stage-change': '切换阶段',
+  'sync_receive_push': '接收桌面同步',
+  'sync_pair': '同步配对',
+  'sync_config_update': '修改同步配置',
+  'sync_token_create': '签发同步令牌',
+  'sync_token_revoke': '吊销同步令牌',
+  'backup_succeeded': '完成备份',
+  'restore_succeeded': '完成恢复',
+  'user_create': '新建账号',
+  'user_update': '修改账号',
+  'user_password': '重置密码',
+};
+
+const AUDIT_ENTITY_LABEL = {
+  case: '案件',
+  deadline: '期限',
+  task: '待办',
+  event: '程序事件',
+  worklog: '工作日志',
+  contact: '联系人',
+  fee: '律师费',
+  expense: '案件费用',
+  fact: '案情事实',
+  attachment: '附件',
+  user: '账号',
+  sync: '双向同步',
+  'data-transfer': '备份恢复',
+  settings: '系统设置',
+};
+
 function fmtTime(iso) {
   if (!iso) return '—';
   try { return showBeijingTime(iso); } catch { return String(iso); }
 }
 
+function fmtBytes(n) {
+  if (n == null || !Number.isFinite(n)) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function settingRow(label, input) {
   return el('label', { class: 'settings-row' }, el('span', { class: 'label' }, label), input);
+}
+
+function formatAuditEntry(item) {
+  const act = AUDIT_ACTION_LABEL[item.action] || item.action || '变更';
+  const ent = AUDIT_ENTITY_LABEL[item.entity] || item.entity || '';
+  const verb = ent && !act.includes(ent) ? `${act}${ent}` : act;
+  const target = item.case_name ? `《${item.case_name}》` : '';
+  return `${fmtTime(item.at)} · ${item.actor || '系统'} · ${verb}${target}`.trim();
 }
 
 function renderAuditList(audits) {
@@ -42,10 +100,161 @@ function renderAuditList(audits) {
     return list;
   }
   for (const item of audits.slice(0, 5)) {
-    const line = `${fmtTime(item.at)} · ${item.actor || '系统'} · ${item.action} ${item.entity || ''}`.trim();
-    list.append(el('li', {}, line));
+    list.append(el('li', {}, formatAuditEntry(item)));
   }
   return list;
+}
+
+function renderCaseDiffRows(casesDiff) {
+  const rows = [];
+  for (const item of casesDiff.only_local || []) {
+    const meta = [item.case_no, STATUS_LABEL[item.status] || item.status, [item.procedure, item.stage].filter(Boolean).join('·')].filter(Boolean).join(' · ');
+    rows.push(el('li', { class: 'sync-diff-row' },
+      el('span', { class: 'sync-diff-tag is-local' }, '仅桌面端'),
+      el('div', { class: 'sync-diff-main' },
+        el('strong', {}, item.name || `案件 #${item.id}`),
+        meta ? el('span', { class: 'muted' }, meta) : null,
+      ),
+    ));
+  }
+  for (const item of casesDiff.only_remote || []) {
+    const meta = [item.case_no, STATUS_LABEL[item.status] || item.status, [item.procedure, item.stage].filter(Boolean).join('·')].filter(Boolean).join(' · ');
+    rows.push(el('li', { class: 'sync-diff-row' },
+      el('span', { class: 'sync-diff-tag is-remote' }, '仅服务器端'),
+      el('div', { class: 'sync-diff-main' },
+        el('strong', {}, item.name || `案件 #${item.id}`),
+        meta ? el('span', { class: 'muted' }, meta) : null,
+      ),
+    ));
+  }
+  for (const item of casesDiff.changed || []) {
+    const details = [...(item.reasons || [])];
+    if (item.local_updated_at || item.remote_updated_at) {
+      details.push(`更新：桌面 ${fmtTime(item.local_updated_at)} vs 服务器 ${fmtTime(item.remote_updated_at)}`);
+    }
+    rows.push(el('li', { class: 'sync-diff-row' },
+      el('span', { class: 'sync-diff-tag is-changed' }, '双端不同'),
+      el('div', { class: 'sync-diff-main' },
+        el('strong', {}, item.name || `案件 #${item.id}`),
+        el('span', { class: 'muted' }, details.join(' · ')),
+      ),
+    ));
+  }
+  return rows;
+}
+
+function renderFileDiffRows(filesDiff) {
+  const rows = [];
+  for (const f of filesDiff.only_local || []) {
+    rows.push(el('li', { class: 'sync-diff-row' },
+      el('span', { class: 'sync-diff-tag is-local' }, '仅桌面端'),
+      el('div', { class: 'sync-diff-main' }, el('code', {}, f.path), el('span', { class: 'muted' }, fmtBytes(f.size))),
+    ));
+  }
+  for (const f of filesDiff.only_remote || []) {
+    rows.push(el('li', { class: 'sync-diff-row' },
+      el('span', { class: 'sync-diff-tag is-remote' }, '仅服务器端'),
+      el('div', { class: 'sync-diff-main' }, el('code', {}, f.path), el('span', { class: 'muted' }, fmtBytes(f.size))),
+    ));
+  }
+  for (const f of filesDiff.changed || []) {
+    rows.push(el('li', { class: 'sync-diff-row' },
+      el('span', { class: 'sync-diff-tag is-changed' }, '内容不同'),
+      el('div', { class: 'sync-diff-main' },
+        el('code', {}, f.path),
+        el('span', { class: 'muted' }, `桌面 ${fmtBytes(f.local_size)} vs 服务器 ${fmtBytes(f.remote_size)}`),
+      ),
+    ));
+  }
+  return rows;
+}
+
+function renderConflictDiff(diff) {
+  if (!diff || typeof diff !== 'object') return [];
+  const sections = [];
+  const cDiff = diff.cases || {};
+  const fDiff = diff.files || {};
+  const uDiff = diff.users || {};
+
+  const onlyLocalN = (cDiff.only_local || []).length;
+  const onlyRemoteN = (cDiff.only_remote || []).length;
+  const changedCasesN = (cDiff.changed || []).length;
+  const filesDiffN = (fDiff.only_local || []).length + (fDiff.only_remote || []).length + (fDiff.changed || []).length;
+  const usersDiffN = (uDiff.only_local || []).length + (uDiff.only_remote || []).length + (uDiff.changed || []).length;
+
+  // 1) 顶部差异总览胶囊条
+  const pills = [
+    el('span', { class: 'sync-diff-pill' + (onlyLocalN ? ' is-local' : '') }, `仅桌面端案件 +${onlyLocalN}`),
+    el('span', { class: 'sync-diff-pill' + (onlyRemoteN ? ' is-remote' : '') }, `仅服务器端案件 +${onlyRemoteN}`),
+    el('span', { class: 'sync-diff-pill' + (changedCasesN ? ' is-changed' : '') }, `双端不同案件 ${changedCasesN}`),
+    el('span', { class: 'sync-diff-pill' + (filesDiffN ? ' is-changed' : '') }, `附件差异 ${filesDiffN} 份`),
+    el('span', { class: 'sync-diff-pill' + (uDiff.has_diff ? ' is-warn' : '') }, uDiff.has_diff ? `账号差异 ${usersDiffN} 项` : '两端账号一致'),
+  ];
+  sections.push(el('div', { class: 'sync-diff-overview' }, ...pills));
+
+  // 2) 账号覆盖强提醒（如有差异）
+  if (uDiff.has_diff) {
+    const details = [];
+    if ((uDiff.only_local || []).length) {
+      details.push('仅桌面端账号：' + uDiff.only_local.map(u => `${u.username}（${ROLE_LABEL[u.role_key] || u.role_key}）`).join('、'));
+    }
+    if ((uDiff.only_remote || []).length) {
+      details.push('仅服务器端账号：' + uDiff.only_remote.map(u => `${u.username}（${ROLE_LABEL[u.role_key] || u.role_key}）`).join('、'));
+    }
+    for (const u of uDiff.changed || []) {
+      details.push(`账号 ${u.username}：${(u.reasons || []).join('；')}`);
+    }
+    sections.push(el('div', { class: 'sync-account-warning', role: 'alert' },
+      el('strong', {}, '注意：两端登录账号不一致，覆盖后双方所有账号、角色与登录密码将统一以所选端为准'),
+      ...details.map(line => el('p', {}, line)),
+    ));
+  }
+
+  // 3) 逐案差异明细
+  const caseRows = renderCaseDiffRows(cDiff);
+  if (caseRows.length) {
+    const preview = caseRows.slice(0, 10);
+    const rest = caseRows.slice(10);
+    const block = el('div', { class: 'sync-diff-block' },
+      el('div', { class: 'sync-diff-head' },
+        el('strong', {}, `案件差异明细（共 ${caseRows.length} 宗）`),
+        cDiff.same_count ? el('span', { class: 'muted' }, `另有 ${cDiff.same_count} 宗案件双端完全一致`) : null,
+      ),
+      el('ul', { class: 'sync-diff-list' }, ...preview),
+    );
+    if (rest.length) {
+      block.append(el('details', { class: 'sync-diff-more' },
+        el('summary', {}, `展开其余 ${rest.length} 宗差异案件`),
+        el('ul', { class: 'sync-diff-list' }, ...rest),
+      ));
+    }
+    sections.push(block);
+  } else if (cDiff.same_count) {
+    sections.push(el('p', { class: 'muted sync-diff-note' }, `全部 ${cDiff.same_count} 宗案件核心内容一致（本次冲突由附件、账号或系统记录变化触发）。`));
+  }
+
+  // 4) 附件差异清单
+  const fileRows = renderFileDiffRows(fDiff);
+  if (fileRows.length) {
+    const preview = fileRows.slice(0, 8);
+    const rest = fileRows.slice(8);
+    const block = el('div', { class: 'sync-diff-block' },
+      el('div', { class: 'sync-diff-head' },
+        el('strong', {}, `附件差异明细（共 ${fileRows.length} 份）`),
+        fDiff.same_count ? el('span', { class: 'muted' }, `另有 ${fDiff.same_count} 份附件双端一致`) : null,
+      ),
+      el('ul', { class: 'sync-diff-list' }, ...preview),
+    );
+    if (rest.length) {
+      block.append(el('details', { class: 'sync-diff-more' },
+        el('summary', {}, `展开其余 ${rest.length} 份差异附件`),
+        el('ul', { class: 'sync-diff-list' }, ...rest),
+      ));
+    }
+    sections.push(block);
+  }
+
+  return sections;
 }
 
 export function syncPanel() {
@@ -176,15 +385,17 @@ export function syncPanel() {
     useDesktopBtn.addEventListener('click', () => resolve('use_desktop'));
     useServerBtn.addEventListener('click', () => resolve('use_server'));
 
+    const localUsersPart = conflict.local?.users_count != null ? ` · 账号数：${conflict.local.users_count}` : '';
+    const remoteUsersPart = conflict.remote?.users_count != null ? ` · 账号数：${conflict.remote.users_count}` : '';
     const localCard = el('div', { class: 'sync-side-card' },
       el('h4', {}, '桌面端当前版本'),
-      el('p', {}, `案件数：${conflict.local?.cases_count ?? 0}（在办 ${conflict.local?.active_cases ?? 0}） · 附件数：${conflict.local?.files_count ?? 0}`),
+      el('p', {}, `案件数：${conflict.local?.cases_count ?? 0}（在办 ${conflict.local?.active_cases ?? 0}） · 附件数：${conflict.local?.files_count ?? 0}${localUsersPart}`),
       el('p', { class: 'muted' }, `最近改动：${fmtTime(conflict.local?.updated_at)} · ${conflict.local?.updated_by || '桌面端'}`),
       renderAuditList(conflict.local?.recent_audits),
     );
     const remoteCard = el('div', { class: 'sync-side-card' },
       el('h4', {}, `服务器端当前版本（#${conflict.remote?.revision ?? 0}）`),
-      el('p', {}, `案件数：${conflict.remote?.cases_count ?? 0}（在办 ${conflict.remote?.active_cases ?? 0}） · 附件数：${conflict.remote?.files_count ?? 0}`),
+      el('p', {}, `案件数：${conflict.remote?.cases_count ?? 0}（在办 ${conflict.remote?.active_cases ?? 0}） · 附件数：${conflict.remote?.files_count ?? 0}${remoteUsersPart}`),
       el('p', { class: 'muted' }, `最近改动：${fmtTime(conflict.remote?.updated_at)} · ${conflict.remote?.updated_by || '服务器端'}`),
       renderAuditList(conflict.remote?.recent_audits),
     );
@@ -192,6 +403,7 @@ export function syncPanel() {
     conflictBox.append(
       el('h3', { class: 'sync-conflict-title' }, '检测到双端数据冲突，需要人工确认'),
       el('p', {}, '桌面端与服务器端均存在未同步的修改，为避免误覆盖已暂停自动同步。请选择保留哪一端版本，另一端将先自动完整归档到 sync-archive 目录。'),
+      ...renderConflictDiff(conflict.diff),
       el('div', { class: 'sync-compare-grid' }, localCard, remoteCard),
       el('div', { class: 'settings-actions' }, useDesktopBtn, useServerBtn, resolveStatus),
     );

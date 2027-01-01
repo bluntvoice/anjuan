@@ -197,6 +197,28 @@ function removeEmptyParentDirs(root, filePath) {
   }
 }
 
+const ROLE_LABEL = { admin: '管理员', editor: '编辑人员', viewer: '只读人员' };
+const STATUS_LABEL = { active: '在办', shelved: '搁置', closed: '已结' };
+
+function countMap(database, sql) {
+  const map = new Map();
+  try {
+    for (const row of database.prepare(sql).all()) map.set(row.case_id, row.c);
+  } catch { /* table may not exist in older fixture */ }
+  return map;
+}
+
+function digestMap(database, sql) {
+  const map = new Map();
+  try {
+    for (const row of database.prepare(sql).all()) {
+      const prev = map.get(row.case_id) || '';
+      map.set(row.case_id, prev ? prev + '\n' + row.sig : row.sig);
+    }
+  } catch { /* table may not exist in older fixture */ }
+  return map;
+}
+
 export function collectDbSummary(database = db) {
   const casesCount = database.prepare('SELECT COUNT(*) AS c FROM cases').get()?.c ?? 0;
   const activeCases = database.prepare("SELECT COUNT(*) AS c FROM cases WHERE status='active'").get()?.c ?? 0;
@@ -204,12 +226,83 @@ export function collectDbSummary(database = db) {
   const tasksCount = database.prepare('SELECT COUNT(*) AS c FROM tasks').get()?.c ?? 0;
   const attachmentsCount = database.prepare('SELECT COUNT(*) AS c FROM attachments').get()?.c ?? 0;
   const usersCount = database.prepare('SELECT COUNT(*) AS c FROM users WHERE active=1').get()?.c ?? 0;
+
+  const caseNames = new Map();
+  const deadlinesByCase = countMap(database, 'SELECT case_id, COUNT(*) AS c FROM deadlines GROUP BY case_id');
+  const tasksByCase = countMap(database, 'SELECT case_id, COUNT(*) AS c FROM tasks GROUP BY case_id');
+  const eventsByCase = countMap(database, 'SELECT case_id, COUNT(*) AS c FROM events GROUP BY case_id');
+  const claimsSig = digestMap(database, 'SELECT case_id, sort_order || ":" || content AS sig FROM case_claims ORDER BY case_id, sort_order, id');
+  const dispSig = digestMap(database, 'SELECT case_id, kind || ":" || sort_order || ":" || content AS sig FROM case_disposition_items ORDER BY case_id, kind, sort_order, id');
+  const claimAmtSig = digestMap(database, 'SELECT case_id, currency || ":" || amount_fen || ":" || label AS sig FROM case_claim_amounts ORDER BY case_id, sort_order, id');
+  const finAmtSig = digestMap(database, 'SELECT case_id, kind || ":" || currency || ":" || amount_fen || ":" || label AS sig FROM case_amount_items ORDER BY case_id, kind, sort_order, id');
+
+  const caseRows = database.prepare(`
+    SELECT id, name, case_no, cause, court, client, opponent, status, case_type, procedure, stage,
+      risk_level, subsidiary, department, inhouse_lead, law_firm, external_counsel,
+      attributed_at, accepted_at, closed_on, close_method, outcome_summary, note, currency,
+      claim_amount_fen, award_amount_fen, settled_amount_fen, exposure_amount_fen,
+      updated_at, version
+    FROM cases
+    ORDER BY id ASC
+    LIMIT 2000
+  `).all();
+
+  const cases = caseRows.map(row => {
+    caseNames.set(row.id, row.name || '');
+    const dCount = deadlinesByCase.get(row.id) || 0;
+    const tCount = tasksByCase.get(row.id) || 0;
+    const eCount = eventsByCase.get(row.id) || 0;
+    const contentHash = sha256Text(JSON.stringify([
+      row.name, row.case_no, row.cause, row.court, row.client, row.opponent,
+      row.status, row.case_type, row.procedure, row.stage, row.risk_level,
+      row.subsidiary, row.department, row.inhouse_lead, row.law_firm, row.external_counsel,
+      row.attributed_at, row.accepted_at, row.closed_on, row.close_method, row.outcome_summary,
+      row.note, row.currency, row.claim_amount_fen, row.award_amount_fen, row.settled_amount_fen,
+      row.exposure_amount_fen,
+      claimsSig.get(row.id) || '', dispSig.get(row.id) || '',
+      claimAmtSig.get(row.id) || '', finAmtSig.get(row.id) || '',
+    ])).slice(0, 16);
+    return {
+      id: row.id,
+      name: row.name || '',
+      case_no: row.case_no || '',
+      status: row.status || 'active',
+      procedure: row.procedure || '',
+      stage: row.stage || '',
+      risk_level: row.risk_level || 'normal',
+      inhouse_lead: row.inhouse_lead || '',
+      updated_at: row.updated_at || null,
+      version: row.version ?? 1,
+      deadlines_count: dCount,
+      tasks_count: tCount,
+      events_count: eCount,
+      content_hash: contentHash,
+    };
+  });
+
+  const users = database.prepare(`
+    SELECT id, username, display_name, role_key, active, data_scope, scope_subsidiary, scope_department, session_version
+    FROM users
+    ORDER BY username_normalized ASC, id ASC
+    LIMIT 200
+  `).all().map(u => ({
+    id: u.id,
+    username: u.username,
+    display_name: u.display_name || u.username,
+    role_key: u.role_key,
+    active: Boolean(u.active),
+    data_scope: u.data_scope || 'all',
+    scope_subsidiary: u.scope_subsidiary || '',
+    scope_department: u.scope_department || '',
+    session_version: u.session_version ?? 1,
+  }));
+
   const recentAudits = database.prepare(`
     SELECT id, at, COALESCE(actor_display_name, actor) AS actor_name, action, entity, entity_id, detail
     FROM audit_log
     WHERE action NOT IN ('login', 'logout', 'login_failed')
     ORDER BY id DESC
-    LIMIT 6
+    LIMIT 8
   `).all().map(row => ({
     id: row.id,
     at: row.at,
@@ -217,6 +310,7 @@ export function collectDbSummary(database = db) {
     action: row.action,
     entity: row.entity,
     entity_id: row.entity_id,
+    case_name: row.entity === 'case' && row.entity_id ? (caseNames.get(row.entity_id) || '') : '',
     detail: row.detail || '',
   }));
   const latestAudit = recentAudits[0] || null;
@@ -228,10 +322,157 @@ export function collectDbSummary(database = db) {
     tasks_count: tasksCount,
     attachments_count: attachmentsCount,
     users_count: usersCount,
+    cases,
+    users,
     latest_audit_id: latestAudit?.id ?? 0,
     latest_audit_at: latestAudit?.at ?? null,
     latest_audit_actor: latestAudit?.actor ?? null,
     recent_audits: recentAudits,
+  };
+}
+
+export function computeSyncDiff({ localSummary = {}, localFiles = [], remoteSummary = {}, remoteFiles = [] } = {}) {
+  const localCases = Array.isArray(localSummary.cases) ? localSummary.cases : [];
+  const remoteCases = Array.isArray(remoteSummary.cases) ? remoteSummary.cases : [];
+  const localById = new Map(localCases.map(c => [c.id, c]));
+  const remoteById = new Map(remoteCases.map(c => [c.id, c]));
+
+  const onlyLocalCases = [];
+  const onlyRemoteCases = [];
+  const changedCases = [];
+  let sameCases = 0;
+
+  for (const lc of localCases) {
+    const rc = remoteById.get(lc.id);
+    if (!rc) {
+      onlyLocalCases.push({
+        id: lc.id, name: lc.name, case_no: lc.case_no, status: lc.status,
+        procedure: lc.procedure, stage: lc.stage, updated_at: lc.updated_at,
+      });
+      continue;
+    }
+    const reasons = [];
+    if (lc.name !== rc.name) reasons.push(`案名：桌面「${lc.name}」 vs 服务器「${rc.name}」`);
+    if (lc.status !== rc.status) reasons.push(`状态：${STATUS_LABEL[lc.status] || lc.status} vs ${STATUS_LABEL[rc.status] || rc.status}`);
+    if (lc.procedure !== rc.procedure || lc.stage !== rc.stage) {
+      reasons.push(`程序阶段：${[lc.procedure, lc.stage].filter(Boolean).join('·') || '未填'} vs ${[rc.procedure, rc.stage].filter(Boolean).join('·') || '未填'}`);
+    }
+    if (lc.deadlines_count !== rc.deadlines_count) reasons.push(`期限数：${lc.deadlines_count} vs ${rc.deadlines_count}`);
+    if (lc.tasks_count !== rc.tasks_count) reasons.push(`待办数：${lc.tasks_count} vs ${rc.tasks_count}`);
+    if (lc.events_count !== rc.events_count) reasons.push(`事件数：${lc.events_count} vs ${rc.events_count}`);
+    const hashDiff = lc.content_hash && rc.content_hash && lc.content_hash !== rc.content_hash;
+    const verDiff = lc.version !== rc.version;
+    if (reasons.length === 0 && (hashDiff || verDiff)) {
+      reasons.push('案件字段、诉请/裁判项或备注内容存在差异');
+    } else if (hashDiff && !reasons.some(r => r.startsWith('案名') || r.startsWith('状态') || r.startsWith('程序阶段'))) {
+      reasons.push('案件详情或备注不同');
+    }
+    if (reasons.length > 0) {
+      changedCases.push({
+        id: lc.id,
+        name: lc.name || rc.name,
+        local_name: lc.name,
+        remote_name: rc.name,
+        case_no: lc.case_no || rc.case_no || '',
+        local_updated_at: lc.updated_at,
+        remote_updated_at: rc.updated_at,
+        local_version: lc.version,
+        remote_version: rc.version,
+        reasons,
+      });
+    } else {
+      sameCases += 1;
+    }
+  }
+  for (const rc of remoteCases) {
+    if (!localById.has(rc.id)) {
+      onlyRemoteCases.push({
+        id: rc.id, name: rc.name, case_no: rc.case_no, status: rc.status,
+        procedure: rc.procedure, stage: rc.stage, updated_at: rc.updated_at,
+      });
+    }
+  }
+
+  const localFileMap = new Map((localFiles || []).map(f => [f.path, f]));
+  const remoteFileMap = new Map((remoteFiles || []).map(f => [f.path, f]));
+  const onlyLocalFiles = [];
+  const onlyRemoteFiles = [];
+  const changedFiles = [];
+  let sameFiles = 0;
+
+  for (const lf of localFiles || []) {
+    const rf = remoteFileMap.get(lf.path);
+    if (!rf) onlyLocalFiles.push({ path: lf.path, size: lf.size });
+    else if (rf.sha256 !== lf.sha256 || rf.size !== lf.size) {
+      changedFiles.push({ path: lf.path, local_size: lf.size, remote_size: rf.size });
+    } else sameFiles += 1;
+  }
+  for (const rf of remoteFiles || []) {
+    if (!localFileMap.has(rf.path)) onlyRemoteFiles.push({ path: rf.path, size: rf.size });
+  }
+
+  const localUsers = Array.isArray(localSummary.users) ? localSummary.users : [];
+  const remoteUsers = Array.isArray(remoteSummary.users) ? remoteSummary.users : [];
+  const localUserByKey = new Map(localUsers.map(u => [String(u.username || '').toLowerCase(), u]));
+  const remoteUserByKey = new Map(remoteUsers.map(u => [String(u.username || '').toLowerCase(), u]));
+  const onlyLocalUsers = [];
+  const onlyRemoteUsers = [];
+  const changedUsers = [];
+
+  for (const lu of localUsers) {
+    const key = String(lu.username || '').toLowerCase();
+    const ru = remoteUserByKey.get(key);
+    if (!ru) {
+      onlyLocalUsers.push({ username: lu.username, display_name: lu.display_name, role_key: lu.role_key, active: lu.active });
+      continue;
+    }
+    const reasons = [];
+    if (lu.id && ru.id && lu.id !== ru.id) {
+      reasons.push('同名账号但底层身份不同（覆盖后该账号密码将以所选端为准，另一端原会话需重新登录）');
+    } else if (lu.session_version !== ru.session_version) {
+      reasons.push('密码或安全状态已变更');
+    }
+    if (lu.role_key !== ru.role_key) {
+      reasons.push(`角色：${ROLE_LABEL[lu.role_key] || lu.role_key} vs ${ROLE_LABEL[ru.role_key] || ru.role_key}`);
+    }
+    if (lu.active !== ru.active) {
+      reasons.push(`状态：${lu.active ? '启用' : '停用'} vs ${ru.active ? '启用' : '停用'}`);
+    }
+    if (lu.data_scope !== ru.data_scope || lu.scope_subsidiary !== ru.scope_subsidiary || lu.scope_department !== ru.scope_department) {
+      reasons.push('数据范围设置不同');
+    }
+    if (reasons.length > 0) {
+      changedUsers.push({ username: lu.username, display_name: lu.display_name, role_key: lu.role_key, reasons });
+    }
+  }
+  for (const ru of remoteUsers) {
+    const key = String(ru.username || '').toLowerCase();
+    if (!localUserByKey.has(key)) {
+      onlyRemoteUsers.push({ username: ru.username, display_name: ru.display_name, role_key: ru.role_key, active: ru.active });
+    }
+  }
+
+  return {
+    cases: {
+      only_local: onlyLocalCases,
+      only_remote: onlyRemoteCases,
+      changed: changedCases,
+      same_count: sameCases,
+    },
+    files: {
+      only_local: onlyLocalFiles,
+      only_remote: onlyRemoteFiles,
+      changed: changedFiles,
+      same_count: sameFiles,
+    },
+    users: {
+      has_diff: onlyLocalUsers.length > 0 || onlyRemoteUsers.length > 0 || changedUsers.length > 0,
+      only_local: onlyLocalUsers,
+      only_remote: onlyRemoteUsers,
+      changed: changedUsers,
+      local_count: localUsers.filter(u => u.active).length || (localSummary.users_count ?? 0),
+      remote_count: remoteUsers.filter(u => u.active).length || (remoteSummary.users_count ?? 0),
+    },
   };
 }
 
@@ -687,6 +928,7 @@ export function createSyncService({
               updated_at: state.updated_at || currentSummary.latest_audit_at,
               updated_by: state.updated_by || currentSummary.latest_audit_actor || '系统',
               source: state.source || 'server',
+              files: currentInventory.files,
               summary: currentSummary,
             },
           });
@@ -1325,8 +1567,16 @@ export function createSyncService({
   }
 
   function buildConflictObject({ cfg, localSummary, localInventory, remote }) {
+    const remoteFiles = Array.isArray(remote.files) ? remote.files : [];
+    const diff = computeSyncDiff({
+      localSummary,
+      localFiles: localInventory.files || [],
+      remoteSummary: remote.summary || {},
+      remoteFiles,
+    });
     return {
       detected_at: new Date().toISOString(),
+      diff,
       local: {
         base_revision: cfg.base_revision,
         updated_at: cfg.local_dirty_at || localSummary.latest_audit_at,
@@ -1334,6 +1584,7 @@ export function createSyncService({
         summary_text: cfg.local_dirty_summary || '',
         cases_count: localSummary.cases_count,
         active_cases: localSummary.active_cases,
+        users_count: localSummary.users_count ?? 0,
         files_count: localInventory.files.length,
         recent_audits: localSummary.recent_audits || [],
       },
@@ -1344,6 +1595,7 @@ export function createSyncService({
         updated_by: remote.updated_by || remote.summary?.latest_audit_actor || '服务器端',
         cases_count: remote.summary?.cases_count ?? 0,
         active_cases: remote.summary?.active_cases ?? 0,
+        users_count: remote.summary?.users_count ?? 0,
         files_count: Array.isArray(remote.files) ? remote.files.length : (remote.summary?.attachments_count ?? 0),
         recent_audits: remote.summary?.recent_audits || [],
       },

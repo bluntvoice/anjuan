@@ -1,6 +1,6 @@
-import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeFolds, riskBadge } from './case-attribution.js';
-import { procedureLabel, proceduresForCaseType } from './case-types.js';
-import { amountSummary, bindCaseClaims, claimEditor } from './case-claims.js';
+import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeTabs, riskBadge } from './case-attribution.js';
+import { caseType, typeClass, procedureLabel, proceduresForCaseType } from './case-types.js';
+import { amountSummary, bindCaseClaims, dispositionLabels, itemEditor } from './case-claims.js';
 import { currencyOptionLabel, DEFAULT_CURRENCY } from './currency.js';
 import { mountCriminalFields } from './criminal-fields.js';
 // 案件详情。DOM 契约见 case.html —— 改这里必须对着那里改。
@@ -9,7 +9,7 @@ import { mountCriminalFields } from './criminal-fields.js';
 // （唯一例外：跑道时间轴的百分比几何 —— 颜色仍走 var()）。
 import { api, el, toast, SEV_LABEL, STATUS_LABEL, todayStr } from './api.js';
 import { mountNav, mayWriteCases } from './nav.js';
-import { stepper } from './charts.js';
+import { caseStageTimeline, hasStageDate } from './case-stage-timeline.js';
 import { datePrompt } from './dateedit.js';
 import { fileIconEl } from './icons.js';
 import { bindFold, setFoldOpen } from './fold.js';
@@ -168,7 +168,7 @@ const traceOrder = document.getElementById('trace-order');
 traceSearch.addEventListener('input', () => drawTimeline());
 traceOrder.addEventListener('change', () => drawTimeline());
 const actions = timelineEditor({ id, canWrite, meta, reload: load, bundle: () => bundle });
-const amountLabels = { claim: '诉讼标的额', award: '裁判或调解金额', settled: '已回款或已赔付', exposure: '风险敞口' };
+const amountLabels = { claim: '诉讼标的额', exposure: '风险敞口', award: '裁判或调解金额', settled: '已回款或已赔付' };
 const metricLabels = { closed_on: '结案日期', close_method: '结案方式', outcome_summary: '结果摘要' };
 
 const daysTo = (dateStr, today = todayStr()) => Math.round((new Date(dateStr) - new Date(today)) / 86400000);
@@ -198,8 +198,12 @@ async function patchCase(fields, message = '已保存') {
     toast(message);
     await load().catch(() => {});
     return true;
-  } catch {
-    // A rejected write leaves the form and its expected version intact.
+  } catch (error) {
+    if (document.getElementById('edit-case-dialog').open) {
+      const alert = document.getElementById('edit-error');
+      alert.textContent = error.message + (error.status === 409 ? '。请先保留草稿，再刷新案件核对版本。' : '');
+      alert.hidden = false;
+    }
     return false;
   } finally {
     caseSaving = false;
@@ -216,13 +220,20 @@ const caseRecords = mountCaseRecords({
 if (canWrite) {
   const editForm = document.getElementById('edit-form');
   bindParentPicker(editForm, id);
-  bindIntakeFolds(editForm);
+  const tabs = bindIntakeTabs(editForm);
+  for (const button of document.querySelectorAll('[data-edit-group]')) {
+    button.addEventListener('click', () => {
+      fillEditForm(bundle.case);
+      tabs.open(button.dataset.editGroup);
+    });
+  }
+  document.getElementById('case-dispositions-edit').addEventListener('click', editDispositions);
   const editClaims = document.getElementById('case-claims-edit');
   editClaims.addEventListener('click', () => {
     const body = document.getElementById('case-claims-body');
     const add = el('button', { type: 'button', class: 'btn small' }, '添加诉讼请求');
     const rows = el('div');
-    const editor = claimEditor(rows, add, bundle.case.claims);
+    const editor = itemEditor(rows, add, '诉讼请求', bundle.case.claims);
     const save = el('button', { type: 'button', class: 'btn small primary', onclick: async () => {
       save.disabled = true;
       try { await patchCase({ claims: editor.read() }, '诉讼请求已保存'); }
@@ -269,11 +280,12 @@ if (canWrite) {
       return value !== String(current);
     }));
     Object.assign(changed, caseClaims.changes());
-    if (!Object.keys(changed).length) return;
+    if (!Object.keys(changed).length) return tabs.close();
     if (changed.procedure && !Object.hasOwn(changed, 'stage')) changed.stage = form.elements.stage.value;
-    const button = event.submitter;
+    const button = event.submitter || form.querySelector('button[type="submit"]');
     button.disabled = true;
-    try { await patchCase(changed); } finally { button.disabled = false; }
+    try { if (await patchCase(changed)) tabs.close(); }
+    finally { button.disabled = false; }
   });
 }
 
@@ -565,8 +577,8 @@ function showClaims(c) {
 
 function attributionDate(c) {
   const date = c.attributed_at || (c.accepted_at ? c.accepted_at + '（默认按收案日）'
-    : (c.created_at?.slice(0, 10) || '') + '（默认按建档日）');
-  const field = el('div', { class: 'f claim-wide attribution-date' }, el('span', { class: 'meta' }, '案件归属时间'), el('span', {}, date));
+    : c.created_at ? c.created_at.slice(0, 10) + '（默认按建档日）' : '默认按建档日');
+  const field = el('dd', { class: 'attribution-date' }, el('span', {}, date));
   if (canWrite) field.append(el('button', { type: 'button', id: 'adjust-attribution', class: 'btn small',
     onclick: () => datePrompt({
       title: '调整案件归属时间', hint: '清空后默认按收案日或建档日统计。',
@@ -579,23 +591,145 @@ function attributionDate(c) {
   return field;
 }
 
+function fillEditForm(c) {
+  const ef = document.getElementById('edit-form');
+  efType.value = c.case_type || '未分类';
+  if (canWrite) caseClaims.fill(c);
+  syncEditProcedures(c.procedure || '');
+  syncEditStages(c.stage || '');
+  criminalForm.fill(c);
+  for (const f of [...attributionFields, ...Object.keys(metricLabels), 'approval_no', 'risk_level', 'parent_case_id', 'name', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'attributed_at', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
+    if (ef.elements[f]) ef.elements[f].value = c[f] || '';
+  }
+  lockScope(ef, user);
+}
+
+function showDispositions(c) {
+  const groups = [];
+  for (const [kind, label] of Object.entries(dispositionLabels)) {
+    const items = c[kind + '_items'];
+    if (items?.length) groups.push(el('section', {}, el('h3', {}, label),
+      el('ol', { class: 'claims-list' }, items.map(item => el('li', {}, item.content)))));
+  }
+  document.getElementById('case-dispositions').hidden = !canWrite && !groups.length;
+  document.getElementById('case-dispositions-edit').hidden = !canWrite;
+  const body = document.getElementById('case-dispositions-body');
+  body.replaceChildren(...groups);
+  if (!groups.length) body.append(el('span', { class: 'meta' }, '暂无裁判结果'));
+}
+
+function editDispositions() {
+  const body = document.getElementById('case-dispositions-body');
+  document.getElementById('case-dispositions-edit').hidden = true;
+  const form = el('form');
+  const editors = {};
+  for (const [kind, label] of Object.entries(dispositionLabels)) {
+    const add = el('button', { type: 'button', class: 'btn small', 'data-add-disposition': '' }, '添加' + label);
+    const rows = el('div', { 'data-disposition-rows': '' });
+    const key = kind + '_items';
+    editors[key] = itemEditor(rows, add, label, bundle.case[key]);
+    form.append(el('section', { class: 'claim-block', 'data-disposition-kind': kind },
+      el('div', { class: 'claim-heading' }, el('strong', {}, label), add), rows));
+  }
+  const save = el('button', { type: 'submit', class: 'btn small primary' }, '保存裁判结果');
+  const cancel = el('button', { type: 'button', class: 'btn small', onclick: () => showDispositions(bundle.case) }, '取消');
+  form.append(el('div', { class: 'claim-editor-foot' }, el('div', { class: 'claim-editor-actions' }, cancel, save)));
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    save.disabled = true;
+    const fields = Object.fromEntries(Object.entries(editors).map(([key, editor]) => [key, editor.read()]));
+    try { await patchCase(fields, '裁判结果已保存'); }
+    finally { save.disabled = false; }
+  });
+  body.replaceChildren(form);
+  form.querySelector('textarea').focus();
+}
+
+function showIdentity(c) {
+  document.getElementById('case-badges').replaceChildren(
+    el('span', { class: 'pill case-type ' + typeClass(c) }, caseType(c)),
+    el('span', { class: 'pill' }, procedureLabel(c.procedure) + ' · ' + (c.stage || '阶段待补')), riskBadge(c));
+  const client = [c.client, c.client_role && '（' + c.client_role + '）'].filter(Boolean).join('');
+  const facts = [['案号', c.case_no], ['案由', c.cause], ['法院 / 仲裁机构', c.court],
+    ['我方当事人', client], ['对方当事人', c.opponent]].filter(([, value]) => value);
+  const subtitle = document.getElementById('subtitle');
+  subtitle.replaceChildren(...facts.map(([key, value]) => el('div', {}, el('dt', {}, key), el('dd', {}, value))));
+  if (!facts.length) subtitle.textContent = '诉讼识别信息待补';
+
+  const strip = document.getElementById('case-finance-strip');
+  const amounts = Object.entries(amountLabels).map(([kind, label]) => [label, amountSummary(c, kind)]);
+  strip.hidden = !amounts.some(([, value]) => value);
+  strip.replaceChildren(...amounts.map(([label, value]) => el('div', {}, el('span', { class: 'meta' }, label),
+    el('span', { class: value ? 'claim-summary' : 'meta' }, value || '暂未产生'))));
+}
+
+let stageMode = 'all';
+const stageModes = document.querySelectorAll('[data-stage-mode]');
+for (const button of stageModes) button.addEventListener('click', () => {
+  stageMode = button.dataset.stageMode;
+  showStages();
+});
+
+function showStages() {
+  const c = bundle.case;
+  document.getElementById('case-stage-title').textContent = '程序阶段 · ' + procedureLabel(c.procedure);
+  for (const button of stageModes) button.setAttribute('aria-pressed', String(button.dataset.stageMode === stageMode));
+  const list = el('ol', { class: 'case-stages' });
+  for (const node of caseStageTimeline(bundle, todayStr())) {
+    if (stageMode === 'dated' && !hasStageDate(node)) continue;
+    const s = node.stage;
+    const state = node.scheduled ? 'scheduled' : node.current ? 'current' : node.completed ? 'completed' : 'future';
+    const attrs = canWrite ? { type: 'button', onclick: async () => {
+      if (s === c.stage || !confirm('把阶段从「' + c.stage + '」切换到「' + s + '」？')) return;
+      await patchCase({ stage: s }, '阶段已变更 ✓');
+    } } : {};
+    list.append(el('li', { class: state, 'aria-current': node.current ? 'step' : null },
+      el(canWrite ? 'button' : 'div', attrs,
+        el('span', { class: 'stage-dot', 'aria-hidden': 'true' }, node.scheduled ? '◷' : node.completed ? '✓' : ''),
+        el('strong', {}, s), node.current ? el('span', { class: 'stage-current' }, '当前') : null,
+        node.scheduled ? el('span', { class: 'stage-plan' }, '已排期') : null,
+        node.entries.map(item => el('time', { datetime: item.on, title: item.on,
+          class: item.overdue ? 'overdue' : item.type }, item.text)),
+        node.hint ? el('span', { class: 'stage-hint' }, node.hint) : null)));
+  }
+  document.getElementById('stepper-box').replaceChildren(list);
+}
+
+function showProfile(c) {
+  const team = document.getElementById('case-team');
+  const missing = attributionFields.filter(key => !c[key]);
+  const properties = keys => el('dl', {}, keys.flatMap(key => [
+    el('dt', {}, attributionLabels[key]), el('dd', {}, c[key] || '待补')]));
+  team.replaceChildren();
+  if (missing.length === attributionFields.length) team.append(el('p', { class: 'meta' }, '企业与团队信息待补'));
+  else {
+    team.append(properties(attributionFields.filter(key => c[key])));
+    if (missing.length) team.append(el('details', { class: 'prop-more' },
+      el('summary', {}, '+ 展开 ' + missing.length + ' 项待补字段（' + missing.map(key => attributionLabels[key]).join('、') + '）'),
+      properties(missing)));
+  }
+  const links = document.getElementById('case-links');
+  links.replaceChildren(el('dt', {}, '案件归属时间'), attributionDate(c));
+  function property(label, value) {
+    if (value) links.append(el('dt', {}, label), el('dd', {}, value));
+  }
+  property('收案日期', c.accepted_at);
+  if (c.currency && c.currency !== DEFAULT_CURRENCY) property('案件币种', currencyOptionLabel(c.currency));
+  for (const [key, label] of Object.entries(metricLabels)) property(label, c[key]);
+  const related = bundle.related_cases;
+  for (const other of [related?.parent, ...(related?.children || [])].filter(Boolean)) {
+    property(other === related.parent ? '前序 / 母案' : '后续 / 子案',
+      el('a', { href: '/case.html?id=' + other.id }, procedureLabel(other.procedure) + ' · ' + other.name));
+  }
+}
+
 function render() {
   const c = bundle.case;
   const isAdminCase = String(c.procedure || '').startsWith('行政') || c.case_type === '行政';
   document.title = `${c.name} · 案卷`;
   document.getElementById('title').textContent = c.name;
-  document.getElementById('subtitle').textContent =
-    [c.case_no, c.cause, c.court, c.client && `${c.client}（${c.client_role || '我方'}）`, c.opponent && `对方：${c.opponent}`]
-      .filter(Boolean).join(' · ') || '信息待补';
-
-  // 阶段步进器（点步进节点切换阶段）
-  const stageStepper = stepper(bundle.stages, c.stage, canWrite ? async (s) => {
-    if (s === c.stage) return;
-    if (!confirm(`把阶段从「${c.stage}」切换到「${s}」？`)) return;
-    await patchCase({ stage: s }, '阶段已变更 ✓');
-  } : null);
-  stageStepper.classList.add('stepper-vertical');
-  document.getElementById('stepper-box').replaceChildren(stageStepper);
+  showIdentity(c);
+  showStages();
   document.getElementById('c-status').value = c.status;
   document.getElementById('case-status').textContent = '状态 · ' + (CASE_STATUS_LABEL[c.status] || c.status);
   document.getElementById('case-status').hidden = canWrite;
@@ -609,39 +743,10 @@ function render() {
   sourceText.classList.toggle('section-empty', !c.note);
   sourceText.textContent = c.note || '暂无案件备注，可点击右上角添加';
 
-  document.getElementById('case-attribution').replaceChildren(...attributionFields.map(key =>
-    el('div', { class: 'f' }, el('span', { class: 'meta' }, attributionLabels[key]), el('span', {}, c[key] || '未填写'))));
-  const strip = document.getElementById('case-attribution');
   showClaims(c);
-  strip.append(attributionDate(c), riskBadge(c));
-  for (const [kind, label] of Object.entries(amountLabels)) {
-    const amounts = amountSummary(c, kind);
-    if (amounts) strip.append(el('div', { class: 'f claim-wide' }, el('span', { class: 'meta' }, label),
-      el('span', { class: 'claim-summary' }, amounts)));
-  }
-  const ccy = c.currency || DEFAULT_CURRENCY;
-  if (ccy !== DEFAULT_CURRENCY) {
-    strip.append(el('div', { class: 'f' }, el('span', { class: 'meta' }, '案件币种'), el('span', {}, currencyOptionLabel(ccy))));
-  }
-  for (const [key, label] of Object.entries(metricLabels)) {
-    if (c[key]) strip.append(el('div', { class: 'f' }, el('span', { class: 'meta' }, label),
-      el('span', {}, c[key])));
-  }
-  const related = bundle.related_cases;
-  for (const other of [related?.parent, ...(related?.children || [])].filter(Boolean)) {
-    strip.append(el('a', { href: '/case.html?id=' + other.id },
-      (other === related.parent ? '前序' : '后续') + ' · ' + other.procedure + ' · ' + other.name));
-  }
-  const ef = document.getElementById('edit-form');
-  efType.value = c.case_type || '未分类';
-  if (canWrite) caseClaims.fill(c);
-  syncEditProcedures(c.procedure || '');
-  syncEditStages(c.stage || '');
-  criminalForm.fill(c);
-  for (const f of [...attributionFields, ...Object.keys(metricLabels), 'approval_no', 'risk_level', 'parent_case_id', 'name', 'case_no', 'cause', 'court', 'client', 'client_role', 'opponent', 'attributed_at', 'accepted_at', 'sol_starts_on', 'note', 'reconsideration_precondition']) {
-    if (ef.elements[f]) ef.elements[f].value = c[f] || '';
-  }
-  lockScope(ef, user);
+  showDispositions(c);
+  showProfile(c);
+  if (!document.getElementById('edit-case-dialog').open) fillEditForm(c);
   const warnings = document.getElementById('condition-warnings');
   warnings.hidden = !(bundle.condition_warnings || []).length;
   warnings.textContent = (bundle.condition_warnings || []).length ? `期限待补条件：${bundle.condition_warnings.map(w => w.label).join('、')}。请编辑案件信息；已有期限并不代表期限已齐全。` : '';

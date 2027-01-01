@@ -43,7 +43,7 @@ function migration() {
   assert(!db.pragma('table_info(events)').some(col => col.name === 'version'));
   assert.deepEqual(db.prepare('SELECT * FROM case_field_options').all(), original);
   assert.throws(() => db.exec("INSERT INTO case_field_options(field_key,value) VALUES('law_firm','原所')"), /CHECK/);
-  assert.deepEqual(runLocalMigrations(db), [migration, '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql']);
+  assert.deepEqual(runLocalMigrations(db), [migration, '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql', '012_case_disposition_items.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.deepEqual(db.prepare('SELECT * FROM case_field_options').all(), original);

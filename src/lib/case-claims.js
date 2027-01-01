@@ -3,17 +3,19 @@ import { identityError } from './identity-error.js';
 import { parseMoneyToFen, fenToYuanString } from './settlement.js';
 
 const financeKinds = ['award', 'settled', 'exposure'];
-export const claimFields = ['claims', 'claim_items', ...financeKinds.map(kind => kind + '_items')];
+const dispositionKinds = ['judgment', 'mediation', 'ruling'];
+const itemKinds = ['claim', ...financeKinds, ...dispositionKinds];
+export const claimFields = ['claims', ...itemKinds.map(kind => kind + '_items')];
 
 function invalid(message) {
   throw identityError(400, 'case_claim_invalid', message);
 }
 
 function text(value, limit, multiline = false) {
-  if (typeof value !== 'string' || !value.isWellFormed()) invalid('诉讼请求或名目格式无效');
+  if (typeof value !== 'string' || !value.isWellFormed()) invalid('诉讼请求、裁判结果或名目格式无效');
   const normalized = multiline ? value.replaceAll('\r\n', '\n') : value;
   if (/\p{Cc}/u.test(multiline ? normalized.replaceAll('\n', '') : normalized)
-      || [...normalized.trim()].length > limit) invalid('诉讼请求或名目过长或包含控制字符');
+      || [...normalized.trim()].length > limit) invalid('诉讼请求、裁判结果或名目过长或包含控制字符');
   return normalized.trim();
 }
 
@@ -39,9 +41,15 @@ function totals(items) {
 // 在案件事务内生成明细及兼容字段。未提交的数组保持原状。
 export function prepareClaims(db, input, values, current) {
   for (const key of claimFields) {
-    if (key in input && (!Array.isArray(input[key]) || input[key].length > 100)) invalid('诉讼请求和金额须为最多 100 项的数组');
+    if (key in input && (!Array.isArray(input[key]) || input[key].length > 100)) invalid('诉讼请求、裁判结果和金额须为最多 100 项的数组');
   }
-  const claims = input.claims?.map(item => text(typeof item === 'string' ? item : item?.content, 1000, true)).filter(Boolean);
+  const contents = rows => rows.map(item => text(typeof item === 'string' ? item : item?.content, 1000, true)).filter(Boolean);
+  const claims = input.claims && contents(input.claims);
+  const dispositions = {};
+  for (const kind of dispositionKinds) {
+    const key = kind + '_items';
+    if (key in input) dispositions[kind] = contents(input[key]);
+  }
   let items;
   if ('claim_items' in input) {
     items = input.claim_items.map(amountRow);
@@ -90,14 +98,19 @@ export function prepareClaims(db, input, values, current) {
     } else continue;
     values[fen] = totals(finance[kind])[currency] ?? null;
   }
-  return { claims, items, finance };
+  return { claims, dispositions, items, finance };
 }
 
-export function replaceClaims(db, id, { claims, items, finance }) {
+export function replaceClaims(db, id, { claims, dispositions, items, finance }) {
   if (claims) {
     db.prepare('DELETE FROM case_claims WHERE case_id=?').run(id);
     const insert = db.prepare('INSERT INTO case_claims(case_id,sort_order,content) VALUES(?,?,?)');
     claims.forEach((content, i) => insert.run(id, i + 1, content));
+  }
+  for (const [kind, rows] of Object.entries(dispositions)) {
+    db.prepare('DELETE FROM case_disposition_items WHERE case_id=? AND kind=?').run(id, kind);
+    const insert = db.prepare('INSERT INTO case_disposition_items(case_id,kind,sort_order,content) VALUES(?,?,?,?)');
+    rows.forEach((content, i) => insert.run(id, kind, i + 1, content));
   }
   if (items) {
     db.prepare('DELETE FROM case_claim_amounts WHERE case_id=?').run(id);
@@ -119,7 +132,10 @@ export function attachClaims(db, rows) {
   const where = ' WHERE case_id IN (SELECT value FROM json_each(?)) ORDER BY case_id,sort_order,id';
   for (const c of rows) {
     c.claims = [];
-    for (const kind of ['claim', ...financeKinds]) c[kind + '_items'] = [];
+    for (const kind of itemKinds) c[kind + '_items'] = [];
+  }
+  for (const { case_id, kind, ...item } of db.prepare('SELECT case_id,kind,id,sort_order,content FROM case_disposition_items' + where).iterate(ids)) {
+    cases.get(case_id)[kind + '_items'].push(item);
   }
   for (const { case_id, ...claim } of db.prepare('SELECT case_id,id,sort_order,content FROM case_claims' + where).iterate(ids)) {
     cases.get(case_id).claims.push(claim);

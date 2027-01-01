@@ -3,7 +3,7 @@
 //   静态 id —— #f-status #f-q #new-case #new-case-dialog #new-case-form #nc-procedure #nc-stage
 //              #subtitle(.page-sub) #case-list
 //   建案表单靠 name 属性经 FormData 序列化，name 一个都不能改/丢。
-import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeFolds, riskBadge } from './case-attribution.js';
+import { attributionFields, attributionLabels, fillOptions, lockScope, bindParentPicker, bindIntakeTabs, riskBadge } from './case-attribution.js';
 import { api, el, fmtDaysLeft, todayStr } from './api.js';
 import { mountNav, mayWriteCases } from './nav.js';
 import { miniStepper } from './charts.js';
@@ -46,21 +46,16 @@ function rememberFilters() {
 }
 
 if (canWrite) {
-  const dialog = document.getElementById('new-case-dialog');
   const form = document.getElementById('new-case-form');
   bindParentPicker(form);
-  bindIntakeFolds(form);
+  const tabs = bindIntakeTabs(form);
   lockScope(form, user);
   const procSel = document.getElementById('nc-procedure');
   const stageSel = document.getElementById('nc-stage');
   const typeSel = form.elements.case_type;
   const details = bindCaseClaims(form);
   const criminal = document.getElementById('nc-criminal-fields');
-  const summary = document.getElementById('nc-defaults-summary');
   const errorMessage = document.getElementById('nc-error');
-  function syncSummary() {
-    summary.textContent = '当前设置：' + [typeSel.value, procedureLabel(procSel.value), stageSel.value].filter(Boolean).join(' · ');
-  }
   function syncProcedures() {
     const previous = procSel.value;
     const list = proceduresForCaseType(Object.keys(options.procedures), typeSel.value);
@@ -68,37 +63,23 @@ if (canWrite) {
     const preferred = typeSel.value === '非诉' ? '非诉' : previous;
     procSel.value = list.includes(preferred) ? preferred : list[0] || '';
     if (procSel.value !== previous) procSel.dispatchEvent(new Event('change'));
-    else syncSummary();
+    else tabs.refresh();
   }
   function syncStages() {
     const stages = options.procedures[procSel.value] || [];
     stageSel.replaceChildren(...stages.map(s => el('option', { value: s }, s)));
     stageSel.value = stages[0] || '';
-    syncSummary();
+    tabs.refresh();
   }
-  stageSel.addEventListener('change', syncSummary);
+  stageSel.addEventListener('change', tabs.refresh);
   procSel.addEventListener('change', syncStages);
   typeSel.addEventListener('change', syncProcedures);
   syncProcedures();
   mountCriminalFields(criminal, options, procSel, stageSel);
   // 刑事快捷切换会在程序联动后再写入阶段。
-  criminal.addEventListener('change', syncSummary);
+  criminal.addEventListener('change', tabs.refresh);
 
-  create.addEventListener('click', () => {
-    if (dialog.showModal) dialog.showModal();
-    else dialog.open = true;
-    form.elements.name.focus();
-  });
-  function closeDialog() {
-    if (dialog.close) dialog.close();
-    else dialog.open = false;
-  }
-  document.getElementById('new-case-close').addEventListener('click', closeDialog);
-  document.getElementById('new-case-cancel').addEventListener('click', closeDialog);
-  dialog.addEventListener('click', event => {
-    if (event.target === dialog) closeDialog();
-  });
-  form.addEventListener('input', () => { errorMessage.hidden = true; });
+  create.addEventListener('click', () => tabs.open());
   form.addEventListener('submit', async event => {
     event.preventDefault();
     const button = event.submitter || form.querySelector('button[type="submit"]');

@@ -178,8 +178,12 @@ r.get('/cases', ...read, readHandler((req, res) => {
   if (q) {
     const keys = ['name', 'case_no', 'client', 'opponent', 'cause', 'court'];
     if (phase2) keys.push(...attributionFields, 'approval_no');
-    cond.push('(' + keys.map(key => `c.${key} LIKE ?`).join(' OR ') + ')');
-    args.push(...keys.map(() => `%${q}%`));
+    const matches = keys.map(key => `c.${key} LIKE ?`);
+    if (phase2) matches.push(
+      'EXISTS (SELECT 1 FROM case_claims t WHERE t.case_id=c.id AND t.content LIKE ?)',
+      'EXISTS (SELECT 1 FROM case_disposition_items t WHERE t.case_id=c.id AND t.content LIKE ?)');
+    cond.push('(' + matches.join(' OR ') + ')');
+    args.push(...matches.map(() => `%${q}%`));
   }
   const sql = LIST_SQL + (cond.length ? ' WHERE ' + cond.join(' AND ') : '') +
     " ORDER BY (c.status = 'active') DESC, COALESCE(NULLIF(next_due,''),'9999') ASC, c.updated_at DESC";

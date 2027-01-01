@@ -43,7 +43,7 @@
         <label class="f">类型<select id="f-type"><option value="">全部类型</option><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
         <label class="f">展示<select id="f-group"><option value="type">按类型分组</option><option value="procedure">按程序分组</option><option value="subsidiary">按分子公司分组</option><option value="department">按部门分组</option><option value="inhouse_lead">按负责人分组</option><option value="none">不分组</option></select></label>
         <label class="f case-search">搜索
-          <input type="search" id="f-q" size="32" placeholder="案件名、案号、当事人、案由、法院、公司、部门、负责人或律师" aria-keyshortcuts="/">
+          <input type="search" id="f-q" size="32" placeholder="案件名、案号、当事人、案由、法院、公司、部门、负责人、律师、诉请或裁判结果" aria-keyshortcuts="/">
         </label>
         <button type="button" class="btn small" id="chip-untyped" hidden>未分类 0 件</button>
       </div>
@@ -65,80 +65,100 @@
           <h2 id="new-case-title">新建案件</h2>
           <p class="meta">只填案件名称即可先建档，其余信息进案件页后随时补充</p>
         </div>
-        <button type="button" class="btn small ghost" id="new-case-close" aria-label="关闭">关闭</button>
+        <button type="button" class="btn small ghost" id="new-case-close" data-intake-close aria-label="关闭">关闭</button>
       </header>
       <div class="intake-modal-body">
-        <label class="f">案件名称 *<input class="case-hero-input" name="name" required placeholder="例如：华东分公司诉乙科技设备买卖合同纠纷"></label>
-        <div class="intake-core-grid">
-          <label class="f">案件类型<select name="case_type"><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
-          <label class="f">程序<select name="procedure" id="nc-procedure"></select></label>
-          <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary" placeholder="可选"></label>
-          <label class="f">案件归属时间<input type="date" name="attributed_at"><small class="meta">留空按收案日或建档日统计，补录历史案件可手动指定。</small></label>
-          <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
-          <label class="f">负责人<input name="inhouse_lead" list="opt-inhouse_lead" placeholder="可选"></label>
-        </div>
-        <section class="claim-block" data-amount-kind="claim" aria-label="诉讼标的额">
-          <div class="claim-heading"><strong>诉讼标的额</strong><button type="button" class="btn small" data-add-amount>添加标的额</button></div>
-          <div data-amount-rows></div>
-          <output class="claim-subtotal" aria-live="polite"></output>
-        </section>
-        <section class="claim-block" aria-label="诉讼请求">
-          <div class="claim-heading"><strong>诉讼请求</strong><button type="button" class="btn small" data-add-claim>添加诉讼请求</button></div>
-          <div data-claim-rows></div>
-        </section>
-        <div id="nc-criminal-fields" hidden></div>
-        <div class="intake-fold-bar">
-          <span class="meta">按需补充：</span>
-          <button type="button" class="intake-fold-chip" aria-expanded="false" aria-controls="nc-fold-litigation">+ 诉讼与当事人</button>
-          <button type="button" class="intake-fold-chip" aria-expanded="false" aria-controls="nc-fold-team">+ 协作与承办律所</button>
-          <button type="button" class="intake-fold-chip" aria-expanded="false" aria-controls="nc-fold-finance">+ 资金明细与结案</button>
-        </div>
-        <div class="intake-fold-panel" id="nc-fold-litigation" hidden>
-          <label class="f">阶段<select name="stage" id="nc-stage"></select></label>
-          <label class="f">案号<input name="case_no" placeholder="立案前可空"></label>
-          <label class="f">案由<input name="cause" placeholder="民间借贷纠纷"></label>
-          <label class="f">法院 / 仲裁机构<input name="court" placeholder="深圳市南山区人民法院"></label>
-          <label class="f">我方当事人<input name="client" placeholder="张三"></label>
-          <label class="f">我方地位<input name="client_role" placeholder="原告 / 被告 / 申请人……"></label>
-          <label class="f">对方<input name="opponent" placeholder="李四"></label>
-        </div>
-        <div class="intake-fold-panel" id="nc-fold-team" hidden>
-          <label class="f">所属部门<input name="department" list="opt-department"></label>
-          <label class="f">承办律所<input name="law_firm" list="opt-law_firm" maxlength="100"></label>
-          <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
-          <label class="f" hidden>内部审批或合同编号<input name="approval_no" maxlength="80"></label>
-          <label class="f">关联前序或母案<input name="parent_case_id" inputmode="numeric" pattern="[1-9][0-9]*" list="parent-options" placeholder="输入编号或选择案件"></label>
-        </div>
-        <div class="intake-fold-panel" id="nc-fold-finance" hidden>
-          <section class="claim-block" data-amount-kind="award" aria-label="裁判或调解金额">
-            <div class="claim-heading"><strong>裁判或调解金额</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
-            <div data-amount-rows></div>
-            <output class="claim-subtotal" aria-live="polite"></output>
+        <nav class="intake-tabs" aria-label="案件档案分组">
+          <button type="button" data-intake-tab="basic" aria-controls="nc-basic"><span class="tab-label" data-short="基础">1. 基础与程序</span><span class="intake-count"></span></button>
+          <button type="button" data-intake-tab="litigation" aria-controls="nc-litigation"><span class="tab-label" data-short="当事人">2. 诉讼与当事人</span><span class="intake-count"></span></button>
+          <button type="button" data-intake-tab="team" aria-controls="nc-team"><span class="tab-label" data-short="团队">3. 企业与团队</span><span class="intake-count"></span></button>
+          <button type="button" data-intake-tab="claims" aria-controls="nc-claims"><span class="tab-label" data-short="诉请">4. 诉请与标的</span><span class="intake-count"></span></button>
+          <button type="button" data-intake-tab="outcome" aria-controls="nc-outcome"><span class="tab-label" data-short="裁判">5. 裁判与结案</span><span class="intake-count"></span></button>
+        </nav>
+        <div class="intake-content">
+          <section class="intake-group" id="nc-basic" data-intake-group="basic" aria-label="基础与程序">
+            <label class="f">案件名称 *<input class="case-hero-input" name="name" required placeholder="例如：华东分公司诉乙科技设备买卖合同纠纷"></label>
+            <div class="intake-core-grid">
+              <label class="f">案件类型<select name="case_type"><option>民事</option><option>非诉</option><option>行政</option><option>刑事</option><option>其他</option><option>未分类</option></select></label>
+              <label class="f">程序<select name="procedure" id="nc-procedure"></select></label>
+              <label class="f">阶段<select name="stage" id="nc-stage"></select></label>
+              <label class="f">风险等级<select name="risk_level"><option value="normal">一般</option><option value="important">重要</option><option value="major">重大</option></select></label>
+            </div>
+            <div id="nc-criminal-fields" hidden></div>
           </section>
-          <section class="claim-block" data-amount-kind="settled" aria-label="已回款或已赔付">
-            <div class="claim-heading"><strong>已回款或已赔付</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
-            <div data-amount-rows></div>
-            <output class="claim-subtotal" aria-live="polite"></output>
+          <section class="intake-group" id="nc-litigation" data-intake-group="litigation" aria-label="诉讼与当事人" hidden>
+            <label class="f">案号<input name="case_no" placeholder="立案前可空"></label>
+            <label class="f">案由<input name="cause" placeholder="民间借贷纠纷"></label>
+            <label class="f">法院 / 仲裁机构<input name="court" placeholder="深圳市南山区人民法院"></label>
+            <label class="f">我方当事人<input name="client" placeholder="张三"></label>
+            <label class="f">我方地位<input name="client_role" placeholder="原告 / 被告 / 申请人……"></label>
+            <label class="f">对方当事人<input name="opponent" placeholder="李四"></label>
           </section>
-          <section class="claim-block" data-amount-kind="exposure" aria-label="风险敞口">
-            <div class="claim-heading"><strong>风险敞口</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
-            <div data-amount-rows></div>
-            <output class="claim-subtotal" aria-live="polite"></output>
+          <section class="intake-group" id="nc-team" data-intake-group="team" aria-label="企业与团队" hidden>
+            <label class="f">分子公司归属<input name="subsidiary" list="opt-subsidiary" placeholder="可选"></label>
+            <label class="f">所属部门<input name="department" list="opt-department"></label>
+            <label class="f">负责人<input name="inhouse_lead" list="opt-inhouse_lead" placeholder="可选"></label>
+            <label class="f">承办律所<input name="law_firm" list="opt-law_firm" maxlength="100"></label>
+            <label class="f">代理律师<input name="external_counsel" list="opt-external_counsel"></label>
+            <label class="f">案件归属时间<input type="date" name="attributed_at"><small class="meta">留空按收案日或建档日统计，补录历史案件可手动指定。</small></label>
+            <label class="f">关联前序或母案<input name="parent_case_id" inputmode="numeric" pattern="[1-9][0-9]*" list="parent-options" placeholder="输入编号或选择案件"></label>
+            <label class="f" hidden>内部审批或合同编号<input name="approval_no" maxlength="80"></label>
           </section>
-          <label class="f">收案日<input type="date" name="accepted_at"></label>
-          <label class="f">案件状态<select name="status"><option value="active">在办</option><option value="shelved">搁置</option><option value="closed">已结</option></select></label>
-          <label class="f">结案日期<input name="closed_on" type="date"></label>
-          <label class="f">结案方式<select name="close_method"><option value="">未填写</option><option>判决</option><option>调解</option><option>撤诉</option><option>驳回</option><option>执行终结</option><option>其他</option></select></label>
-          <label class="f">结案或结果摘要<textarea name="outcome_summary" maxlength="1000"></textarea></label>
-          <label class="f">案件文件夹名称<input name="folder_path" placeholder="留空时使用案件名"></label>
-          <label class="f">备注<input name="note"></label>
+          <section class="intake-group" id="nc-claims" data-intake-group="claims" aria-label="诉请与标的" hidden>
+            <section class="claim-block" aria-label="诉讼请求">
+              <div class="claim-heading"><strong>诉讼请求</strong><button type="button" class="btn small" data-add-claim>添加诉讼请求</button></div>
+              <div data-claim-rows></div>
+            </section>
+            <section class="claim-block" data-amount-kind="claim" aria-label="诉讼标的额">
+              <div class="claim-heading"><strong>诉讼标的额</strong><button type="button" class="btn small" data-add-amount>添加标的额</button></div>
+              <div data-amount-rows></div>
+              <output class="claim-subtotal" aria-live="polite"></output>
+            </section>
+          </section>
+          <section class="intake-group" id="nc-outcome" data-intake-group="outcome" aria-label="裁判与结案" hidden>
+            <section class="claim-block" data-disposition-kind="judgment" aria-label="判决">
+              <div class="claim-heading"><strong>判决</strong><button type="button" class="btn small" data-add-disposition>添加判决</button></div>
+              <div data-disposition-rows></div>
+            </section>
+            <section class="claim-block" data-disposition-kind="mediation" aria-label="调解">
+              <div class="claim-heading"><strong>调解</strong><button type="button" class="btn small" data-add-disposition>添加调解</button></div>
+              <div data-disposition-rows></div>
+            </section>
+            <section class="claim-block" data-disposition-kind="ruling" aria-label="裁定">
+              <div class="claim-heading"><strong>裁定</strong><button type="button" class="btn small" data-add-disposition>添加裁定</button></div>
+              <div data-disposition-rows></div>
+            </section>
+            <section class="claim-block" data-amount-kind="award" aria-label="裁判或调解金额">
+              <div class="claim-heading"><strong>裁判或调解金额</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
+              <div data-amount-rows></div>
+              <output class="claim-subtotal" aria-live="polite"></output>
+            </section>
+            <section class="claim-block" data-amount-kind="settled" aria-label="已回款或已赔付">
+              <div class="claim-heading"><strong>已回款或已赔付</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
+              <div data-amount-rows></div>
+              <output class="claim-subtotal" aria-live="polite"></output>
+            </section>
+            <section class="claim-block" data-amount-kind="exposure" aria-label="风险敞口">
+              <div class="claim-heading"><strong>风险敞口</strong><button type="button" class="btn small" data-add-amount>添加一笔</button></div>
+              <div data-amount-rows></div>
+              <output class="claim-subtotal" aria-live="polite"></output>
+            </section>
+            <h3>结案与日期</h3>
+            <label class="f">收案日<input type="date" name="accepted_at"></label>
+            <label class="f">案件状态<select name="status"><option value="active">在办</option><option value="shelved">搁置</option><option value="closed">已结</option></select></label>
+            <label class="f">结案日期<input name="closed_on" type="date"></label>
+            <label class="f">结案方式<select name="close_method"><option value="">未填写</option><option>判决</option><option>调解</option><option>裁定</option><option>撤诉</option><option>驳回</option><option>执行终结</option><option>其他</option></select></label>
+            <label class="f">结案或结果摘要<textarea name="outcome_summary" maxlength="1000"></textarea></label>
+            <label class="f">案件文件夹名称<input name="folder_path" placeholder="留空时使用案件名"></label>
+            <label class="f">备注<textarea name="note" rows="5"></textarea></label>
+          </section>
         </div>
       </div>
       <p id="nc-error" role="alert" hidden></p>
       <footer class="intake-modal-foot">
         <span id="nc-defaults-summary" class="meta" aria-live="polite"></span>
         <div class="intake-actions">
-          <button type="button" class="btn" id="new-case-cancel">取消</button>
+          <button type="button" class="btn" id="new-case-cancel" data-intake-close>取消</button>
           <button type="submit" class="btn primary">创建案件</button>
         </div>
       </footer>

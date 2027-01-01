@@ -44,7 +44,7 @@ D:\CodexData\AnJuan/
 │   └── windows-installer.nsh            # 安装守护与安装后 SHChangeNotify 刷新图标缓存
 ├── src/
 │   ├── migrations/001..032              # 上游固定迁移（只读不可修改）
-│   ├── local-migrations/001..011        # 001..010 保持原样，011 新增三类原币资金明细
+│   ├── local-migrations/001..012        # 001..011 保持原样，012 新增三类裁判结果
 │   ├── middleware/auth.js               # 鉴权与 pageAuth businessPages 白名单
 │   ├── routes/phase2.js                 # 企业模式核心业务路由（含案件看板与统计总览）
 │   ├── lib/provenance/                  # 纯 Node 原文照录、删减风险预警与冲突判定库
@@ -89,6 +89,12 @@ D:\CodexData\AnJuan/
 - `tools/windows/test-windows-updater.js` 与 `tools/phase2/test-release-notes.js` 已加入双运行时套件。另跑 `tools/phase2/test-original-ui.js` 覆盖三角色、跨页状态和服务器降级。动态发布入口和人工门禁见[发布手册](WINDOWS-RELEASING.md)。
 - 待实机验证 GitHub 实际资产与重定向、三套皮肤、安装向导、覆盖升级、旧数据及进程退出。`InstallGuard.cs` 已升级为严格 SemVer 解析以兼容 `-alpha.N`、`-beta.N`、`-rc.N` 预发布后缀并通过 `test-install-guard.ps1` 回归；正式工作流尚未经真实发布验证。
 
+### 案件档案与裁判结果（工作树，未提交）
+
+- 本地迁移 `001`–`012` 仍保留 `user_version = 32`。`012_case_disposition_items.sql` 仅新增空表和索引，旧案不从摘要推断逐项结果。案件接口按 `judgment_items`、`mediation_items`、`ruling_items` 分别替换，省略保留，空数组清空。每类最多 100 项，每项最多 1000 码点。关键词检索包含诉请和三类结果，遵循案件可见范围。四类逐项文本同时写满时可能超过 1 MiB，仅多人版建案及单案编辑的 JSON 上限为 2 MiB。
+- 新建与编辑共用 `bindIntakeTabs`、`bindCaseClaims`。详情页保留状态、下一 DDL、分区导航、归属时间调整和关联案件，财务摘要按原币逐笔列示。程序阶段由 `case-stage-timeline.js` 只读派生，参考提示不参与法定 DDL 计算。
+- 回归入口包括 `tools/phase2/test-case-stage-timeline.js`、`tools/phase2/test-original-ui.js`、`tools/phase5/test-case-profile-layout.js` 和下节的金额专项。待实机核对升级、备份恢复及同步。
+
 ### 分项诉讼请求、多笔标的和统计归属时间（工作树）
 
 - 本地迁移 `010` 保持 `user_version = 32`，存量非空标的按原币回填为首笔。案件接口的 `claims` 与 `claim_items` 按数组整体替换，省略则保留，旧接口显式提交 `claim_amount` 仍会改为单笔或清空。
@@ -128,7 +134,7 @@ D:\CodexData\AnJuan/
 
 ### 已完成并提交至 `13ebfd5`
 - 全站视觉与「统计总览」极简炭黑高定风格统一：炭黑主按钮、纯白发丝卡片头、圆角跑道条、日历全圆点发丝标签与今日数字胶囊、案件页头「下一 DDL」重构、账号管理 4 列等高网格与用户中心对齐修复；
-- 企业法务建案与程序事件体验升级：居中聚焦建案弹窗（首屏焦点案名 + 台账 6 项 + 3 枚按需展开胶囊）、默认民事且「类型 → 程序 → 阶段」联动过滤、记程序事件按案类过滤（民事默认仅展示民事及通用，展开按民事 → 行政 → 刑事分组）；
+- 企业法务建案与程序事件体验升级：居中建案弹窗（首屏聚焦案名，现与编辑共用五组目录）、默认民事且「类型 → 程序 → 阶段」联动过滤、记程序事件按案类过滤（民事默认仅展示民事及通用，展开按民事 → 行政 → 刑事分组）；
 - 术语统一与信息降噪：全站「死线 → DDL」「致命 → 紧急」「企业法务分工 → 人员分工」「代理律所合作 / 代理律所 → 承办律所」「企业法务负责人 → 负责人」，删除无意义说明文案；
 - 独立「关于」页（`/about.html`，位于顶栏「用户中心」旁，含作者六朝声、开源地址 `https://github.com/bluntvoice/anjuan`、fork 来源与完整开源贡献声明）；
 - 案件看板双轨融合（支持叠加程序事件与 DDL 及离线导出）已落地；按企业法务现阶段定位，在案件详情页默认隐藏「事实记录 / 案件看板」入口（底层代码与 `008` 迁移保留）。

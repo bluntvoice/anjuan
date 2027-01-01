@@ -20,10 +20,17 @@ try {
   db.prepare("INSERT INTO audit_log (actor,action,entity,detail) VALUES ('old-actor','historic','case','preserve')").run();
   db.prepare("INSERT INTO sessions (token,expires_at) VALUES ('synthetic-legacy',datetime('now','+1 day'))").run();
   assert.deepEqual(runLocalMigrations(db, { legacyDatabase: true }),
-    ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql', '006_case_scope_and_attribution.sql', '007_enterprise_p0_p1.sql', '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql']);
+    ['001_identity.sql', '002_case_business.sql', '003_case_expenses.sql', '004_account_reminders.sql', '005_data_transfer.sql', '006_case_scope_and_attribution.sql', '007_enterprise_p0_p1.sql', '008_fact_chronology.sql', '009_multi_currency.sql', '010_case_claims_and_attribution_date.sql', '011_case_finance_multi_currency.sql', '012_case_disposition_items.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get().n, 0);
+  const caseId = db.prepare("INSERT INTO cases(name) VALUES('合成裁判')").run().lastInsertRowid;
+  const disposition = db.prepare("INSERT INTO case_disposition_items(case_id,kind,content) VALUES(?,?,'合成内容')");
+  assert.throws(() => disposition.run(caseId, 'unknown'), /CHECK/);
+  for (const kind of ['judgment', 'mediation', 'ruling']) disposition.run(caseId, kind);
+  assert.deepEqual(db.pragma('index_info(idx_case_disposition_items_case_kind)').map(r => r.name), ['case_id', 'kind', 'sort_order', 'id']);
+  db.prepare('DELETE FROM cases WHERE id=?').run(caseId);
+  assert.equal(db.prepare('SELECT count(*) FROM case_disposition_items').pluck().get(), 0);
   const historical = db.prepare("SELECT * FROM audit_log WHERE action='historic'").get();
   assert.equal(historical.actor, 'old-actor'); assert.equal(historical.actor_user_id, null);
   assert.equal(db.prepare('SELECT legacy_required FROM identity_state').get().legacy_required, 1);

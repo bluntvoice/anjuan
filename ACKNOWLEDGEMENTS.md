@@ -33,7 +33,7 @@
 
 ## 界面图标
 
-诉讼请求和标的额的添加、删除按钮采用 [Lucide Icons](https://lucide.dev) 的内联 SVG（ISC License）。其中源自 Feather 的图标沿用 MIT License。完整版权和许可声明见 [LICENSES/LUCIDE.txt](LICENSES/LUCIDE.txt)。
+诉讼请求、判决、调解、裁定及金额明细的添加、删除按钮采用 [Lucide Icons](https://lucide.dev) 的内联 SVG（ISC License）。其中源自 Feather 的图标沿用 MIT License。完整版权和许可声明见 [LICENSES/LUCIDE.txt](LICENSES/LUCIDE.txt)。
 
 ## 项目图标
 

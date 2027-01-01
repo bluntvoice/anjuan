@@ -25,6 +25,8 @@ async function setup() {
     award_items: [{ currency: 'USD', amount: '1500.01' }, { currency: 'CNY', amount: '200' }],
     settled_items: [{ currency: 'EUR', amount: '10' }, { currency: 'USD', amount: '2' }],
     exposure_items: [{ currency: 'JPY', amount: '300' }, { currency: 'CNY', amount: '50' }],
+    case_no: '（2027）合成案号', court: '合成法院', client: '原告甲', client_role: '原告',
+    judgment_items: ['第一项', '第二项'], mediation_items: ['合成调解'], ruling_items: ['合成裁定'],
     risk_level: 'important', claims, claim_items: [
       { currency: 'CNY', amount: '10000.00', label: '本金' }, { currency: 'USD', amount: '10000' },
     ],
@@ -66,11 +68,11 @@ async function measure(page, name, width, skin) {
     const all = selector => [...document.querySelectorAll(selector)].filter(n => n.getClientRects().length);
     const rect = n => n.getBoundingClientRect();
     const spread = a => Math.max(...a) - Math.min(...a);
-    const overflow = all('html, body, main, .panel, .panel-body, .claim-block, .claim-row, .claim-amount-row, .claim-money, .case-card, .intake-modal-body, .settings-row, .settings-actions, .sync-status-bar, .sync-side-card, .claim-editor-foot')
+    const overflow = all('html, body, main, .panel, .panel-body, .claim-block, .claim-row, .claim-amount-row, .claim-money, .case-card, .case-intake-dialog, .intake-modal-body, .intake-tabs, .intake-content, .intake-group, .case-context-header, #case-finance-strip, #case-attribution, .case-stages, .settings-row, .settings-actions, .sync-status-bar, .sync-side-card, .claim-editor-foot')
       .filter(n => n.scrollWidth > n.clientWidth + 0.5).map(n => [n.id || n.className || n.tagName, n.scrollWidth - n.clientWidth]);
     const editors = {};
     for (const id of ['new-case-form', 'edit-form', 'case-claims']) {
-      const rows = all('#' + id + ' .claim-row');
+      const rows = all('#' + id + (id === 'case-claims' ? ' .claim-row' : ' [data-claim-rows] .claim-row'));
       if (!rows.length) continue;
       const boxes = rows.map(row => rect(row.querySelector('textarea')));
       editors[id] = {
@@ -78,7 +80,7 @@ async function measure(page, name, width, skin) {
         topDelta: Math.max(...rows.map((row, i) => Math.abs(rect(row.querySelector('.claim-remove')).top - boxes[i].top))),
       };
     }
-    const finance = all('.intake-fold-panel .claim-block').map(block => {
+    const finance = all('[data-intake-group="outcome"] [data-amount-kind]').map(block => {
       const rows = [...block.querySelectorAll('.claim-amount-row')];
       const heading = block.querySelector('.claim-heading');
       const title = rect(heading.querySelector('strong')), add = rect(heading.querySelector('button'));
@@ -97,11 +99,22 @@ async function measure(page, name, width, skin) {
         }),
       };
     });
+    const modal = document.querySelector('.case-intake-dialog[open]');
+    const tabs = modal?.querySelector('.intake-tabs');
+    const content = modal?.querySelector('.intake-content');
     const foot = document.querySelector('.claim-editor-foot');
     const actions = all('.claim-editor-actions button').map(rect);
     const filters = all('#case-filters input, #case-filters select, #chip-untyped').map(rect);
     return {
       skin: document.documentElement.dataset.skin, overflow, editors, finance,
+      ...(modal && {
+        dialogWidth: rect(modal).width, dialogHeight: rect(modal).height,
+        horizontal: rect(tabs).bottom <= rect(content).top,
+        railWidth: rect(tabs).width, tabHeight: rect(tabs.querySelector('button')).height,
+        dispositionCount: all('.case-intake-dialog [data-disposition-kind] textarea').length,
+        pinned: rect(modal.querySelector('header')).bottom <= rect(content).top &&
+          rect(modal.querySelector('footer')).top >= rect(content).bottom,
+      }),
       ...(foot && { rightDelta: Math.abs(rect(foot).right - actions[1].right), actionsTopDelta: spread(actions.map(b => b.top)),
         gap: actions[1].left - actions[0].right }),
       ...(filters.length && { filterHeight: filters[0].height, filterRows: new Set(filters.map(b => b.top)).size, filterHeightDelta: spread(filters.map(b => b.height)) }),
@@ -120,15 +133,23 @@ async function measure(page, name, width, skin) {
     assert.equal(editor.count, claims.length);
     assert(editor.delta <= 0.5 && editor.topDelta <= 0.5);
   }
-  if (name === 'case' || name === 'new') {
+  if (name.startsWith('case-') || name.startsWith('new-')) {
+    assert.equal(metrics.dialogWidth, Math.min(860, width - 24));
+    assert(metrics.dialogHeight <= 780 && metrics.pinned);
+    assert.equal(metrics.horizontal, width <= 720);
+    if (width > 720) assert.equal(metrics.railWidth, 196);
+    assert.equal(metrics.tabHeight, width <= 720 ? 44 : 36);
     assert.deepEqual(metrics.rowHeights, [width <= 720 ? 44 : 36]);
+  }
+  if (name.endsWith('-outcome')) {
+    assert.equal(metrics.dispositionCount, name === 'case-outcome' ? 4 : 3);
     assert.deepEqual(metrics.finance, Array(3).fill({ count: 2, full: true, aligned: true, separated: true }));
   }
-  if (name === 'case') {
+  if (name === 'case-claims') {
     assert(metrics.editors['edit-form'] && metrics.editors['case-claims']);
     assert(metrics.rightDelta <= 0.5 && metrics.actionsTopDelta <= 0.5 && metrics.gap === 8);
   }
-  if (name === 'new') assert(metrics.editors['new-case-form']);
+  if (name === 'new-claims') assert(metrics.editors['new-case-form']);
   if (name === 'cases') {
     assert.deepEqual([metrics.filterHeight, metrics.filterHeightDelta], [width <= 720 ? 44 : 34, 0]);
     if (width >= 1000) assert.equal(metrics.filterRows, 2);
@@ -142,7 +163,7 @@ async function measure(page, name, width, skin) {
 // 每页从可见的业务内容取色。沿祖先查找实际不透明底，避免把透明背景当黑色。
 const samples = {
   cases: ['.case-card', '.case-card .cname', '.case-card-amount .meta'],
-  case: ['#case-overview', '#case-overview .p-title', '#case-attribution .meta'],
+  case: ['#case-overview', '#case-overview .p-title', '#case-profile-panel #case-attribution dt'],
   profile: ['.theme-card[data-skin-value="paper"]', '.theme-card .name', '.theme-card .desc'],
   overview: ['.ov-panel', '.ov-panel h2', '.ov-panel .ov-dot-legend'],
   index: ['.today-dashboard', '.today-dashboard .p-title', '#strip-range'],
@@ -249,7 +270,7 @@ async function checkSkins(page, name) {
 async function run() {
   const { page, caseId } = await setup();
   async function check(name) {
-    for (const width of [1440, 390, 360]) {
+    for (const width of [1440, 721, 720, 390, 360]) {
       for (const skin of ['pro', 'paper', 'jade']) await measure(page, name, width, skin);
     }
   }
@@ -267,16 +288,34 @@ async function run() {
   await checkSkins(page, 'cases');
   await check('cases');
   await page.click('#new-case');
+  await page.click('[data-intake-tab="team"]');
+  await page.fill('[name=parent_case_id]', 'x');
+  await page.click('[data-intake-tab="claims"]');
+  await page.click('#new-case-form [type=submit]');
+  assert(await page.locator('.case-hero-input').evaluate(n => n === document.activeElement));
+  await page.fill('.case-hero-input', '合成草稿');
+  await page.click('#new-case-form [type=submit]');
+  assert(await page.locator('[name=parent_case_id]').evaluate(n => n === document.activeElement));
+  await page.fill('[name=parent_case_id]', '');
+  await page.click('[data-intake-tab="claims"]');
   for (let i = 1; i < claims.length; i++) await page.click('[data-add-claim]');
-  await page.click('[aria-controls="nc-fold-finance"]');
-  for (const block of await page.locator('#nc-fold-finance .claim-block').all()) {
+  await check('new-claims');
+  await page.click('[data-intake-tab="outcome"]');
+  for (const block of await page.locator('#nc-outcome [data-amount-kind]').all()) {
     await block.locator('.claim-money').fill('1000.01');
     await block.locator('[data-add-amount]').click();
     await block.locator('select').last().selectOption('USD');
     await block.locator('.claim-money').last().fill('15');
     assert.equal(await block.locator('output').textContent(), '小计 CNY ¥1,000.01 + USD $15.00');
   }
-  await check('new');
+  await check('new-outcome');
+  const judgment = page.locator('#new-case-form [data-disposition-kind="judgment"] textarea');
+  await judgment.fill('𠀀'.repeat(1001));
+  await page.click('[data-intake-tab="basic"]');
+  await page.click('#new-case-form [type=submit]');
+  assert(await judgment.evaluate(n => n === document.activeElement && !n.validity.valid));
+  await judgment.fill('𠀀'.repeat(1000));
+  assert(await judgment.evaluate(n => n.validity.valid));
   for (const value of ['jade', 'auto']) {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
     await page.evaluate(async skin => (await import('/js/skin.js')).setSkin(skin), value);
@@ -285,14 +324,39 @@ async function run() {
     ]), ['rgb(32, 37, 48)', 'none'], value);
   }
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await page.click('#new-case-form [type=submit]');
+  await page.waitForURL('**/case.html?id=*');
+  await page.waitForSelector('#case-dispositions ol');
+  assert.equal(await page.textContent('#case-dispositions ol li'), '𠀀'.repeat(1000));
   await page.goto('/case.html?id=' + caseId);
   await page.waitForSelector('#case-claims-edit');
-  assert.equal(await page.textContent('#case-attribution .claim-summary'), expected);
+  assert.equal(await page.textContent('#case-finance-strip .claim-summary'), expected);
   await checkSkins(page, 'case');
-  await page.click('.case-info-adjunct summary');
+  assert.equal(await page.locator('#case-dispositions ol').count(), 3);
+  assert.equal(await page.locator('#case-team .prop-more').count(), 1);
+  await page.click('[data-stage-mode="dated"]');
+  assert(await page.locator('.case-stages [aria-current="step"]').isVisible());
+  await page.click('[data-stage-mode="all"]');
+  await page.click('#case-dispositions-edit');
+  await page.fill('#case-dispositions [data-disposition-kind="ruling"] textarea', '变更后的裁定');
+  await page.click('#case-dispositions [type=submit]');
+  await page.getByText('变更后的裁定', { exact: true }).waitFor();
   await page.click('#case-claims-edit');
-  await page.click('[aria-controls="edit-fold-finance"]');
-  await check('case');
+  await page.click('#case-edit-open');
+  assert(await page.locator('#edit-case-dialog .case-hero-input').evaluate(n => n === document.activeElement));
+  await page.click('[data-intake-tab="claims"]');
+  await check('case-claims');
+  await page.click('[data-intake-tab="outcome"]');
+  await check('case-outcome');
+  await page.click('#edit-case-cancel');
+  await page.click('[data-edit-group="team"]');
+  await page.fill('#edit-form [name=law_firm]', '合成律所');
+  await page.click('#edit-form [data-intake-tab="outcome"]');
+  await page.fill('#edit-form [data-disposition-kind="mediation"] textarea', '修改调解');
+  await page.click('#edit-form [type=submit]');
+  await page.waitForSelector('#edit-case-dialog', { state: 'hidden' });
+  await page.locator('#case-team').getByText('合成律所').waitFor();
+  await page.locator('#case-dispositions').getByText('修改调解').waitFor();
   await page.goto('/profile.html');
   await page.click('#profile-security-toggle');
   await page.waitForSelector('.sync-side-card');

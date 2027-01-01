@@ -19,6 +19,7 @@ const args = parseArgs({
 
 const suite = [
   'tools/windows/test-windows-updater.js',
+  'tools/phase2/test-case-stage-timeline.js',
   'tools/phase2/test-release-notes.js',
   'tools/phase5/test-app-changelog-and-server-update.js',
   'tools/phase5/test-lan-share.js',

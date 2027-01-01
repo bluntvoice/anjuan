@@ -55,7 +55,7 @@ function migration() {
   assert(!db.prepare("SELECT 1 FROM sqlite_master WHERE name IN ('case_amount_items','idx_case_amount_items_case_kind')").get());
   assert(!db.prepare('SELECT 1 FROM local_schema_migrations WHERE id=?').get(finance));
   assert.deepEqual(db.prepare('SELECT * FROM cases ORDER BY id').all(), previous);
-  assert.deepEqual(runLocalMigrations(db), [finance]);
+  assert.deepEqual(runLocalMigrations(db), [finance, '012_case_disposition_items.sql']);
   assert.deepEqual(runLocalMigrations(db), []);
   assert.equal(db.pragma('user_version', { simple: true }), 32);
   assert.deepEqual(db.prepare('SELECT * FROM cases ORDER BY id').all(), previous);
@@ -280,6 +280,42 @@ async function integration() {
   await patch({ award_items: [], settled_amount: null, exposure_items: [item('USD', '1')], exposure_amount: '2' });
   assert.deepEqual([c.award_items, c.settled_items, c.exposure_amount_fen], [[], [], null]);
   assert.deepEqual(c.exposure_by_currency, { USD: '100' });
+  const keys = ['judgment_items', 'mediation_items', 'ruling_items'];
+  const dispositions = Object.fromEntries(keys.map(key => [key, ['  ' + key + '\r\n首项 ', ' ', { content: '第二项' }]]));
+  let result = await api('/cases', 'POST', { name: '合成裁判', subsidiary: '甲公司', close_method: '裁定',
+    claims: ['独有诉请'], ...dispositions }, 201);
+  const url = '/cases/' + result.id;
+  assert.equal(result.close_method, '裁定');
+  for (const keyword of ['独有诉请', ...keys]) {
+    const query = '/cases?q=' + encodeURIComponent(keyword);
+    assert.deepEqual((await api(query)).map(row => row.id), [result.id]);
+    assert.deepEqual(await api(query, 'GET', undefined, 200, other), []);
+  }
+  for (const key of keys) {
+    assert.deepEqual(result[key].map(r => [r.sort_order, r.content]), [[1, key + '\n首项'], [2, '第二项']]);
+    const { version } = result;
+    for (const cookie of [viewer, other]) await api(url, 'PATCH', { version, [key]: [] }, 403, cookie);
+    for (const value of [null, '单项', [{}], ['a\tb'], ['\0'], ['𠀀'.repeat(1001)], Array(101).fill('项')]) {
+      await api(url, 'PATCH', { version, [key]: value }, 400);
+    }
+    const items = Array.from({ length: 100 }, (_, i) => i ? String(i) : '𠀀'.repeat(1000));
+    const replaced = await api(url, 'PATCH', { version, [key]: items });
+    assert.deepEqual(replaced[key].map(r => r.content), items);
+    for (const untouched of keys.filter(k => k !== key)) assert.deepEqual(replaced[untouched], result[untouched]);
+    await api(url, 'PATCH', { version, [key]: [] }, 409);
+    assert.deepEqual((await api(url)).case[key], replaced[key]);
+    result = await api(url, 'PATCH', { version: replaced.version, [key]: [] });
+    assert.deepEqual(result[key], []);
+  }
+  // 同时提交四类满额的 UTF-8 文本时超过通用 JSON 限制，仍须作为一次案件事务保存。
+  const full = Object.fromEntries(['claims', ...keys].map(key => [key, Array(100).fill('𠀀'.repeat(1000))]));
+  const maximum = await api('/cases', 'POST', { name: '合成满额', ...full }, 201);
+  const updated = await api('/cases/' + maximum.id, 'PATCH', { version: maximum.version, ...full });
+  for (const [key, items] of Object.entries(full)) {
+    assert.deepEqual(maximum[key].map(row => row.content), items);
+    assert.deepEqual(updated[key].map(row => row.content), items);
+  }
+  await api('/cases/' + maximum.id + '/contacts', 'POST', full, 413);
   const legacy = await api('/cases', 'POST', { name: '合成单笔', claim_amount: '0.00' }, 201);
   assert.deepEqual(legacy.claim_by_currency, { CNY: '0' });
   db.prepare('DELETE FROM case_claim_amounts WHERE case_id=?').run(legacy.id);
@@ -291,7 +327,7 @@ let failure;
 try {
   migration();
   await integration();
-  console.log('010/011 migrations, finance, claims, multi-currency amounts, attribution and exports passed');
+  console.log('010/011/012 migrations, dispositions, finance, claims, multi-currency amounts, attribution and exports passed');
 } catch (error) {
   failure = error;
   console.error(error);

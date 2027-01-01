@@ -288,26 +288,55 @@ async function run() {
       'mobile-upload-ok',
     );
 
-    // 7. 构造双端同时编辑 -> 触发冲突 -> 人工选择「以桌面端为准」并验证服务器自动归档旧版
+    // 7. 构造双端同时编辑 + 各自新增案件 + 桌面端新建账号 + 桌面新增附件 -> 触发冲突 -> 验证三段式差异对象
     const dBeforeConflict = await desktop.req(`/api/cases/${caseId}`, { cookie: desktopCookie });
     const sBeforeConflict = await server.req(`/api/cases/${caseId}`, { cookie: serverCookie });
 
     await desktop.req(`/api/cases/${caseId}`, {
       method: 'PATCH',
       cookie: desktopCookie,
-      body: { note: '冲突-桌面胜出内容', version: dBeforeConflict.json.case.version },
+      body: { note: '冲突-桌面胜出内容', stage: '举证', version: dBeforeConflict.json.case.version },
     });
+    const desktopOnlyCase = await desktop.req('/api/cases', {
+      method: 'POST',
+      cookie: desktopCookie,
+      body: { name: '仅桌面端新增测试案', case_type: '民事', procedure: '一审' },
+    });
+    assert.equal(desktopOnlyCase.status, 201);
+    const desktopNewUser = await desktop.req('/api/users', {
+      method: 'POST',
+      cookie: desktopCookie,
+      body: { username: 'editor_local', display_name: '桌面新建法务', password: 'EditorPass2026!', role_key: 'editor', data_scope: 'all' },
+    });
+    assert.equal(desktopNewUser.status, 201, JSON.stringify(desktopNewUser.json));
+    fs.writeFileSync(path.join(caseDir, '冲突仅桌面附件.txt'), 'local-only-conflict-file', 'utf8');
+
     await server.req(`/api/cases/${caseId}`, {
       method: 'PATCH',
       cookie: serverCookie,
-      body: { note: '冲突-服务器旧版内容', version: sBeforeConflict.json.case.version },
+      body: { note: '冲突-服务器旧版内容', stage: '开庭', version: sBeforeConflict.json.case.version },
     });
+    const serverOnlyCase = await server.req('/api/cases', {
+      method: 'POST',
+      cookie: serverCookie,
+      body: { name: '仅服务器端新增测试案', case_type: '民事', procedure: '一审' },
+    });
+    assert.equal(serverOnlyCase.status, 201);
 
     const conflictSync = await desktop.req('/api/sync/now', { method: 'POST', cookie: desktopCookie, body: {} });
     assert.equal(conflictSync.status, 200);
     assert.equal(conflictSync.json.result.status, 'conflict');
-    assert.ok(conflictSync.json.result.conflict.local);
-    assert.ok(conflictSync.json.result.conflict.remote);
+    const conflict = conflictSync.json.result.conflict;
+    assert.ok(conflict.local && conflict.remote && conflict.diff);
+    assert.equal(conflict.local.users_count, 2);
+    assert.equal(conflict.remote.users_count, 1);
+    assert.ok(conflict.diff.cases.changed.some(c => c.id === caseId && c.reasons.some(r => r.includes('举证') && r.includes('开庭'))),
+      '应精确标出双端阶段差异: ' + JSON.stringify(conflict.diff.cases));
+    assert.ok(conflict.diff.files.only_local.some(f => f.path.endsWith('冲突仅桌面附件.txt')),
+      '应标出仅桌面端附件差异');
+    assert.equal(conflict.diff.users.has_diff, true);
+    assert.ok(conflict.diff.users.only_local.some(u => u.username === 'editor_local'));
+    assert.equal(JSON.stringify(conflict).includes('password_hash'), false, '冲突对象不得泄露密码哈希');
 
     const resolveDesktop = await desktop.req('/api/sync/resolve', {
       method: 'POST',

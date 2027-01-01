@@ -85,6 +85,12 @@ const lanShare = startupConfig.unsafeNoAuth ? null : createLanShare({
 // Only the second listener has already checked the socket, Host, Origin and private routes.
 const boundary = (req, res, next) => lanShare?.owns(req) ? next() : requestBoundary(req, res, next, startupConfig);
 if (remote) app.use(boundary);
+// 四类逐项文本合计可达 400 × 1000 个四字节码点，只有建案与单案编辑需要额外容量。
+if (!startupConfig.unsafeNoAuth) {
+  const caseJson = express.json({ limit: '2mb', inflate: false });
+  app.post('/api/cases', caseJson);
+  app.patch(/^\/api\/cases\/\d+\/?$/, caseJson);
+}
 app.use(express.json({ limit: '1mb', inflate: false }));
 
 app.get('/healthz', (req, res) => res.json({ ok: true }));
